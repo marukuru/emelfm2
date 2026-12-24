@@ -57,6 +57,142 @@ static gint _e2_cache_str_compare (E2_Cache *cache_element, const gchar *name)
 {
 	return strcmp (name, cache_element->name);
 }
+/**
+@brief check whether the data for @a cache are a list of strings
+Applies to items in unknown_list, all others there have a single string
+@param cache pointer to cache data struct
+@return TRUE if so
+*/
+static gboolean _e2_cache_is_list (E2_Cache *cache)
+{
+	return (cache->type == E2_CACHE_TYPE_LIST || cache->type == E2_CACHE_TYPE_STORE);
+}
+/**
+@brief clean an item which has been removed from unknown_list
+@param cache pointer to cache data struct
+@return
+*/
+static void _e2_cache_free_unknown (E2_Cache *cache)
+{
+	if (_e2_cache_is_list (cache))
+	{
+		GList *list = (GList *) cache->data;
+		e2_list_free_with_data (&list);
+	}
+	else
+		g_free (cache->data);
+	g_free (cache->name);
+	DEALLOCATE (E2_Cache, cache);
+}
+/**
+@brief create data struct for registration of cache item @a name
+If the unknown_list has an item with that name, it's removed from there
+@param cache store for the new data struct, which is without any data
+@param name identifier string used in cache list
+@param type enumerator for the type of data to be registered
+@return the newly-allocated string, or the list, belonging to the unknown item,
+ or NULL if there's no such item, or it has the wrong type
+*/
+static gpointer _e2_cache_new (E2_Cache **cache, const gchar *name, E2_CacheType type)
+{
+	gpointer data = NULL;
+	E2_Cache *new = ALLOCATE0 (E2_Cache);	//FIXME no deallocation of any caches
+	CHECKALLOCATEDFATAL (new)
+	new->type = type;
+	new->name = g_strdup (name);
+	*cache = new;
+	GList *found = g_list_find_custom (unknown_list, name,
+		(GCompareFunc) _e2_cache_str_compare);
+	if (found == NULL)
+		printd (DEBUG, "cache '%s' not found, using default", name);
+	else
+	{
+		E2_Cache *unknown = found->data;
+		if (_e2_cache_is_list (unknown) == _e2_cache_is_list (new))
+		{
+			printd (DEBUG, "cache '%s' found", name);
+			data = (gpointer) unknown->data;
+			unknown->data = NULL;
+		}
+		else
+			printd (WARN, "cache '%s' has wrong type of data", name);
+		unknown_list = g_list_delete_link (unknown_list, found);
+		_e2_cache_free_unknown (unknown);
+	}
+	return data;
+}
+/**
+@brief get integer value of the string for an unknown item
+@param name identifier string used in cache list
+@param str newly-allocated string which is freed here, or NULL
+@param def default value to use if there's no valid string
+@return the value
+*/
+static gint64 _e2_cache_parse_integer (const gchar *name, gchar *str, gint64 def)
+{
+	gint64 value = def;
+	if (str != NULL)
+	{
+		gchar *end;
+		value = g_ascii_strtoll (str, &end, 10);
+		if (end == str)
+		{
+			printd (WARN, "cache '%s' data conversion failed from '%s", name, str);
+			value = def;
+		}
+		g_free (str);
+	}
+	return value;
+}
+/**
+@brief write a string item to the cache file
+@param f pointer to stream for the file
+@param name identifier string used in cache list
+@param value the string, or NULL
+@return FALSE upon error
+*/
+static gboolean _e2_cache_write_string (E2_FILE *f, const gchar *name,
+	const gchar *value)
+{
+	//anything after a line-break, which may be in the name of a directory,
+	//would be taken for some other item when the file is read
+	gint len = (value == NULL) ? 0 : strcspn (value, "\r\n");
+	//and this for the start of a list
+	if (len > 0 && value[len-1] == '<' && (len == 1 || value[len-2] == '='))
+		len = 0;
+	return (e2_fs_file_write (f, "%s=%.*s\n", name, len, (len > 0) ? value : "") >= 0);
+}
+/**
+@brief write a list of strings to the cache file
+@param f pointer to stream for the file
+@param name identifier string used in cache list
+@param list the list, NULL data are ignored
+@return FALSE upon error
+*/
+static gboolean _e2_cache_write_list (E2_FILE *f, const gchar *name, GList *list)
+{
+	if (e2_fs_file_write (f, "%s=<\n", name) < 0)
+		return FALSE;
+	for (; list != NULL; list = list->next)
+	{
+		const gchar *item = (const gchar *) list->data;
+		if (item == NULL)
+			continue;
+		gint res;
+		if (strpbrk (item, "\r\n") != NULL
+			|| (item[0] == '\\' && (item[1] == '>' || item[1] == '=')))
+		{	//not a single line, or it seems to be already escaped
+			gchar *escaped = g_strescape (item, NULL);
+			res = e2_fs_file_write (f, "\\=%s\n", escaped);
+			g_free (escaped);
+		}
+		else	//escape anything that would seem like the end of the list
+			res = e2_fs_file_write (f, "%s%s\n", (item[0] == '>') ? "\\" : "", item);
+		if (res < 0)
+			return FALSE;
+	}
+	return (e2_fs_file_write (f, ">\n") >= 0);
+}
 
   /******************/
  /***** public *****/
@@ -92,6 +228,7 @@ gboolean e2_cache_check (gchar *name)
 void e2_cache_int_register (gchar *name, gint *value, gint def)
 {
 	E2_Cache *cache;
+	gchar *str;
 	GList *found = g_list_find_custom (cache_list, name,
 		(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
@@ -100,45 +237,15 @@ void e2_cache_int_register (gchar *name, gint *value, gint def)
 		return;
 	}
 	//first-time processing
-	cache = ALLOCATE (E2_Cache);	//FIXME no deallocation of any caches
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_INT;
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc) _e2_cache_str_compare);
-	if (found == NULL)
-	{ //not in the queue, either
-		printd (DEBUG, "int cache '%s' not found, creating default with %d", name, def);
-		cache->name = g_strdup (name);
-		*value = def;
-	}
-	else
-	{  //process the queued item
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		gchar *end = NULL;
-		gchar *str = (gchar *) unknown->data;
-		*value = g_ascii_strtoull (str, &end, 10);
-		if (end == str)
-		{
-			printd (WARN, "int cache '%s' data conversion failed from '%s", name, str);
-			*value = def;
-		} else
-			g_free (str);
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
-	}
-	cache->data = GINT_TO_POINTER (value);
+	str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_INT);
+	*value = (gint) _e2_cache_parse_integer (name, str, def);
+	cache->data = (gpointer) value;
 	cache_list = g_list_append (cache_list, cache);
-	return;
 }
 /**
-@brief set long integer parameter from cache or default
+@brief set time parameter from cache or default
 This function needed as we cannot determine at compile-time
 how big a time_t is
-If there are ever any uses for a long int cache item, this could
-be converted, and the uses for this changed to run-time checks
 @param name identifier string used in cache list
 @param value pointer to store for cached value, if any, or @a def
 @param def default value to use if none found in cache
@@ -147,46 +254,19 @@ be converted, and the uses for this changed to run-time checks
 void e2_cache_time_register (gchar *name, time_t *value, time_t def)
 {
 	E2_Cache *cache;
+	gchar *str;
 	GList *found = g_list_find_custom (cache_list, name,
 		(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
 	{
-		printd (DEBUG, "re-register long int cache '%s'", name);
+		printd (DEBUG, "re-register time cache '%s'", name);
 		return;
 	}
 	//first-time processing
-	cache = ALLOCATE (E2_Cache);
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_TIME;
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc) _e2_cache_str_compare);
-	if (found == NULL)
-	{ //not in the queue, either
-		printd (DEBUG, "time cache '%s' not found, creating default with %d", name, def);
-		cache->name = g_strdup (name);
-		*value = def;
-	}
-	else
-	{  //process the queued item
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		gchar *end = NULL;
-		gchar *str = (gchar *) unknown->data;
-		*value = g_ascii_strtoull (str, &end, 10);
-		if (end == str)
-		{
-			printd (WARN, "time cache '%s' data conversion failed from '%s", name, str);
-			*value = def;
-		} else
-			g_free (str);
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
-	}
+	str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_TIME);
+	*value = (time_t) _e2_cache_parse_integer (name, str, def);
 	cache->data = (gpointer) value;
 	cache_list = g_list_append (cache_list, cache);
-	return;
 }
 /**
 @brief set double parameter from cache or default
@@ -198,6 +278,7 @@ void e2_cache_time_register (gchar *name, time_t *value, time_t def)
 void e2_cache_double_register (gchar *name, gdouble *value, gdouble def)
 {
 	E2_Cache *cache;
+	gchar *str;
 	GList *found = g_list_find_custom (cache_list, name,
 		(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
@@ -205,38 +286,20 @@ void e2_cache_double_register (gchar *name, gdouble *value, gdouble def)
 		printd (DEBUG, "re-register double cache '%s'", name);
 		return;
 	}
-	cache = ALLOCATE (E2_Cache);
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_DOUBLE;
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc) _e2_cache_str_compare);
-	if (found == NULL)
-	{  //not in queue either
-		printd (DEBUG, "double cache '%s' not found, creating default with %f", name, def);
-		cache->name = g_strdup (name);
-		*value = def;
-	}
-	else
-	{  //process queued item
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		gchar *end = NULL;
-		gchar *str = (gchar *) unknown->data;
-		*value = g_ascii_strtod (str, &end);
-		if (end == str)
-		{
+	str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_DOUBLE);
+	*value = def;
+	if (str != NULL)
+	{
+		gchar *end;
+		gdouble cached = g_ascii_strtod (str, &end);
+		if (end != str)
+			*value = cached;
+		else
 			printd (WARN, "double cache '%s' data conversion failed from '%s", name, str);
-			*value = def;
-		} else
-			g_free (str);
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
+		g_free (str);
 	}
 	cache->data = (gpointer *) value;
 	cache_list = g_list_append (cache_list, cache);
-	return;
 }
 /**
 @brief set string parameter from cache or default
@@ -255,30 +318,11 @@ void e2_cache_str_register (gchar *name, gchar **str, gchar *def)
 		printd (DEBUG, "re-register string cache '%s'", name);
 		return;
 	}
-	cache = ALLOCATE (E2_Cache);
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_STR;
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc)_e2_cache_str_compare);
-	if (found == NULL)
-	{
-		printd (DEBUG, "string cache '%s' not found, creating dedault with %s", name, def);
-		cache->name = g_strdup (name);
-		*str = strdup (def);
-	}
-	else
-	{
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		*str = (gchar *) unknown->data;
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
-	}
+	*str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_STR);
+	if (*str == NULL)
+		*str = g_strdup (def);
 	cache->data = (gpointer *) str;
 	cache_list = g_list_append (cache_list, cache);
-	return;
 }
 /**
 @brief setup liststore or treestore with data from cache, or empty
@@ -346,29 +390,7 @@ E2_Cache *e2_cache_list_register (gchar *name, GList **list)
 		cache = found->data;
 		return cache;
 	}
-	cache = ALLOCATE (E2_Cache);
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_LIST;
-	cache->sync_func = NULL;
-	cache->sync_data = NULL;
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc) _e2_cache_str_compare);
-	if (found == NULL)
-	{
-		printd (DEBUG, "list cache '%s' not found, creating NULL entry", name);
-		cache->name = g_strdup (name);
-		*list = NULL;
-	}
-	else
-	{
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		*list = (GList *) unknown->data; //the backup records list start, not its store
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
-	}
+	*list = (GList *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_LIST);
 	cache->data = (gpointer *) list;
 	cache_list = g_list_append (cache_list, cache);
 	return cache;
@@ -384,6 +406,7 @@ E2_Cache *e2_cache_list_register (gchar *name, GList **list)
 void e2_cache_array_register (gchar *name, guint size, gint *values, gint *defs)
 {
 	E2_Cache *cache;
+	gchar *str;
 	GList *found = g_list_find_custom (cache_list, name,
 		(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
@@ -392,65 +415,28 @@ void e2_cache_array_register (gchar *name, guint size, gint *values, gint *defs)
 		return;
 	}
 	//first-time processing
-	cache = ALLOCATE (E2_Cache);
-	CHECKALLOCATEDFATAL (cache)
-	cache->type = E2_CACHE_TYPE_ARRAY;
-	cache->sync_func = NULL;
-//	cache->sync_data = NULL; set below, to size of array
-	found = g_list_find_custom (unknown_list, name,
-		(GCompareFunc) _e2_cache_str_compare);
-	gint *stores = values;
-	guint i;
-	if (found == NULL)
-	{ //not in the queue, either
-		printd (DEBUG, "array cache '%s' not found, creating default", name);
-		cache->name = g_strdup (name);
-		for (i = 0 ; i < size ; i++)
-			*stores++ = *defs++;
-	}
-	else
-	{  //process the queued item
-		printd (DEBUG, "cache '%s' found", name);
-		E2_Cache *unknown = found->data;
-		cache->name = unknown->name;
-		gchar *end = NULL;
-		gchar *str = (gchar *) unknown->data;
+	str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_ARRAY);
+	memmove (values, defs, size * sizeof (gint));	//these may be the same
+	if (str != NULL)
+	{
 		gchar **split = g_strsplit (str, ",", -1);
 		if (g_strv_length (split) == size)
 		{
-			for (i = 0 ; split[i] != NULL ; i++)
+			guint i;
+			for (i = 0 ; i < size ; i++)
 			{
-				*stores = g_ascii_strtoull (split[i], &end, 10);
-				if (end == split[i])
-				{
+				gchar *end;
+				gint64 cached = g_ascii_strtoll (split[i], &end, 10);
+				if (end != split[i])
+					values[i] = (gint) cached;
+				else
 					printd (WARN, "array cache '%s' data conversion failed from '%s", name, split[i]);
-					*stores = defs[i];
-				}
-				stores++;
 			}
 		}
 		else
-		{
 			printd (WARN, "array cache '%s' wrong no. of value(s)", name);
-			for (i = 0 ; i < size ; i++)
-				*stores++ = *defs++;
-		}
-/*		if (i < size)
-		{
-			printd (WARN, "array cache '%s' missing value(s)", name);
-			//set all values to default, in case earlier ones are missing
-			stores = values;
-			for (i = 0 ; i < size ; i++)
-				*stores++ = defs[i];
-			//append missing values
-//			for (; i < size ; i++)
-//				*stores++ = defs[i];
-		} */
 		g_strfreev (split);
 		g_free (str);
-		unknown_list = g_list_remove_link (unknown_list, found);
-		g_list_free (found);
-		DEALLOCATE (E2_Cache, unknown);
 	}
 	cache->data = (gpointer) values;
 	cache->sync_data = GINT_TO_POINTER (size);
@@ -510,14 +496,15 @@ void e2_cache_unregister (gchar *name)
 			break;
 		case E2_CACHE_TYPE_TIME:
 			//time_t may be int or long int
-			cache->data = (gpointer) g_strdup_printf ("%ld", *((glong *)cache->data));
+			cache->data = (gpointer) g_strdup_printf ("%" G_GINT64_FORMAT,
+				(gint64) *((time_t *)cache->data));
 			break;
 		case E2_CACHE_TYPE_DOUBLE:
 			cache->data = (gpointer) g_strdup_printf ("%f", *((gdouble *)cache->data));
 			break;
 		case E2_CACHE_TYPE_STR:
 			//copy this, in case original cleared
-			cache->data = (gpointer) g_strdup ((gchar *) cache->data);
+			cache->data = (gpointer) g_strdup (*(gchar **) cache->data);
 			break;
 #ifdef E2_VFS
 //sofar, only cached store is for vfs data
@@ -576,7 +563,6 @@ void e2_cache_unregister (gchar *name)
 			cache->data = (gpointer) merged->str;
 			g_string_free (merged, FALSE);
 			break;
-//		case E2_CACHE_TYPE_LONG:
 //		case E2_CACHE_TYPE_FLOAT:
 //		case E2_CACHE_TYPE_TREE:
 		default:
@@ -660,7 +646,8 @@ extern gint real_height;
 						break;
 					case E2_CACHE_TYPE_TIME:
 						//time_t may be int or long int
-						if (e2_fs_file_write (f, "%s=%ld\n", cache->name, *((glong *)cache->data)) < 0)
+						if (e2_fs_file_write (f, "%s=%" G_GINT64_FORMAT "\n", cache->name,
+							(gint64) *((time_t *)cache->data)) < 0)
 							goto error_handler;
 						break;
 					case E2_CACHE_TYPE_DOUBLE:
@@ -672,7 +659,7 @@ extern gint real_height;
 						}
 						break;
 					case E2_CACHE_TYPE_STR:
-						if (e2_fs_file_write (f, "%s=%s\n", cache->name, (gchar *) *cache->data) < 0)
+						if (!_e2_cache_write_string (f, cache->name, (gchar *) *cache->data))
 							goto error_handler;
 						break;
 #ifdef E2_VFS
@@ -694,25 +681,10 @@ extern gint real_height;
 								if (gtk_tree_model_get_iter_first (model, &iter))
 									_e2_cache_store_walk (model, &iter, 0, &stringlist);
 							}
-							if (stringlist != NULL)
-							{
-								if (e2_fs_file_write (f, "%s=<\n", cache->name) < 0)
+							if (stringlist != NULL
+								&& !_e2_cache_write_list (f, cache->name, stringlist))
 									goto error_handler;
-								GList *node;
-								for (node = stringlist; node != NULL; node = node->next)
-								{
-									//escape anything that would seem like a tree-option start or end
-									if (//*((gchar *)tmp->data) == '<'//ascii check is ok here
-										//||
-										*((gchar *)node->data) == '>')
-											e2_fs_file_write (f, "\\");
-									if (e2_fs_file_write (f, "%s\n", (gchar *) node->data) < 0)
-										goto error_handler;
-								}
-								if (e2_fs_file_write (f, ">\n") < 0)
-									goto error_handler;
-									//CHECKME = leaks when this is done before session-end ??
-							}
+							//CHECKME = leaks when this is done before session-end ??
 						}
 						break;
 #endif
@@ -722,26 +694,10 @@ extern gint real_height;
 							void (*fun) (gpointer) = cache->sync_func;
 							fun (cache->sync_data);
 						}
-						if ((cache->data != NULL) && (*cache->data != NULL))
-						{
-//							if (e2_fs_file_write (f, "<%s\n", cache->name) < 0)
-							if (e2_fs_file_write (f, "%s=<\n", cache->name) < 0)
+						if ((cache->data != NULL) && (*cache->data != NULL)
+							&& !_e2_cache_write_list (f, cache->name, (GList *) *cache->data))
 								goto error_handler;
-							GList *node;
-							for (node = (GList *) *cache->data; node != NULL; node = node->next)
-							{
-								//escape anything that would seem like a tree-option start or end
-								if (node->data && //*((gchar *)tmp->data) == '<'//ascii check is ok here
-									//||
-									*((gchar *)node->data) == '>')
-										e2_fs_file_write (f, "\\");
-								if (e2_fs_file_write (f, "%s\n", (gchar *) node->data) < 0)
-									goto error_handler;
-							}
-							if (e2_fs_file_write (f, ">\n") < 0)
-								goto error_handler;
-							//CHECKME = leaks when this is done before session-end ??
-						}
+						//CHECKME = leaks when this is done before session-end ??
 						break;
 					case E2_CACHE_TYPE_ARRAY:
 						if (cache->sync_func != NULL)
@@ -760,7 +716,6 @@ extern gint real_height;
 						if (e2_fs_file_write (f, "%d\n", *values) < 0)
 							goto error_handler;
 						break;
-	//				case E2_CACHE_TYPE_LONG:
 	//				case E2_CACHE_TYPE_FLOAT:
 	//				case E2_CACHE_TYPE_TREE:
 					default:
@@ -783,29 +738,14 @@ extern gint real_height;
 				case E2_CACHE_TYPE_DOUBLE:
 				case E2_CACHE_TYPE_STR:
 				case E2_CACHE_TYPE_ARRAY:
-					if (e2_fs_file_write (f, "%s=%s\n", cache->name,
-						(gchar *) cache->data) < 0)
-							goto error_handler;
+					if (!_e2_cache_write_string (f, cache->name, (gchar *) cache->data))
+						goto error_handler;
 					break;
 				case E2_CACHE_TYPE_LIST:
 				case E2_CACHE_TYPE_STORE:
-					if (e2_fs_file_write (f, "%s=<\n", cache->name) < 0)
-						goto error_handler;
-					GList *node;
-					for (node = (GList *) cache->data; node != NULL; node = node->next)
-					{
-						//escape anything that would seem like a tree-option start or end
-						if (// *((gchar *)tmp->data) == '<'//ascii check is ok here
-							//||
-							*((gchar *)node->data) == '>')
-								e2_fs_file_write (f, "\\");
-						if (e2_fs_file_write (f, "%s\n", (gchar *) node->data) < 0)
-							goto error_handler;
-					}
-					if (e2_fs_file_write (f, ">\n") < 0)
+					if (!_e2_cache_write_list (f, cache->name, (GList *) cache->data))
 						goto error_handler;
 					break;
-//				case E2_CACHE_TYPE_LONG:
 //				case E2_CACHE_TYPE_FLOAT:
 //				case E2_CACHE_TYPE_TREE:
 				default:
@@ -871,15 +811,34 @@ and added to list unknown_list, ready for later use
 */
 static void _e2_cache_read_from_string (gchar *f[])
 {
-	gboolean list_mode = FALSE;
 	GList *list = NULL;
-	E2_Cache *cache = NULL;
+	E2_Cache *cache = NULL;	//non-NULL while reading a list
 
 	gint i = 0;
 	gchar *line;
 
 	while ((line = f[i++]) != NULL)
 	{
+		if (cache != NULL)
+		{	//list items can have any content, so only its end matters
+			if (line[0] == '>')
+			{
+				cache->data = (gpointer *) g_list_reverse (list);
+				unknown_list = g_list_append (unknown_list, cache);
+				cache = NULL;
+			}
+			else if (line[0] != '\0')
+			{
+				gchar *item;
+				if (g_str_has_prefix (line, "\\="))
+					item = g_strcompress (line + 2);
+				else //cleanup any escaped action-names
+					item = g_strdup (g_str_has_prefix (line, "\\>") ? line + 1 : line);
+				list = g_list_prepend (list, item);
+			}
+			continue;
+		}
+
 		g_strchomp (line);
 		//ignore empty lines and comments
 		if (*line == '\0')
@@ -889,59 +848,34 @@ static void _e2_cache_read_from_string (gchar *f[])
 		//list values start with a line like name=<
 		gchar *s = strrchr (line, '=');
 		if (s != NULL && *(s+1) == '<' && *(s+2) == '\0')
-		{
-			list_mode = TRUE;
-			list = NULL;
-			cache = ALLOCATE (E2_Cache);
-			CHECKALLOCATEDFATAL (cache)
 			*s = '\0';
-			cache->name = g_strdup (line);
-			cache->type = E2_CACHE_TYPE_LIST;
-			continue;
-		}
 		//deprecated format for list cache data - remove sometime ...
-		if (line[0] == '<')
-		{
-			list_mode = TRUE;
-			list = NULL;
-			cache = ALLOCATE (E2_Cache);
-			CHECKALLOCATEDFATAL (cache)
-			cache->name = g_strdup (line + 1);
-			cache->type = E2_CACHE_TYPE_LIST;
-			continue;
-		}
-
-		if (line[0] == '>')
-		{
-			list_mode = FALSE;
-			if (list == NULL)
-				continue;
-			cache->data = (gpointer *) list;
-			unknown_list = g_list_append (unknown_list, cache);
-			continue;
-		}
-
-		if (list_mode)
-		{
-			//cleanup any escaped action-names
-			if (g_str_has_prefix (line, "\\>"))
-				line++;
-			list = g_list_append (list, g_strdup (line));
-		}
+		else if (line[0] == '<')
+			line++;
 		else
 		{
-			gchar **split = g_strsplit (line, "=", 2);
-			if (split[0] != NULL && split[1] != NULL)
+			s = strchr (line, '=');
+			if (s != NULL)
 			{
-				cache = ALLOCATE (E2_Cache);
-				CHECKALLOCATEDFATAL (cache)
-				cache->name = g_strdup (split[0]);
-				cache->data = (gpointer *) g_strdup (split[1]);
-				cache->type = E2_CACHE_TYPE_STR; //initially, all items assumed to be strings
-				unknown_list = g_list_append (unknown_list, cache);
+				E2_Cache *single = ALLOCATE0 (E2_Cache);
+				CHECKALLOCATEDFATAL (single)
+				single->name = g_strndup (line, s - line);
+				single->data = (gpointer *) g_strdup (s + 1);
+				single->type = E2_CACHE_TYPE_STR; //initially, all items assumed to be strings
+				unknown_list = g_list_append (unknown_list, single);
 			}
-			g_strfreev (split);
+			continue;
 		}
+		list = NULL;
+		cache = ALLOCATE0 (E2_Cache);
+		CHECKALLOCATEDFATAL (cache)
+		cache->name = g_strdup (line);
+		cache->type = E2_CACHE_TYPE_LIST;
+	}
+	if (cache != NULL)
+	{	//truncated file, use what's there
+		cache->data = (gpointer *) g_list_reverse (list);
+		unknown_list = g_list_append (unknown_list, cache);
 	}
 }
 /**
@@ -1028,10 +962,7 @@ void e2_cache_clean (void)
 	if (unknown_list != NULL)
 	{
 		for (member = unknown_list; member != NULL; member = member->next)
-		{
-			g_free (((E2_Cache*) member->data)->name);
-			DEALLOCATE (E2_Cache, (E2_Cache*) member->data);
-		}
+			_e2_cache_free_unknown ((E2_Cache*) member->data);
 		g_list_free (unknown_list);
 		unknown_list = NULL;
 	}
@@ -1049,9 +980,8 @@ void e2_cache_clean1 (const gchar *name)
 		(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
 	{
+		//the cached value itself belongs to whatever registered it
 		g_free (((E2_Cache*) found->data)->name);
-		if (((E2_Cache*) found->data)->type == E2_CACHE_TYPE_STR)
-			g_free (((E2_Cache*) found->data)->data);	//other things will leak
 		DEALLOCATE (E2_Cache, (E2_Cache*) found->data);
 		cache_list = g_list_delete_link (cache_list, found);
 	}
@@ -1059,9 +989,7 @@ void e2_cache_clean1 (const gchar *name)
 			(GCompareFunc) _e2_cache_str_compare);
 	if (found != NULL)
 	{
-		g_free (((E2_Cache*) found->data)->name);
-		g_free (((E2_Cache*) found->data)->data);
-		DEALLOCATE (E2_Cache, (E2_Cache*) found->data);
+		_e2_cache_free_unknown ((E2_Cache*) found->data);
 		unknown_list = g_list_delete_link (unknown_list, found);
 	}
 }
