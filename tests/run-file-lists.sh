@@ -14,9 +14,12 @@ export E2_FILE_LISTS_TEST="$test_dir"
 LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session -- xvfb-run -a python3 - <<'PY'
 import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_FILE_LISTS_TEST'])
-for name in ('one', 'two'):
+for name in ('one', 'two', 'one/a.dir', 'one/b', 'one/c.dir'):
     (root/name).mkdir()
-env = dict(os.environ, LD_PRELOAD=str(root/'test.so'))
+for name in ('none', 'one.txt', 'two.txt', 'a.zip'):
+    (root/'one'/name).write_text(name)
+env = dict(os.environ, LD_PRELOAD=str(root/'test.so'),
+    E2_EXTSORT_PLUGIN=os.path.abspath('objs/plugins/e2p_extsort.so'))
 result = subprocess.run(['./emelfm2', '-c', str(root/'config'), '-1', str(root/'one'), '-2', str(root/'two'),
     '-s', 'single-instance=false', '-s', 'session-end-warning=false'],
     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)

@@ -219,6 +219,7 @@ typedef struct _E2_SelectPattern
 
 gint e2_fileview_ext_sort (GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b,
 	GtkSortType *direction);
+GtkArrowType e2_fileview_get_arrow_type (ViewInfo *view);
 gboolean e2_fileview_sort_column (gint colnum, ViewInfo *view);
 GList *e2_fileview_get_columns (GtkTreeView *treeview);
 void e2_fileview_columns_register_cache (void);

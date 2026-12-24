@@ -35,54 +35,19 @@ the same effect
 
 static PluginIface iface;
 
-extern gint stored_col_order[2][MAX_COLUMNS];
-extern gint displayed_col_order[2][MAX_COLUMNS];
-
 /**
-@brief sort active filepane by item-extension
+@brief sort active filepane by item-extension, or if that's already so, reverse
+the order
 Expects BGL on/closed
 @param from the button, menu item etc which was activated
 @param art action runtime data
 
-@return TRUE
+@return TRUE if the filepane was sorted
 */
 static gboolean _e2p_sort_by_ext (gpointer from, E2_ActionRuntime *art)
 {
 	E2_PaneRuntime *rt = e2_pane_get_runtime (from, art->data, NULL);
-	//replace the sort function for filename column of liststore
-	//sortable uses base model, even with filter-model parent
-    GtkTreeSortable *sortable = GTK_TREE_SORTABLE (rt->view.store);
-	gint sortcolnow;
-	GtkSortType sort_order = rt->view.sort_order;
-
-	if (rt->view.extsort)
-		//already extension-sorted, toggle direction
-		rt->view.sort_order = (sort_order == GTK_SORT_ASCENDING) ?
-			GTK_SORT_DESCENDING : GTK_SORT_ASCENDING;
-	else
-		rt->view.extsort = TRUE;
-
-	gtk_tree_sortable_get_sort_column_id (sortable, &sortcolnow, &sort_order);
-#ifdef USE_GTK3_14
-	gtk_widget_destroy (rt->view.sort_arrow);
-#else
-	gtk_widget_hide (rt->view.sort_arrows[sortcolnow]);
-#endif
-	gtk_tree_sortable_set_sort_func (sortable, FILENAME,
-		(GtkTreeIterCompareFunc) e2_fileview_ext_sort, &sort_order, NULL);
-	//do the sort
-	gtk_tree_sortable_set_sort_column_id (sortable, FILENAME, rt->view.sort_order);
-
-	GtkArrowType arrow = (rt->view.sort_order == GTK_SORT_ASCENDING) ?
-		 GTK_ARROW_RIGHT : GTK_ARROW_LEFT;
-#ifdef USE_GTK3_14
-	e2_fileview_set_arrow (&rt->view, arrow);
-#else
-	//different shadow types don't do any good, really ...
-	gtk_arrow_set (GTK_ARROW (rt->view.sort_arrows[FILENAME]), arrow, GTK_SHADOW_NONE);
-	gtk_widget_show (rt->view.sort_arrows[FILENAME]);
-#endif
-	return TRUE;
+	return e2_fileview_sort_column (EXTENSION, &rt->view);
 }
 
 /**

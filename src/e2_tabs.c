@@ -229,9 +229,7 @@ static void _e2_tabs_finish_pane (E2_TabPane *saved, E2_PaneRuntime *pane)
 		view->extsort ? (GtkTreeIterCompareFunc) e2_fileview_ext_sort
 		: e2_all_columns[FILENAME].sort_func, &view->sort_order, NULL);
 	gtk_tree_sortable_set_sort_column_id (sortable, view->sort_column, view->sort_order);
-	GtkArrowType arrow = view->extsort
-		? (view->sort_order == GTK_SORT_ASCENDING ? GTK_ARROW_RIGHT : GTK_ARROW_LEFT)
-		: (view->sort_order == GTK_SORT_ASCENDING ? GTK_ARROW_DOWN : GTK_ARROW_UP);
+	GtkArrowType arrow = e2_fileview_get_arrow_type (view);
 #ifdef USE_GTK3_14
 	(void) old_column;
 	if (view->sort_arrow != NULL) gtk_widget_destroy (view->sort_arrow);

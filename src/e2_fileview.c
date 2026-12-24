@@ -265,7 +265,7 @@ gint e2_fileview_ext_sort
 	{
 		gtk_tree_model_get (model, b, FILENAME, &nameb, FINFO, &infob, NAMEKEY, &keyb, -1);
 		db = ISDIR (infob->statbuf.st_mode);
-		if (db && strcmp (infoa->filename, ".."))
+		if (db && strcmp (infob->filename, "..") == 0)
 			result = (order) ? 1 : -1;
 		else if (da)
 		{
@@ -616,6 +616,83 @@ static gint _e2_fileview_cdate_sort
 		return (da == order) ? -1 : 1;
 }
 /**
+@brief get the type of sort indicator which represents the sorting of @a view
+
+@param view data structure for the pane
+
+@return the arrow type
+*/
+GtkArrowType e2_fileview_get_arrow_type (ViewInfo *view)
+{
+	gboolean ascending = (view->sort_order == GTK_SORT_ASCENDING);
+	if (view->extsort && view->sort_column == FILENAME)
+		//FIXME do a more-intuitive arrow
+		return (ascending) ? GTK_ARROW_RIGHT : GTK_ARROW_LEFT;
+	return (ascending) ? GTK_ARROW_DOWN : GTK_ARROW_UP;
+}
+/**
+@brief change the sorting of the file list for @a view
+
+A column which is already the sort column gets the opposite direction, any other
+starts ascending. Changing between names and their extensions, which share one
+column, retains the current direction.
+Expects BGL on/closed
+
+@param colnum column-enumerator, FILENAME...CHANGED, or fake column EXTENSION
+@param view data structure for the pane
+
+@return
+*/
+static void _e2_fileview_change_sorting (gint colnum, ViewInfo *view)
+{
+	gboolean extsort = (colnum == EXTENSION);
+	gint newcol = (extsort) ? FILENAME : colnum;
+	gint oldcol = view->sort_column;
+	GtkTreeSortable *sortable = GTK_TREE_SORTABLE (view->store);
+
+	if (oldcol != newcol)	//this is a different sort column
+		//1st click makes it ascending
+		view->sort_order = GTK_SORT_ASCENDING;
+	else if (newcol != FILENAME || view->extsort == extsort)	//column is already sorted
+		view->sort_order = (view->sort_order == GTK_SORT_ASCENDING) ?
+			GTK_SORT_DESCENDING : GTK_SORT_ASCENDING;
+
+	if (newcol == FILENAME && view->extsort != extsort)
+	{
+		view->extsort = extsort;
+		//prevent a separate sort by the replacement function
+		gtk_tree_sortable_set_sort_column_id (sortable,
+			GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
+		gtk_tree_sortable_set_sort_func (sortable, FILENAME, (extsort) ?
+			(GtkTreeIterCompareFunc) e2_fileview_ext_sort :
+			e2_all_columns[FILENAME].sort_func,
+			&view->sort_order, NULL);
+	}
+
+	//remember the column, for cacheing
+	view->sort_column = newcol;
+	//set appropriate arrow type
+	GtkArrowType arrow = e2_fileview_get_arrow_type (view);
+#ifdef USE_GTK3_14
+	if (view->sort_arrow != NULL)
+		gtk_widget_destroy (view->sort_arrow);
+#else
+	//different shadow types don't do any good, really ...
+	gtk_arrow_set (GTK_ARROW (view->sort_arrows[newcol]), arrow, GTK_SHADOW_NONE);
+	if (oldcol != newcol)
+	{	//column is not already sorted
+		//replace sort indicator
+		gtk_widget_hide (view->sort_arrows[oldcol]);
+		gtk_widget_show (view->sort_arrows[newcol]);
+	}
+#endif
+	//do the sort
+	gtk_tree_sortable_set_sort_column_id (sortable, newcol, view->sort_order);
+#ifdef USE_GTK3_14
+	e2_fileview_set_arrow (view, arrow);
+#endif
+}
+/**
 @brief sort treeview for @a view by column @a colnum
 
 This supports sorting by keypress. Expects BGL on/closed.
@@ -623,7 +700,7 @@ This supports sorting by keypress. Expects BGL on/closed.
 @param colnum column-enumerator, FILENAME...CHANGED, or fake column EXTENSION
 @param view data structure for the pane
 
-@return
+@return TRUE if the list was sorted, FALSE if the column is invalid or hidden
 */
 gboolean e2_fileview_sort_column (gint colnum, ViewInfo *view)
 {
@@ -631,80 +708,23 @@ gboolean e2_fileview_sort_column (gint colnum, ViewInfo *view)
 		return FALSE;
 
 	gint realcol = (colnum == EXTENSION) ? FILENAME : colnum;
+	//the listed columns are in displayed order
+	gint *order_array = (view == &app.pane1.view) ? displayed_col_order[0] : displayed_col_order[1];
+	gint i;
+	for (i = 0; i < MAX_COLUMNS - 1; i++)
+	{
+		if (order_array[i] == realcol)
+			break;
+	}
 	GList *cols = e2_fileview_get_columns (GTK_TREE_VIEW (view->treeview));
-	GtkTreeViewColumn *col = g_list_nth_data (cols, realcol);
+	GtkTreeViewColumn *col = g_list_nth_data (cols, i);
 	g_list_free (cols);
 	gboolean visible;
 	g_object_get (G_OBJECT (col), "visible", &visible, NULL);
 	if (!visible)
 		return FALSE;
 
-	gint old_sortcol;
-	GtkSortType old_order;
-	GtkTreeSortable *sortable = GTK_TREE_SORTABLE (view->store);
-	gtk_tree_sortable_get_sort_column_id (sortable, &old_sortcol, &old_order);
-
-	if (colnum == FILENAME)
-	{
-		if (view->extsort)
-		{	//currently extension-sorted, do normal name-sorting now
-			//counter the effects of the normal toggle
-			gtk_tree_sortable_set_sort_column_id (sortable,
-				GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
-			gtk_tree_sortable_set_sort_func (sortable, FILENAME,
-				e2_all_columns[FILENAME].sort_func,
-				&view->sort_order, NULL);
-		}
-	}
-	else if (colnum == EXTENSION)
-	{	//do extension-sorting now
-		if (!view->extsort)
-		{	//not already that way
-			//counter the effects of the normal toggle
-			gtk_tree_sortable_set_sort_column_id (sortable,
-				GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
-			gtk_tree_sortable_set_sort_func (sortable, FILENAME,
-				(GtkTreeIterCompareFunc) e2_fileview_ext_sort,
-				&view->sort_order, NULL);
-		}
-	}
-
-	if (old_sortcol == realcol)	//column is already sorted
-		view->sort_order = (old_order == GTK_SORT_ASCENDING) ?
-			GTK_SORT_DESCENDING : GTK_SORT_ASCENDING;
-	else	//this is a different sort column
-		//1st click makes it ascending
-		view->sort_order = GTK_SORT_ASCENDING;
-
-	//set appropriate arrow type
-	GtkArrowType arrow;
-	if (colnum == EXTENSION)
-		//FIXME do a more-intuitive arrow
-		arrow = (view->sort_order == GTK_SORT_ASCENDING) ?
-			GTK_ARROW_RIGHT : GTK_ARROW_LEFT;
-	else
-		arrow = (view->sort_order == GTK_SORT_ASCENDING) ?
-			GTK_ARROW_DOWN : GTK_ARROW_UP;
-#ifdef USE_GTK3_14
-	if (view->sort_arrow)
-		gtk_widget_destroy (view->sort_arrow);
-#else
-	//different shadow types don't do any good, really ...
-	gtk_arrow_set (GTK_ARROW (view->sort_arrows[realcol]), arrow, GTK_SHADOW_NONE);
-	if (old_sortcol != realcol)
-	{	//column is not already sorted
-		//replace sort indicator
-		gtk_widget_hide (view->sort_arrows[old_sortcol]);
-		gtk_widget_show (view->sort_arrows[realcol]);
-	}
-#endif
-	//remember the column, for cacheing
-	view->sort_column = realcol;
-	//do the sort
-	gtk_tree_sortable_set_sort_column_id (sortable, realcol, view->sort_order);
-#ifdef USE_GTK3_14
-	e2_fileview_set_arrow (view, arrow);
-#endif
+	_e2_fileview_change_sorting (colnum, view);
 	return TRUE;
 }
 
@@ -857,91 +877,14 @@ static void _e2_fileview_column_header_clicked_cb (GtkTreeViewColumn *col,
 		E2_OptionSet *set = e2_option_get_simple ("namesort-case-sensitive");
 		case_sensitive = _e2_option_bool_get (set);
 	} */
-	//get current-sorted-column details
-	gint m;
-	GtkSortType old_order;
-	GtkTreeSortable *sortable = GTK_TREE_SORTABLE (view->store);
-	gtk_tree_sortable_get_sort_column_id (sortable, &m, &old_order);
-
-	gboolean toggle = TRUE;
-	gboolean extsort = FALSE;
-	if (i == FILENAME)
-	{
+	if (i == FILENAME &&
 #ifdef USE_GTK3_0
-		if (e2_utils_get_savedstate (app.main_window) & GDK_CONTROL_MASK) //filelists only in main window
+		(e2_utils_get_savedstate (app.main_window) & GDK_CONTROL_MASK)) //filelists only in main window
 #else
-		if (e2_utils_get_modifiers () & GDK_CONTROL_MASK)
+		(e2_utils_get_modifiers () & GDK_CONTROL_MASK))
 #endif
-		{	//do extension-sorting
-			extsort = TRUE;
-			if (!view->extsort)
-			{
-				//counter the effects of the normal toggle
-				if (m == i)
-					toggle = FALSE;
-				view->extsort = TRUE;
-				gtk_tree_sortable_set_sort_column_id (sortable,
-					GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
-				gtk_tree_sortable_set_sort_func (sortable, FILENAME,
-					(GtkTreeIterCompareFunc) e2_fileview_ext_sort,
-					&view->sort_order, NULL);
-			}
-		}
-		else
-		{	//do normal name-sorting
-			if (view->extsort)
-			{
-				//counter the effects of the normal toggle
-				if (m == i)
-					toggle = FALSE;
-				view->extsort = FALSE;
-				gtk_tree_sortable_set_sort_column_id (sortable,
-					GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
-				gtk_tree_sortable_set_sort_func (sortable, FILENAME,
-					e2_all_columns[FILENAME].sort_func,
-					&view->sort_order, NULL);
-			}
-		}
-	}
-
-	if (m == i)
-	{	//column is already sorted
-		if (toggle)
-			view->sort_order = (old_order == GTK_SORT_ASCENDING) ?
-				GTK_SORT_DESCENDING : GTK_SORT_ASCENDING;
-	}
-	else
-	{  //this is a different sort column
-		//1st click makes it ascending
-		view->sort_order = GTK_SORT_ASCENDING;
-	}
-	//set appropriate arrow type
-	GtkArrowType arrow;
-	if (extsort)
-		//FIXME do a more-intuitive arrow
-		arrow = (view->sort_order == GTK_SORT_ASCENDING) ? GTK_ARROW_RIGHT : GTK_ARROW_LEFT;
-	else
-		arrow = (view->sort_order == GTK_SORT_ASCENDING) ? GTK_ARROW_DOWN : GTK_ARROW_UP;
-
-#ifdef USE_GTK3_14
-	gtk_widget_destroy (view->sort_arrow);
-#else
-	//different shadow types don't do any good, really ...
-	gtk_arrow_set (GTK_ARROW (view->sort_arrows[i]), arrow, GTK_SHADOW_NONE);
-	if (m != i)
-	{	//column is not already sorted
-		//replace sort indicator
-		gtk_widget_hide (view->sort_arrows[m]);
-		gtk_widget_show (view->sort_arrows[i]);
-	}
-#endif
-	//remember the column, for cacheing
-	view->sort_column = i;
-	//do the sort
-	gtk_tree_sortable_set_sort_column_id (sortable, i, view->sort_order);
-#ifdef USE_GTK3_14
-	e2_fileview_set_arrow (view, arrow);
-#endif
+		i = EXTENSION;
+	_e2_fileview_change_sorting (i, view);
 	gtk_widget_grab_focus (view->treeview);
 	NEEDOPENBGL
 }
@@ -4484,8 +4427,13 @@ GtkWidget *e2_fileview_create_list (ViewInfo *view)
 		GtkTreeViewColumn *column;
 
 		m = order_array[i];  //get the model/'external' index
-		gtk_tree_sortable_set_sort_func (sortable, m,
-			e2_all_columns[m].sort_func, &view->sort_order, NULL);
+		if (m == FILENAME && view->extsort)	//this is a re-creation
+			gtk_tree_sortable_set_sort_func (sortable, FILENAME,
+				(GtkTreeIterCompareFunc) e2_fileview_ext_sort,
+				&view->sort_order, NULL);
+		else
+			gtk_tree_sortable_set_sort_func (sortable, m,
+				e2_all_columns[m].sort_func, &view->sort_order, NULL);
 
 		//get the column visibility
 		option_name = g_strdup_printf ("%s-show-column%d", panename, m);
@@ -4513,11 +4461,8 @@ GtkWidget *e2_fileview_create_list (ViewInfo *view)
 			view->name_label = GTK_LABEL (label);
 #ifndef USE_GTK3_14
 		//set the current sort arrow
-		if (m == view->sort_column
-				&& view->sort_order == GTK_SORT_DESCENDING)
-			arrow = GTK_ARROW_UP;
-		else
-			arrow = GTK_ARROW_DOWN;
+		arrow = (m == view->sort_column) ?
+			e2_fileview_get_arrow_type (view) : GTK_ARROW_DOWN;
 		view->sort_arrows[m] = gtk_arrow_new (arrow, GTK_SHADOW_IN);
 		//this doesn't show the indicator at the end of the header ! (and different exp, fill don't help)
 		gtk_box_pack_end (GTK_BOX(headerbox), view->sort_arrows[m], FALSE, FALSE, 0);
@@ -4614,8 +4559,7 @@ GtkWidget *e2_fileview_create_list (ViewInfo *view)
 	gtk_tree_sortable_set_sort_column_id (sortable,
 		view->sort_column, view->sort_order);
 #ifdef USE_GTK3_14
-	arrow = (view->sort_order == GTK_SORT_DESCENDING) ?
-		GTK_ARROW_UP : GTK_ARROW_DOWN;
+	arrow = e2_fileview_get_arrow_type (view);
 	e2_fileview_set_arrow (view, arrow);
 #else
 	gtk_widget_show (view->sort_arrows[view->sort_column]);
