@@ -150,9 +150,6 @@ pthread_mutex_t display_mutex;
 extern pthread_mutex_t task_mutex;
 extern volatile gint cfg_refresh_refcount;
 extern GList *open_history;
-#ifdef USE_GLIB2_10
-extern GHashTable *actions_hash;
-#endif
 extern time_t last_work_time;
 
 #ifdef WAIT_POLL
@@ -1097,8 +1094,7 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 	//need to deallocate the glib slices, at least
 	//NOTE this must be after all cleanups involving actions
 	//printd (DEBUG, "clean actions");
-	//e2_actions_clean ()
-	g_hash_table_destroy (actions_hash);
+	e2_actions_clean ();
 	e2_cache_clean ();
 	e2_complete_clear ();
 	e2_alias_clean ();

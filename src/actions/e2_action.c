@@ -48,9 +48,13 @@ _action_labels action_labels;
 #include "e2_mkdir_dialog.h"
 #include "e2_complete.h"
 #include "e2_action_search.h"
+#include "e2_output.h"
 
 //static
 GHashTable *actions_hash;
+//actions which have been unregistered, but may still be used by toolbar buttons,
+//menus and the history of tasks
+static GHashTable *retired_actions;
 //static GPtrArray *actions_array;
 GtkTreeStore *actions_store;	//for action-names in config dialog combo renderers
 
@@ -629,7 +633,8 @@ gint entry_level = 0;
 
 /**
 @brief register 'public' action names, and corresponding parameters, for later use as needed.
-It replaces any previously-registered action with the same name.
+It replaces any previously-registered action with the same name. If such an action
+was unregistered, anything which still refers to that one can use it again.
 Also adds the action name etc to the options store, as a convenience for the option system
 Action names need to be freed (= action removed from the hash) when the session ends, if not before.
 Potentially re-entrant.
@@ -647,8 +652,17 @@ E2_Action *e2_action_register (const E2_Action *newaction)
 
 	//now allocate the action structure and initialize it from the
 	//function parameters
-	E2_Action *action = ALLOCATE (E2_Action);
-	CHECKALLOCATEDFATAL (action);
+	E2_Action *action = g_hash_table_lookup (retired_actions, newaction->name);
+	if (action != NULL)
+	{
+		g_hash_table_steal (retired_actions, action->name);
+		g_free (action->name);
+	}
+	else
+	{
+		action = ALLOCATE (E2_Action);
+		CHECKALLOCATEDFATAL (action);
+	}
 	//action name is freed if the action is removed from the actions_hash table
 	//because the names are used as keys
 	*action = *newaction;
@@ -714,7 +728,8 @@ E2_Action *e2_action_register (const E2_Action *newaction)
 }
 /**
 @brief unregister action named @a name
-This is for plugin actions, essentially
+This is for plugin actions, essentially. The data of the action remain available,
+as toolbar buttons, menus and the history of tasks may refer to them.
 @param name action name string
 
 @return TRUE if the action was registered
@@ -726,14 +741,27 @@ gboolean e2_action_unregister (const gchar *name)
 		return FALSE;
 
 	GtkTreeIter iter, parent;
-	if (e2_tree_ref_to_iter (actions_store, action->ref, &iter)
-		&& gtk_tree_model_iter_parent (GTK_TREE_MODEL (actions_store),
-			&parent, &iter)
-		&& gtk_tree_model_iter_n_children (GTK_TREE_MODEL (actions_store),
-			&parent) == 1)
-		gtk_tree_store_remove (actions_store, &parent);
+	gchar *category = NULL;
+	if (e2_tree_ref_to_iter (actions_store, action->ref, &iter))
+	{
+		if (gtk_tree_model_iter_parent (GTK_TREE_MODEL (actions_store),
+				&parent, &iter)
+			&& gtk_tree_model_iter_n_children (GTK_TREE_MODEL (actions_store),
+				&parent) == 1)
+			gtk_tree_model_get (GTK_TREE_MODEL (actions_store), &parent, 0, &category, -1);
+		gtk_tree_store_remove (actions_store, &iter);
+	}
+	gtk_tree_row_reference_free (action->ref);
+	action->ref = NULL;
+	action->func = NULL;	//its plugin may be gone
+	g_hash_table_steal (actions_hash, action->name);
+	g_hash_table_replace (retired_actions, action->name, action);
 
-	g_hash_table_remove (actions_hash, name);
+	if (category != NULL)
+	{	//that was the last action there
+		e2_action_unregister (category);
+		g_free (category);
+	}
 	return TRUE;
 }
 /**
@@ -875,9 +903,21 @@ Expects BGL open/off.
 gboolean e2_action_run (gpointer from, E2_ActionRuntime *art)
 {
 	//some quick checks
-	if (art == NULL || art->action == NULL || art->action->func == NULL)
+	if (art == NULL || art->action == NULL)
 	{
 		printd (DEBUG, "cannot run action, it doesn't exist");
+		return FALSE;
+	}
+	if (art->action->func == NULL)
+	{
+		printd (DEBUG, "cannot run action %s", art->action->name);
+		if (g_hash_table_lookup (retired_actions, art->action->name) == art->action)
+		{	//the plugin with this action has been unloaded
+			gchar *msg = g_strdup_printf (_("Cannot run '%s'"), art->action->name);
+			CLOSEBGL
+			e2_output_print_error (msg, TRUE);
+			OPENBGL
+		}
 		return FALSE;
 	}
 	printd (DEBUG, "e2_action_run (from:, art:%s)", art->action->name);
@@ -1032,6 +1072,16 @@ static void _e2_action_clean1 (E2_Action *action)
 	gtk_tree_row_reference_free (action->ref);
 	DEALLOCATE (E2_Action, action);
 }
+/**
+@brief cleanup all data of actions, at the end of the session
+
+@return
+*/
+void e2_actions_clean (void)
+{
+	g_hash_table_destroy (actions_hash);
+	g_hash_table_destroy (retired_actions);
+}
 
 /**
 @brief internal action system initialization
@@ -1052,6 +1102,8 @@ void e2_actions_init (void)
 	//the action parameters
 	//note - this needs to be done before any plugin is loaded
 	actions_hash = g_hash_table_new_full (g_str_hash, g_str_equal, g_free,
+		(GDestroyNotify) _e2_action_clean1);
+	retired_actions = g_hash_table_new_full (g_str_hash, g_str_equal, g_free,
 		(GDestroyNotify) _e2_action_clean1);
 //	actions_array = g_ptr_array_new ();
 	actions_store = gtk_tree_store_new (5, G_TYPE_STRING, G_TYPE_STRING,

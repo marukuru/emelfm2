@@ -53,6 +53,7 @@ tests/run-pane-tabs.sh
 tests/run-file-lists.sh
 tests/run-cache.sh
 tests/run-dialogs.sh
+tests/run-plugins.sh
 tests/run-quick-search.sh
 tests/run-viewer-text.sh
 sh tests/run-viewer-syntax.sh

@@ -186,5 +186,6 @@ gboolean e2_action_end_hover_cb (GtkWidget *widget, GdkEventCrossing *event,
 //initialization things
 void e2_action_setup_labels(void);
 void e2_actions_init (void);
+void e2_actions_clean (void);
 
 #endif //ndef __E2_ACTION_H__
