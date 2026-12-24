@@ -3608,8 +3608,10 @@ gboolean e2_fileview_cd_manage (E2_Listman *data)
 		E2_Listman *workdata = panes[i];
 		LISTS_LOCK
 		//A consumed path is NULL; an unconsumed path remains pending on retries.
+		//Another reading doesn't count, as a request makes a running cd give up.
 		workdata->cd_requested = (workdata->newpath != NULL);
-		if (!workdata->cd_requested)
+		if (!workdata->cd_requested
+			&& (!workdata->reload || workdata->view->dir[0] == '\0'))
 		{
 			LISTS_UNLOCK
 			continue;
@@ -3625,7 +3627,14 @@ gboolean e2_fileview_cd_manage (E2_Listman *data)
 			LISTS_UNLOCK
 			continue;
 		}
-		if (strcmp (workdata->newpath, workdata->view->dir) == 0)
+		if (workdata->newpath == NULL)
+		{
+			workdata->newpath = g_strdup (workdata->view->dir);
+			workdata->history = FALSE;
+			workdata->hook = TRUE;
+		}
+		else if (!workdata->reload
+			&& strcmp (workdata->newpath, workdata->view->dir) == 0)
 		{
 			g_free (workdata->newpath);
 			workdata->newpath = NULL;
@@ -3690,6 +3699,7 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 		return NULL;
 	}
 	cddata->newpath = NULL;	//from now, non-NULL signals a new cd request
+	cddata->reload = FALSE;	//any directory is read from scratch below
 	//The manager reserved this pane before starting the worker.
 	g_atomic_int_set (&cddata->cd_working, 1);
 	cddata->cd_requested = FALSE;	//the worker has consumed the pending path

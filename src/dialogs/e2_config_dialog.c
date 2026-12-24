@@ -688,14 +688,9 @@ static gboolean _e2_confdlg_apply (gboolean close, E2_ConfigDialogRuntime *rt)
 		if (buildflags & E2_OPTION_FLAG_BUILDLISTS)
 		{
 			e2_fileview_set_font ();	//FIXME do this only if needed
-			//filelists will be refreshed only if dirty, so cd instead, but we
-			//must trick the cd manager into thinking that it's a real change
-			gchar *e = curr_view->dir + strlen (curr_view->dir) - 1;
-			*e = '\0'; //strip trailing /
-			e2_pane_change_dir (curr_pane, curr_pane->path);
-			e = other_view->dir + strlen (other_view->dir) - 1;
-			*e = '\0'; //strip trailing /
-			e2_pane_change_dir (other_pane, other_pane->path);
+			//filelists would be refreshed only if dirty
+			e2_pane_reload (curr_pane);
+			e2_pane_reload (other_pane);
 		}
 	}
 

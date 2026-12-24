@@ -719,6 +719,19 @@ void e2_pane_restore_dir (E2_PaneRuntime *rt, const gchar *path)
 		(GSourceFunc) e2_fileview_cd_manage, data, NULL);
 }
 
+/* Show the current directory from scratch, for changes which don't depend on its
+ * content. If there's another change of directory in progress, that is finished before. */
+void e2_pane_reload (E2_PaneRuntime *rt)
+{
+	E2_Listman *data = &rt->view.listcontrols;
+	LISTS_LOCK
+	data->view = &rt->view;
+	data->reload = TRUE;
+	LISTS_UNLOCK
+	g_timeout_add_full (G_PRIORITY_HIGH, 4,
+		(GSourceFunc) e2_fileview_cd_manage, data, NULL);
+}
+
 /**
 @brief change directory displayed in a specified pane
 Makes no assumption about whether BGL is active, but uses timer to force-open

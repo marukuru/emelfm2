@@ -2,6 +2,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_config_dialog.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_option.h"
@@ -426,6 +427,73 @@ static void check_slow_directory (void)
 	refresh_order ("a.dir b c.dir a.zip none one.txt two.txt");
 	g_free (old);
 	g_free (slow);
+	g_free (here);
+	g_free (there);
+}
+
+static void apply_option (const gchar *name, gboolean value)
+{
+	e2_config_dialog_create (NULL);
+	GtkWidget *widget = e2_option_get (name)->widget;
+	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (widget), value);
+	gtk_dialog_response (GTK_DIALOG (gtk_widget_get_toplevel (widget)), E2_RESPONSE_APPLY);
+	g_assert_cmpint (e2_option_bool_get (name), ==, value);
+}
+
+static void wait_until_reading (void)
+{
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	while (g_atomic_int_get (&reading) == 0)
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	g_atomic_int_set (&reading, 0);
+}
+
+/* The lists are read again after a change of some option for them. Meanwhile,
+ * nothing else changes. Another directory which is being read is still wanted. */
+static void check_changed_option (void)
+{
+	ViewInfo *view = &app.pane1.view;
+	gchar *here = g_strdup (view->dir);
+	gchar *there = g_strconcat (g_getenv ("E2_FILE_LISTS_TEST"), "/slow/", NULL);
+	guint i;
+	slow_directory = here;
+	reading = 0;
+	blocked = 1;
+	apply_option ("sort-dirs-first", FALSE);
+	wait_until_reading ();
+	g_assert_cmpstr (view->dir, ==, here);
+	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
+	g_atomic_int_set (&blocked, 0);
+	wait_until_idle (view);
+	g_assert_cmpstr (view->dir, ==, here);
+	expect_order ("a.dir a.zip b c.dir none one.txt two.txt");
+
+	slow_directory = there;
+	reading = 0;
+	blocked = 1;
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, there);
+	CLOSEBGL
+	wait_until_reading ();
+	apply_option ("sort-dirs-first", TRUE);
+	for (i = 0; i < 20; i++)
+		pump ();
+	g_atomic_int_set (&blocked, 0);
+	wait_until_reading ();	/* once more */
+	wait_until_idle (view);
+	g_assert_cmpstr (view->dir, ==, there);
+	expect_order ("two.txt");
+	slow_directory = NULL;
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, here);
+	CLOSEBGL
+	do
+		wait_until_idle (view);
+	while (strcmp (view->dir, here) != 0);
+	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
 	g_free (here);
 	g_free (there);
 }
@@ -933,6 +1001,7 @@ static const struct
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"actions during a refresh", check_actions_during_refresh},
 	{"actions while reading another directory", check_slow_directory},
+	{"changed option for lists", check_changed_option},
 	{"disk usage", check_disk_usage},
 	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},

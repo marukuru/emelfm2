@@ -69,6 +69,7 @@ typedef struct _E2_Listman
 	gchar *newpath;	//stored copy of place to open, non-NULL implies cd requested
 	gboolean history; //TRUE to update opened-dirs history after the cd is completed
 	gboolean hook;	//TRUE to run cd hooklist after the cd is completed
+	gboolean reload;	//TRUE to read the directory which is shown again, even if it's unchanged
 	VOLATILE gboolean cd_requested;	//TRUE when we can't yet cd using this data
 	VOLATILE gint cd_working;	//1 to prevent re-entrant cd of the same filelist
 //	guint timer;	//id of timer running a cd process
