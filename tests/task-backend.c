@@ -92,6 +92,15 @@ static void expect (const gchar *name, const gchar *expected)
 	g_free (text);
 }
 
+static mode_t mode_of (const gchar *name)
+{
+	struct stat sb;
+	gchar *item = path (name);
+	g_assert_cmpint (g_lstat (item, &sb), ==, 0);
+	g_free (item);
+	return sb.st_mode & ALLPERMS;
+}
+
 /* Create a directory, link or file, according to the content as above */
 static void create (const gchar *name, const gchar *text)
 {
@@ -373,6 +382,35 @@ static void check_remaining_items (void)
 	}
 }
 
+/* A program may run as its owner only if that's still the same one */
+static void check_special_permissions (void)
+{
+	const gchar *programs[] = {"/usr/bin/su", "/bin/su", "/usr/bin/passwd",
+		"/usr/bin/mount", "/bin/mount"};
+	guint i;
+	gchar *item = path ("one");
+	create ("one", "text");
+	g_assert_cmpint (g_chmod (item, 06750), ==, 0);
+	g_free (item);
+	g_assert_true (perform (COPY, "one", "two"));
+	g_assert_cmpint (mode_of ("two"), ==, 06750);
+
+	for (i = 0; i < G_N_ELEMENTS (programs); i++)
+	{
+		struct stat sb;
+		if (g_stat (programs[i], &sb) == 0 && (sb.st_mode & S_ISUID)
+			&& sb.st_uid != geteuid () && g_access (programs[i], R_OK) == 0)
+		{
+			item = path ("program");
+			g_assert_true (e2_task_backend_copy ((gchar *) programs[i], item, E2_FTM_NORMAL));
+			g_free (item);
+			g_assert_cmpint (mode_of ("program"), ==, sb.st_mode & 0777);
+			return;
+		}
+	}
+	g_print ("there's no program with special permissions\n");
+}
+
 static const struct
 {
 	const gchar *name;
@@ -387,6 +425,7 @@ static const struct
 	{"undeletable items in a directory", check_remaining_items},
 	{"targets of copied links", check_link_targets},
 	{"relative links", check_relative_links},
+	{"special permissions", check_special_permissions},
 };
 
 static gboolean run (gpointer unused)

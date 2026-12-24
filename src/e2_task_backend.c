@@ -733,8 +733,14 @@ static gboolean _e2_task_backend_filecopy (VPATH *src, VPATH *dest,
 		|| ! realfunc (src, srcstat, dest)) //chacl failed, revert to chmod
 	{
 #endif
-		mode_t mode = (S_ISREG (srcstat->st_mode)) ?
-			srcstat->st_mode & ALLPERMS : srcstat->st_mode;
+		mode_t mode = srcstat->st_mode & ALLPERMS;
+		if (mode & (S_ISUID | S_ISGID))
+		{	//a program must not run with the rights of somebody else because it was copied
+			struct stat sb;
+			if (e2_fs_lstat (dest, &sb E2_ERR_NONE())
+				|| sb.st_uid != srcstat->st_uid || sb.st_gid != srcstat->st_gid)
+					mode &= ~(S_ISUID | S_ISGID);
+		}
 		if (!_e2_task_backend_chmod1 (dest, mode E2_ERR_NONE()))
 			return FALSE;
 #ifdef ACL_PERMS

@@ -3061,7 +3061,8 @@ gboolean e2_fs_copy_file (VPATH *src, const struct stat *src_sb,
 			E2_ERR_CLEARBACKUP (localerr);
 			return FALSE;
 		}
-		mode_t dest_mode = (src_sb->st_mode | S_IWUSR) & ALLPERMS;
+		//special permissions depend on the new owner and group, so leave them to the caller
+		mode_t dest_mode = (src_sb->st_mode | S_IWUSR) & (S_IRWXU | S_IRWXG | S_IRWXO);
 
 		gint dest_desc = e2_fs_safeopen (VPCSTR(dest),
 			O_WRONLY | O_CREAT | O_EXCL, dest_mode);
