@@ -210,7 +210,7 @@ void e2_widget_swap_tooltip (GtkWidget *widget)
 {
 #ifdef USE_GTK2_12TIPS
 	//use data setup by e2_widget_set_toggletip()
-	E2_TipsToggle *data = g_object_get_data (G_OBJECT (widget), "btn-toggle-data");
+	E2_TipsToggle *data = g_object_get_data (G_OBJECT (widget), "_e2-tips-data");
 	if (data != NULL)
 	{
 		gchar *newtip = (data->oneactive) ? data->tip2 : data->tip1;

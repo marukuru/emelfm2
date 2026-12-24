@@ -452,6 +452,12 @@ static void check_syntax (void)
     g_assert_false (syntax_colored ("return"));
     close_viewer ();
 }
+static void check_find_tip (const gchar *text)
+{
+    GtkWidget *button = gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND);
+    g_assert_cmpstr (g_object_get_data (G_OBJECT (button), "_e2-tiptext"), ==, text);
+}
+
 static gboolean tick (gpointer data)
 {
     if (curr_view == NULL || curr_view->dir[0] == 0 || g_atomic_int_get (&curr_view->listcontrols.cd_working)) return TRUE;
@@ -602,16 +608,22 @@ static gboolean tick (gpointer data)
             break;
         case 13:
             check_layout (FALSE);
+            check_find_tip ("Show the search options bar");
             /* Moving the action area must preserve the Find and Hide responses. */
             gtk_button_clicked (GTK_BUTTON (gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND)));
             break;
         case 14:
             check_layout (FALSE);
             g_assert_true (gtk_widget_get_mapped (gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_USER3)));
+            check_find_tip ("Find the next match");
             gtk_button_clicked (GTK_BUTTON (gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_USER3)));
             break;
         case 15:
             g_assert_false (gtk_widget_get_mapped (gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_USER3)));
+            check_find_tip ("Show the search options bar");
+            /* That can be done again with the keyboard. */
+            gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_USER3);
+            check_find_tip ("Show the search options bar");
             close_viewer_event (GDK_KEY_PRESS);
             e2_option_bool_set ("dialog-view-wrap", TRUE);
             open_viewer ("plain.txt");

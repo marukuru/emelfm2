@@ -1741,6 +1741,9 @@ static void _e2_view_dialog_response_cb (GtkDialog *dialog, gint response,
 			e2_list_update_history (&find_history, find, NULL, 20, FALSE);
 		}
 		gtk_widget_hide (rt->panel);
+		//revert find btn tip
+		if (rt->findbtn != NULL && !rt->is_hidden)
+			e2_widget_swap_tooltip (rt->findbtn);
 		rt->is_hidden = TRUE;
 //			gtk_widget_hide (rt->nextbtn);
 		if (rt->hidebtn != NULL)	//in view mode
@@ -1755,9 +1758,6 @@ static void _e2_view_dialog_response_cb (GtkDialog *dialog, gint response,
 		GtkTextIter iter;
 		if (gtk_text_buffer_get_selection_bounds (rt->textbuffer, &iter, NULL))
 			gtk_text_buffer_select_range (rt->textbuffer, &iter, &iter);
-		//revert find btn tip
-		if (rt->findbtn != NULL)
-			e2_widget_swap_tooltip (rt->findbtn);
 		gtk_widget_grab_focus (rt->textview);
 	  }
 		break;
