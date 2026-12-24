@@ -129,6 +129,8 @@ void e2_plugins_unload_all (gboolean force);
 void e2_plugins_actiondata_clear (PluginAction *pa);
 void e2_plugins_store_config_data (GtkTreeModel *model, GtkTreeIter *sibling,
 	Plugin *p, gboolean inmenu, gchar *localpath);
+gboolean e2_plugins_add_config_data (GtkTreeModel *model, GtkTreeIter *sibling,
+	gchar *localpath);
 gint e2_plugins_count_actions (GtkTreeModel *model, GtkTreeIter *iter);
 void e2_plugins_freshen_data (void);
 void e2_plugins_update_configured (void);

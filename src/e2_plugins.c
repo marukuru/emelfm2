@@ -1124,6 +1124,50 @@ void e2_plugins_store_config_data (GtkTreeModel *model, GtkTreeIter *sibling,
 		*sibling = work;
 }
 /**
+@brief add config data for a plugin file, unless they exist already
+
+The plugin is not loaded here. If it's loaded already, that's not affected.
+
+@param model model for plugins config treestore
+@param sibling pointer to @a model iter after which to insert the new row(s),
+ updated to the last of those. May be NULL.
+@param localpath localized absolute path-string for the plugin file
+@return TRUE if something was added
+*/
+gboolean e2_plugins_add_config_data (GtkTreeModel *model, GtkTreeIter *sibling,
+	gchar *localpath)
+{
+	GtkTreeIter iter;
+	gboolean retval = FALSE;
+	gchar *filename = g_path_get_basename (localpath);
+	gchar *sigvers = _e2_plugins_derive_key (filename, NULL);
+	if (sigvers != NULL
+		&& !e2_tree_find_iter_from_str (model, FILE_COL, filename, &iter, FALSE))
+	{
+		E2P_InitData data;
+		Plugin *loaded = e2_plugins_get_installed (sigvers);
+		Plugin *p = loaded;
+		if (p == NULL && e2_plugins_open_module (localpath, &data))
+		{
+			p = (*data.init) (E2P_UIDATA);
+			p->module = data.module;
+		}
+		if (p != NULL)
+		{
+			if (!(p->flags & E2P_NOCFG))
+			{
+				e2_plugins_store_config_data (model, sibling, p, TRUE, localpath);
+				retval = TRUE;
+			}
+			if (loaded == NULL)
+				_e2_plugins_clean1 (p);
+		}
+	}
+	g_free (filename);
+	g_free (sigvers);
+	return retval;
+}
+/**
 @brief determine the number of actions for a plugin represented in config data @a iter
 
 @a iter may represent a plugin action or the whole plugin. The plugin may be

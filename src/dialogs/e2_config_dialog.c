@@ -1012,63 +1012,21 @@ static void _e2_confdlg_plugpick_response_cb (GtkDialog *dialog, gint response,
 			if (selected)
 			{
 				GSList *member;
-				GtkTreeIter first, sibling;
-				GtkTreeIter *pf = NULL, *ps = NULL;
-
-				if (gtk_tree_model_get_iter_first (set->ex.tree.model, &first))
-				{
-					pf = &first;
-
-					GtkTreeSelection *sel = gtk_tree_view_get_selection
-						(GTK_TREE_VIEW (set->widget));
-					if (gtk_tree_selection_get_selected (sel, NULL, &sibling))
-						ps = &sibling;
-					else
-					{
-						gint count = gtk_tree_model_iter_n_children
-							(set->ex.tree.model, NULL);
-						if (count > 1)
-						{
-							gtk_tree_model_iter_nth_child (set->ex.tree.model,
-								&sibling, NULL, count-1);
-							ps = &sibling;
-						}
-						else
-							ps = pf;
-					}
-				}
+				GtkTreeIter sibling;
+				gint count = gtk_tree_model_iter_n_children
+					(set->ex.tree.model, NULL);
+				if (count > 0 && !gtk_tree_selection_get_selected
+					(gtk_tree_view_get_selection (GTK_TREE_VIEW (set->widget)),
+					NULL, &sibling))
+					gtk_tree_model_iter_nth_child (set->ex.tree.model,
+						&sibling, NULL, count - 1);
 
 				for (member = selected; member != NULL; member = member->next)
 				{
-					E2P_InitData pdata;
 					gchar *plocal = member->data;
-					if (e2_plugins_open_module (plocal, &pdata))
-					{
-						Plugin *p = (*pdata.init) (E2P_UIDATA);
-						if ((p->flags & E2P_NOCFG) == 0)
-						{
-							if (pf != NULL)
-							{
-								GtkTreeIter work = first;
-								//absolute filepath will always have at least 1 separator
-								gchar *sep = strrchr (plocal, G_DIR_SEPARATOR);
-								if (e2_tree_find_iter_from_str_simple (set->ex.tree.model,
-									FILE_COL, sep + 1, &work, FALSE))
-								{
-									//duplicate entry, dump it
-									p->module = pdata.module;
-									e2_plugins_unload1 (p, TRUE);
-									continue;
-								}
-							}
-							e2_plugins_store_config_data (set->ex.tree.model,
-								ps, p, TRUE, plocal);
-							//if we started with an empty store, can't be duplication, so don't start matching
-							e2_option_tree_flag_change (set);
-							p->module = pdata.module;
-							e2_plugins_unload1 (p, TRUE); //cleanup then dump
-						}
-					}
+					if (e2_plugins_add_config_data (set->ex.tree.model,
+							(count > 0) ? &sibling : NULL, plocal))
+						e2_option_tree_flag_change (set);
 					g_free (plocal);
 				}
 				g_slist_free (selected);

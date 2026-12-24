@@ -10,6 +10,8 @@
 #include "e2_toolbar.h"
 #include <string.h>
 
+extern GtkWidget *config_dialog;
+
 typedef struct
 {
 	const gchar *file, *signature;
@@ -55,22 +57,24 @@ static void check_rows (const Row *rows, guint count)
 {
 	GtkTreeModel *model = get_rows ();
 	GtkTreeIter iter;
+	GString *expected = g_string_new (NULL), *found = g_string_new (NULL);
+	const gchar *format = "\n%s %s loaded:%d menu:%d";
 	guint i;
 	for (i = 0; i < count; i++)
+		g_string_append_printf (expected, format, rows[i].file, rows[i].signature, rows[i].load, rows[i].menu);
+	for (i = 0; gtk_tree_model_iter_nth_child (model, &iter, NULL, i); i++)
 	{
 		gchar *file, *signature;
 		gboolean load, menu;
-		g_assert_true (gtk_tree_model_iter_nth_child (model, &iter, NULL, i));
 		gtk_tree_model_get (model, &iter, LOAD_COL, &load, MENU_COL, &menu,
 			FILE_COL, &file, SIG_COL, &signature, -1);
-		g_assert_cmpstr (file, ==, rows[i].file);
-		g_assert_cmpstr (signature, ==, rows[i].signature);
-		g_assert_cmpint (load, ==, rows[i].load);
-		g_assert_cmpint (menu, ==, rows[i].menu);
+		g_string_append_printf (found, format, file, signature, load, menu);
 		g_free (file);
 		g_free (signature);
 	}
-	g_assert_cmpint (gtk_tree_model_iter_n_children (model, NULL), ==, count);
+	g_assert_cmpstr (found->str, ==, expected->str);
+	g_string_free (expected, TRUE);
+	g_string_free (found, TRUE);
 }
 
 #define CONFIGURE(rows) configure (rows, G_N_ELEMENTS (rows))
@@ -97,6 +101,21 @@ static void check_loaded (const gchar *plugin, const gchar *action, gboolean loa
 	g_assert_cmpint (e2_plugins_get_installed (key) != NULL, ==, loaded);
 	g_assert_cmpint (e2_action_get (action) != NULL, ==, loaded);
 	g_free (key);
+}
+
+static GtkWidget *find_button (GtkWidget *widget, const gchar *text)
+{
+	GtkWidget *button = NULL;
+	if (GTK_IS_LABEL (widget) && !strcmp (gtk_label_get_text (GTK_LABEL (widget)), text))
+		button = gtk_widget_get_ancestor (widget, GTK_TYPE_BUTTON);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && button == NULL; child = child->next)
+			button = find_button (child->data, text);
+		g_list_free (children);
+	}
+	return button;
 }
 
 /* From any state before that, at the start and later */
@@ -256,6 +275,71 @@ static GtkWidget *find_tool (GtkWidget *widget, const gchar *action)
 	return found;
 }
 
+/* With the file chooser of the configuration dialog */
+static void select_plugin (const gchar *file)
+{
+	gchar *path = g_build_filename (g_getenv ("E2_PLUGINS_DIR"), file, NULL);
+	GtkWidget *chooser = NULL;
+	gtk_button_clicked (GTK_BUTTON (find_button (config_dialog, "Select")));
+	GList *windows = gtk_window_list_toplevels (), *window;
+	for (window = windows; window != NULL; window = window->next)
+		if (GTK_IS_FILE_CHOOSER (window->data))
+			chooser = window->data;
+	g_list_free (windows);
+	g_assert_nonnull (chooser);
+	/* it may ignore anything while it loads the list of files */
+	g_object_add_weak_pointer (G_OBJECT (chooser), (gpointer *) &chooser);
+	while (chooser != NULL)
+	{
+		GSList *files = gtk_file_chooser_get_filenames (GTK_FILE_CHOOSER (chooser));
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		if (g_slist_length (files) == 1 && !strcmp (files->data, path))
+			gtk_dialog_response (GTK_DIALOG (chooser), GTK_RESPONSE_OK);
+		else
+		{
+			gtk_file_chooser_unselect_all (GTK_FILE_CHOOSER (chooser));
+			gtk_file_chooser_select_filename (GTK_FILE_CHOOSER (chooser), path);
+		}
+		g_slist_free_full (files, g_free);
+		pump ();
+	}
+	g_free (path);
+}
+
+static void check_selection (void)
+{
+	const Row before[] = {{"e2p_du.so", "du", TRUE, TRUE}};
+	/* each one after the selected row */
+	const Row after[] = {
+		{"e2p_du.so", "du", TRUE, TRUE},
+		{"e2p_selmatch.so", "1@selmatch", TRUE, FALSE},
+		{"e2p_selmatch.so", "2@selmatch", TRUE, FALSE},
+		{"e2p_timeset.so", "timeset", TRUE, FALSE}};
+	const gchar *files[] = {"e2p_du.so", "e2p_timeset.so", "e2p_selmatch.so", "e2p_upgrade.so"};
+	guint i, j;
+	CONFIGURE (before);
+	run_action ("configure.plugins", NULL);
+	for (i = 0; i < 2; i++)
+		for (j = 0; j < G_N_ELEMENTS (files); j++)
+		{
+			select_plugin (files[j]);
+			/* this isn't a change of the plugins yet */
+			check_loaded ("du", "file.du", TRUE);
+			check_loaded ("timeset", "file.timeset", FALSE);
+			check_menu ("du");
+		}
+	CHECK_ROWS (after);
+	/* the row of a loaded plugin can be replaced */
+	gtk_tree_store_clear (GTK_TREE_STORE (get_rows ()));
+	select_plugin ("e2p_du.so");
+	check_loaded ("du", "file.du", TRUE);
+	gtk_dialog_response (GTK_DIALOG (config_dialog), E2_RESPONSE_APPLY);
+	const Row replaced[] = {{"e2p_du.so", "du", TRUE, FALSE}};
+	CHECK_ROWS (replaced);
+	check_loaded ("du", "file.du", TRUE);
+	check_menu ("");
+}
+
 /* Toolbar buttons and tasks in the history refer to actions */
 static void check_actions (void)
 {
@@ -297,6 +381,7 @@ static const struct
 	{"hiding plugins", check_hiding},
 	{"partly loaded plugins", check_parts},
 	{"repeated and missing plugins", check_repetition},
+	{"selecting plugins", check_selection},
 };
 
 static gboolean tick (gpointer data)
