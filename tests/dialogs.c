@@ -1,4 +1,5 @@
-/* Dialogs which are about an item show its name as it is. */
+/* Dialogs which are about an item show its name as it is. Those of tasks are
+ * created by other threads, while they hold the display lock. */
 #define _GNU_SOURCE
 #include "emelfm2.h"
 #include "e2_action.h"
@@ -13,6 +14,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 /* Neither a format nor markup */
@@ -34,6 +36,32 @@ DIR *opendir (const char *path)
 		g_usleep (g_atomic_int_get (&read_delay));
 	return original (path);
 }
+
+static gboolean started;
+
+static void check_lock (const gchar *function)
+{
+	if (started && display_mutex.__data.__owner != syscall (SYS_gettid))
+		g_error ("%s() without the display lock", function);
+}
+
+#define NEEDS_LOCK(function, parameters, arguments) \
+void function parameters \
+{ \
+	void (*original) parameters = dlsym (RTLD_NEXT, #function); \
+	check_lock (#function); \
+	original arguments; \
+}
+
+NEEDS_LOCK (gtk_box_pack_start, (GtkBox *box, GtkWidget *child, gboolean expand, gboolean fill, guint padding),
+	(box, child, expand, fill, padding))
+NEEDS_LOCK (gtk_container_add, (GtkContainer *container, GtkWidget *child), (container, child))
+NEEDS_LOCK (gtk_container_set_border_width, (GtkContainer *container, guint width), (container, width))
+NEEDS_LOCK (gtk_label_set_markup, (GtkLabel *label, const gchar *text), (label, text))
+NEEDS_LOCK (gtk_toggle_button_set_active, (GtkToggleButton *button, gboolean active), (button, active))
+NEEDS_LOCK (gtk_widget_destroy, (GtkWidget *widget), (widget))
+NEEDS_LOCK (gtk_widget_set_sensitive, (GtkWidget *widget, gboolean sensitive), (widget, sensitive))
+NEEDS_LOCK (gtk_widget_show, (GtkWidget *widget), (widget))
 
 /* Expects BGL closed, like all functions here */
 static void pump (void)
@@ -441,6 +469,7 @@ static gboolean tick (gpointer data)
 	/* part of a name, to run only the matching checks */
 	const gchar *wanted = g_getenv ("E2_DIALOGS_CHECK");
 	CLOSEBGL
+	started = TRUE;
 	guint i;
 	for (i = 0; i < G_N_ELEMENTS (dialogs); i++)
 		if (dialogs[i].plugin != NULL)

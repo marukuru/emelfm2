@@ -173,7 +173,7 @@ static void _e2_ownership_dialog_activate_cb2 (GtkEntry *entry, GtkWidget *dialo
 }
 /**
 @brief create and run a dialog for changing item permissions
-This is run from inside a queued thread-function
+This is run from inside a queued thread-function. Expects BGL open/off
 @param localpath path of item to be processed
 @param multi TRUE if this dialog is part of a series for multiple items
 @param permitted TRUE if change is authorised
@@ -304,17 +304,11 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 		grouplist = g_list_prepend (grouplist, e2_fs_get_group_name (statbuf.st_gid));
 	}
 
-//tag DEBUGfreeze;
-	//maybe this helps gtk 2.16 crashes ?
-//	CLOSEBGL
-
 	GString *label_text = g_string_sized_new (NAME_MAX+20);
 	gboolean thisis_dir = e2_fs_is_dir3 (localpath E2_ERR_NONE());
 
 	CLOSEBGL
 	ownership_dialog = e2_dialog_create (_("ownership"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
-	OPENBGL
-
 	dialog_vbox =
 #ifdef USE_GTK2_14
 		gtk_dialog_get_content_area (GTK_DIALOG (ownership_dialog));
@@ -364,14 +358,10 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 #else
 	gtk_table_set_row_spacings (GTK_TABLE (table), E2_PADDING);
 #endif
-//	CLOSEBGL //block entry-cursor blinking for now, to avoid sporadic bad keypress-latency
-
 	//comboboxes for user & group
 	tmp = e2_utils_strcat (_("User"), ": ");
 	e2_widget_add_mid_label_to_table (table, tmp, 0.1, 0,1,0,1);
 	g_free (tmp);
-	CLOSEBGL
-	//on gtk2 & 3, combobox seems to work better if this func is called with BGL closed
 	rt.user_combo = e2_combobox_get ((ActivateFunc)NULL, NULL,
 		(userlist == NULL) ? NULL : &userlist,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_NO_AUTO_HISTORY | E2_COMBOBOX_CYCLE_HISTORY);
@@ -495,7 +485,6 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 	//refreshing is enabled downstream, while waiting
 	//block until the user selects
 	result = e2_dialog_wait (ownership_dialog, TRUE, TRUE, multi, TRUE);//CHECKME more reliable if TRUE maincontext ?
-	OPENBGL
 
 	if (result == OK || result == YES_TO_ALL)
 	{
@@ -508,12 +497,11 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 	}
 	if (GTK_IS_DIALOG(ownership_dialog)) //not explicitly closed by the user
 	{
-		CLOSEBGL
 		gtk_window_get_position (GTK_WINDOW (ownership_dialog), winx_ret, winy_ret); //irrelevant if closed
 		//now it's safe to destroy widgets
 		gtk_widget_destroy (ownership_dialog);
-		OPENBGL
 	}
+	OPENBGL
 
 	return result;
 }

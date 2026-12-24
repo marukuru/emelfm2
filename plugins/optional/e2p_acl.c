@@ -3749,7 +3749,6 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 
 	CLOSEBGL
 	rt.dialog = e2_dialog_create (_("extended permissions"), NULL, (ResponseFunc)_e2p_acl_dialog_response_cb, &rt, NULL);
-	OPENBGL
 	dialog_vbox =
 #ifdef USE_GTK2_14
 		gtk_dialog_get_content_area (GTK_DIALOG (rt.dialog));
@@ -4169,7 +4168,6 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 	e2_widget_get_font_pixels (rt.treeview, NULL, &ht);
 	ht = (ht + 10) * shown;	//+10 fudge factor for interline-spacing
 
-	CLOSEBGL
 	e2_dialog_setup (rt.dialog, app.main_window);
 	gtk_widget_show_all (rt.dialog);
 

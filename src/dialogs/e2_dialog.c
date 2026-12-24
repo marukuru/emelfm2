@@ -1218,8 +1218,6 @@ static GtkWidget *_e2_dialog_setup_line (gchar* window_title, gchar *prompt,
 	}
 	*retentry = dialogentry;
 
-	OPENBGL
-
 #ifdef E2_ASSISTED
 	GtkWidget *label = (GtkWidget *) g_object_get_data (G_OBJECT (dialog),
 		"e2-dialog-label");
@@ -1296,7 +1294,6 @@ static GtkWidget *_e2_dialog_setup_line (gchar* window_title, gchar *prompt,
 	}
 #endif
 
-	CLOSEBGL
 	return dialog;
 }
 /**

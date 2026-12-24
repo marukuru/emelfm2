@@ -3978,7 +3978,7 @@ static void _e2pcr_response_cb (GtkDialog *dialog, gint response,
 }
 /**
 @brief create and run an encryption-change dialog
-
+Expects BGL open
 @param options pointer to options data struct
 
 @return enumerator corresponding to user's choice of action
@@ -4001,6 +4001,8 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 
 	E2P_CryptDlgRuntime crt;
 	gchar *pw = NULL;
+
+	CLOSEBGL
 	//create a temporary container from which we can later plunder some widgets
 #ifdef USE_GTK3_0
 	GtkWidget *tempbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
@@ -4016,14 +4018,13 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 		printd (ERROR, "Not enough memory for password widgets");
 		//FIXME warn user about memory error
 		gtk_widget_destroy (tempbox);
+		OPENBGL
 		return NO_TO_ALL;
 	}
 
 	crt.opts = options;
 
-	CLOSEBGL
 	crt.dialog = e2_dialog_create (_("en/decrypt file"), NULL, (ResponseFunc)_e2pcr_response_cb, &crt, NULL);
-	OPENBGL
 
 	GtkWidget *dialog_vbox =
 #ifdef USE_GTK2_14
@@ -4296,7 +4297,6 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 	crt.pwrt->confirm = !options->decryptmode; //make the password dialog check/not for matches
 	crt.dlgopen = TRUE;
 
-	CLOSEBGL
 	gtk_widget_show_all (dialog_vbox);
 	NEEDOPENBGL
 	_e2pcr_toggle_mode_cb (crt.mode_btn, &crt);
@@ -4311,7 +4311,6 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 	while (!crt.result)
 		retval = e2_dialog_wait (crt.dialog, TRUE, FALSE,
 			options->multisrc, TRUE); //CHECKME TRUE maincontext
-	OPENBGL
 
 	//remember most of the current dialog data
 	options->decryptmode =
@@ -4394,11 +4393,9 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 	F_FREE (utf, name);
 
 	if (GTK_IS_DIALOG(crt.dialog))
-	{	//not explicitly closed by the user
-		CLOSEBGL
+		//not explicitly closed by the user
 		gtk_widget_destroy (crt.dialog);
-		OPENBGL
-	}
+	OPENBGL
 	//do not free p/w string - it's saved at options->plain_pw
 	DEALLOCATE (E2_PWDataRuntime, crt.pwrt);
 	return retval;

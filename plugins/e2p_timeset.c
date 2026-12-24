@@ -701,12 +701,12 @@ static void _e2p_times_apply_cb (GtkWidget *widget, E2_TimesDlgRuntime *rt)
 }
 /**
 @brief create comboboxentry widget for the dialog
+Expects BGL closed
 @param history history list for the widget (static for the session)
 @return the widget
 */
 static GtkWidget *_e2p_times_create_combo (GList *history)
 {
-	//func MAY need BGL closed on gtk2
 	GtkWidget *combo = e2_combobox_get ((ActivateFunc)NULL, NULL, &history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_NO_AUTO_HISTORY |
 		E2_COMBOBOX_FOCUS_ON_CHANGE | E2_COMBOBOX_CYCLE_HISTORY);
@@ -782,7 +782,6 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 
 	CLOSEBGL
 	times_dialog = e2_dialog_create (_("times"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
-	OPENBGL
 	dialog_vbox =
 #ifdef USE_GTK2_14
 		gtk_dialog_get_content_area (GTK_DIALOG (times_dialog));
@@ -921,8 +920,6 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 		NULL, _e2p_times_apply_cb, &rt);
 	if (!rt.permission)
 		gtk_widget_set_sensitive (btn, FALSE);
-
-	CLOSEBGL
 
 	e2_dialog_setup (times_dialog, app.main_window);
 	do

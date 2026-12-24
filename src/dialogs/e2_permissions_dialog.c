@@ -269,7 +269,7 @@ static void _e2_permissions_dialog_toggle_recurse_type_cb (GtkToggleButton *butt
 }
 /**
 @brief create and run a dialog for changing item permissions
-
+Expects BGL open/off
 @param localpath virtual path of item to be processed, with localised string
 @param multi TRUE if this dialog is part of a series for multiple items
 @param permitted TRUE if change is authorised
@@ -298,18 +298,12 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	if (e2_fs_lstat (localpath, &statbuf E2_ERR_NONE()))
 		return CANCEL;
 
-//tag DEBUGfreeze;
-	//maybe this helps gtk 2.16 crashes ?
-//	CLOSEBGL
-
 	rt.permission = permitted;
 
 	GString *label_text = g_string_sized_new (NAME_MAX+20);
 	gboolean thisis_dir = e2_fs_is_dir3 (localpath E2_ERR_NONE());
 	CLOSEBGL
 	permissions_dialog = e2_dialog_create (_("permissions"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
-	OPENBGL
-
 	dialog_vbox =
 #ifdef USE_GTK2_14
 		gtk_dialog_get_content_area (GTK_DIALOG (permissions_dialog));
@@ -515,7 +509,6 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	if (!permitted)
 		gtk_widget_set_sensitive (btn, FALSE);
 
-	CLOSEBGL
 	e2_dialog_setup (permissions_dialog, app.main_window);
 	e2_dialog_run (permissions_dialog, NULL, flags);
 	if (*winx_ret >= 0 && *winy_ret >= 0)
@@ -523,7 +516,6 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	//block until the user selects
 	//refreshing is enabled downstream, while waiting
 	result = e2_dialog_wait (permissions_dialog, TRUE, TRUE, multi, TRUE);//CHECKME more reliable if TRUE maincontext ?
-	OPENBGL
 
 	//defaults
 	*op_ret = E2_CHMOD_NONE;
@@ -566,12 +558,11 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 
 	if (GTK_IS_DIALOG (permissions_dialog)) //not explicitly closed by the user
 	{
-		CLOSEBGL
 		gtk_window_get_position (GTK_WINDOW (permissions_dialog), winx_ret, winy_ret);
 		//now it's safe to destroy the window
 		gtk_widget_destroy (permissions_dialog);
-		OPENBGL
 	}
+	OPENBGL
 
 	return result;
 }

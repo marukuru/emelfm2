@@ -438,165 +438,44 @@ _e2_file_info_dialog_usage_twcb (VPATH *localpath, const struct stat *statptr,
 	return E2TW_CONTINUE;
 }
 /**
-@brief create and run file info dialog
+@brief get description of the type of an item
+This may take some time, for a large directory or a slow device
 Expects BGL off/open
-@param localpath localised path string of item to be processed
-@param multi TRUE when the dialog needs buttons consistent with >1 item being processed
+@param localpath absolute path of the item, localised string
+@param statptr pointer to struct stat with data about @a localpath
+@param mime store for newly-allocated mime string, or NULL if there's none
 
-@return enumerator for pressed dialog button
+@return newly-allocated utf-8 string, with pango markup
 */
-DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
+static gchar *_e2_file_info_dialog_get_type (VPATH *localpath,
+	const struct stat *statptr, gchar **mime)
 {
-	GtkWidget *dialog_vbox;
-	GtkWidget *table;
-	GString *label_text = g_string_sized_new (NAME_MAX + 32);  //this is plenty big for all uses here
 	gchar *s1, *s2;
-	gchar *mime;
-    struct stat statbuf;
-	E2_FileInfoRuntime rt;
+	*mime = NULL;
 
-//tag DEBUGfreeze;
-	//maybe locking gtk out of X during dialog setup will help
-	//CHECKME effects of child-signals received due to file-command pipe ?
-//	CLOSEBGL
-
-	if (e2_fs_lstat (localpath, &statbuf E2_ERR_NONE()))
+	if (S_ISREG (statptr->st_mode))
 	{
-		printd (ERROR, "Cannot stat item %s", VPCSTR (localpath));
-		//CHECKME explain to user ?
-//tag DEBUGfreeze;
-//		OPENBGL
-		return CANCEL;
-	}
-
-	//must prevent the default dialog response, it stuffs up Q cleanups
-	CLOSEBGL
-	rt.dialog = e2_dialog_create (_("file info"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
-	OPENBGL
-	dialog_vbox =
-#ifdef USE_GTK2_14
-		gtk_dialog_get_content_area (GTK_DIALOG (rt.dialog));
-#else
-		GTK_DIALOG (rt.dialog)->vbox;
-#endif
-	gtk_container_set_border_width (GTK_CONTAINER (dialog_vbox), E2_PADDING);
-
-	rt.localpath = VPSTR (localpath);	//store data for copying
-	s1 = g_filename_display_basename (VPSTR (localpath));
-	s2 = g_markup_escape_text (s1, -1);
-	g_string_printf (label_text, "<b>%s</b>", s2);
-	e2_widget_add_mid_label (dialog_vbox, label_text->str, 0.5, TRUE, 0);
-	g_free (s1);
-	g_free (s2);
-	e2_widget_add_separator (dialog_vbox, TRUE, E2_PADDING);
-	mime = NULL;
-
-	if (S_ISREG (statbuf.st_mode))
-	{
-		gchar *readable = NULL;
 		//CHECKME
-		if (statbuf.st_dev == 0 || statbuf.st_size > statbuf.st_blocks * statbuf.st_blksize)
-		{
-			s2 = _("Virtual file");
-		}
-		else
-		{
-			//for regular files, get type-data from 'file' command
-			if (_e2_file_info_dialog_get_file_type (localpath, &readable, &mime)
-				&& readable != NULL	//pipe open may succeed with bad option
-				&& *readable != '\0')
-			{
-				s1 = e2_utf8_from_locale (readable);
-				s2 = g_markup_escape_text (s1, -1);	//freeme later
-				g_free (s1);
-			}
-			else
-			{
-				if (readable != NULL)	//ensure s2 etc not freed later
-				{
-					g_free (readable);
-					readable = NULL;
-				}
-				s2 = _("Unknown");
-			}
-		}
+		if (statptr->st_dev == 0 || statptr->st_size > statptr->st_blocks * statptr->st_blksize)
+			return g_strdup (_("Virtual file"));
 
-		GdkPixbuf *pixbuf = NULL;
-		if (mime != NULL && *mime != '\0')
+		//for regular files, get type-data from 'file' command
+		gchar *readable = NULL;
+		if (_e2_file_info_dialog_get_file_type (localpath, &readable, mime)
+			&& readable != NULL	//pipe open may succeed with bad option
+			&& *readable != '\0')
 		{
-			gchar *m2 = g_strdup (mime);
-			//mime string returned by libmagic is of the form "text/plain; <stuff>"
-			//from freedesktop.org, icon name is of the form media-subtype (e.g. text-plain).
-			//If no specific icon is found, fallback to media-x-generic (e.g. text-x-generic).
-			s1 = strchr (m2, ';');
-			if (s1 != NULL)
-				*s1 = '\0';
-			s1 = strchr (m2, '/');
-			if (s1 != NULL)
-				*s1 = '-';
-			GtkIconTheme *icon_theme = gtk_icon_theme_get_for_screen
-				(gtk_widget_get_screen (app.main_window));
-			gint psize = e2_icons_get_pixsize (GTK_ICON_SIZE_LARGE_TOOLBAR);
-			pixbuf = gtk_icon_theme_load_icon (icon_theme, m2, psize,
-				GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
-				NULL);
-			if (pixbuf == NULL)
-			{
-				if (s1 != NULL)
-				{
-					*s1 = '\0';
-					gchar *inm = g_strconcat (m2, "-x-generic", NULL);
-					pixbuf = gtk_icon_theme_load_icon (icon_theme, inm, psize,
-						GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
-						NULL);
-					g_free (inm);
-					if (pixbuf == NULL)
-					{	//fallback to anything that looks half-reasonable !
-						s1++;	//pass the \0
-						GList *inames = gtk_icon_theme_list_icons (icon_theme, NULL);
-						GList *member;
-						for (member=inames; member != NULL; member = member->next)
-						{
-							inm = (gchar *)member->data;
-		//					printd (DEBUG, "candidate name = %s", inm);
-							if (strstr (inm, s1) != NULL)
-							{
-								pixbuf = gtk_icon_theme_load_icon (icon_theme, inm, psize,
-									GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
-									NULL);
-								break;
-							}
-						}
-						e2_list_free_with_data (&inames);
-					}
-				}
-			}
-			g_free (m2);
-		}
-		if (pixbuf != NULL)
-		{
-			GtkWidget *image = gtk_image_new_from_pixbuf (pixbuf);
-			GtkWidget *hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE,
-				FALSE, E2_PADDING_LARGE);
-			gtk_box_pack_start (GTK_BOX (hbox), image, FALSE, FALSE, 0);
-			rt.description =
-			e2_widget_add_mid_label (hbox, s2, 0, TRUE, 0);
-			g_object_unref (G_OBJECT (pixbuf));
+			s1 = e2_utf8_from_locale (readable);
+			s2 = g_markup_escape_text (s1, -1);
+			g_free (s1);
 		}
 		else
-		{
-			g_string_printf (label_text, "%s %s", _("Type:"), s2);
-			rt.description = e2_widget_add_mid_label (dialog_vbox,
-				label_text->str, 0, TRUE, 0);
-		}
-		if (readable != NULL)
-		{
-			g_free (readable);
-			g_free (s2);
-		}
+			s2 = g_strdup (_("Unknown"));
+		g_free (readable);
+		return s2;
 	}
 	//links to dirs reported as dirs by (e2_fs_is_dir3 (localpath))
-	else if (S_ISDIR (statbuf.st_mode))
+	if (S_ISDIR (statptr->st_mode))
 	{
 		guint64 total;
 		const gchar *dir =  _("Directory");
@@ -616,153 +495,287 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 		}
 		else
 			s2 = g_strdup_printf ("%s - %s", dir, _("empty"));
-
-		GtkWidget *image = e2_widget_get_icon (STOCK_NAME_DIRECTORY,
-						GTK_ICON_SIZE_LARGE_TOOLBAR);
-		if (image != NULL)
-		{
-			GtkWidget *hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE,
-				FALSE, E2_PADDING_LARGE);
-			gtk_box_pack_start (GTK_BOX (hbox), image, FALSE, FALSE, 0);
-			rt.description =
-			e2_widget_add_mid_label (hbox, s2, 0, TRUE, 0);
-		}
-		else
-		{
-			g_string_printf (label_text, "%s %s", _("Type:"), s2);
-			rt.description =
-			e2_widget_add_mid_label (dialog_vbox, label_text->str, 0, TRUE, 0);
-		}
-		g_free (s2);
 		//TODO report the device holding the dir
-	}
-	else // not regular or directory
-	{
-		if (S_ISLNK (statbuf.st_mode))
-			s2 = _("Symbolic Link");
-		else if (S_ISCHR (statbuf.st_mode))
-			s2 = _("Character Device");
-		else if (S_ISBLK (statbuf.st_mode))
-			s2 = _("Block Device");
-		else if (S_ISFIFO (statbuf.st_mode))
-			s2 = _("FIFO Pipe");
-		else if (S_ISSOCK (statbuf.st_mode))
-			s2 = _("Socket");
-		else
-			s2 = _("Unknown");
-
-		g_string_printf (label_text, "%s %s", _("Type:"), s2);
-		rt.description =
-		e2_widget_add_mid_label (dialog_vbox, label_text->str, 0, TRUE, 0);
+		return s2;
 	}
 
-	if (S_ISLNK (statbuf.st_mode))
-	{
-		gchar target[PATH_MAX];
-		gchar *filename = g_strdup (VPSTR (localpath));
-		gint len = strlen (filename) - sizeof(gchar);
-		if (len > 0 && filename[len] == G_DIR_SEPARATOR)
-			filename[len] = '\0';
+	if (S_ISLNK (statptr->st_mode))
+		s2 = _("Symbolic Link");
+	else if (S_ISCHR (statptr->st_mode))
+		s2 = _("Character Device");
+	else if (S_ISBLK (statptr->st_mode))
+		s2 = _("Block Device");
+	else if (S_ISFIFO (statptr->st_mode))
+		s2 = _("FIFO Pipe");
+	else if (S_ISSOCK (statptr->st_mode))
+		s2 = _("Socket");
+	else
+		s2 = _("Unknown");
+	return g_strdup (s2);
+}
+/**
+@brief get description of the target of a symbolic link
+Expects BGL off/open
+@param localpath absolute path of the link, localised string
+
+@return newly-allocated utf-8 string, with pango markup
+*/
+static gchar *_e2_file_info_dialog_get_target (VPATH *localpath)
+{
+	gchar *s1, *s2;
+	gchar target[PATH_MAX];
+	GString *text = g_string_sized_new (NAME_MAX + 32);
+	gchar *filename = g_strdup (VPSTR (localpath));
+	gint len = strlen (filename) - sizeof(gchar);
+	if (len > 0 && filename[len] == G_DIR_SEPARATOR)
+		filename[len] = '\0';
 #ifdef E2_VFS
-		VPATH ddata = { filename, localpath->spacedata };
-		len = e2_fs_readlink (&ddata, target, sizeof (target) E2_ERR_NONE());
+	VPATH ddata = { filename, localpath->spacedata };
+	len = e2_fs_readlink (&ddata, target, sizeof (target) E2_ERR_NONE());
 #else
-		len = e2_fs_readlink (filename, target, sizeof (target) E2_ERR_NONE());
+	len = e2_fs_readlink (filename, target, sizeof (target) E2_ERR_NONE());
 #endif
-		if (len > 0)
+	if (len > 0)
+	{
+		s1 = F_DISPLAYNAME_FROM_LOCALE (target);
+		s2 = g_markup_escape_text (s1, -1);
+		g_string_append_c (text, ' ');
+		g_string_append_printf (text, _("to %s"), s2);
+		F_FREE (s1, target);
+		g_free (s2);
+		//stat() fails for relative targets, so ...
+		if (g_str_has_prefix (target, "."G_DIR_SEPARATOR_S))
 		{
-			s1 = F_DISPLAYNAME_FROM_LOCALE (target);
-			s2 = g_markup_escape_text (s1, -1);
-			label_text = g_string_assign (label_text, " ");
-			g_string_append_printf (label_text, _("to %s"), s2);
+			memmove (target, (target + 2 * sizeof (gchar)), len - 1);
+			len -= 2;
+		}
+		if (g_str_has_prefix (target, ".."G_DIR_SEPARATOR_S))
+		{
+			s1 = F_FILENAME_FROM_LOCALE (target);
+#ifdef E2_VFSTMP
+			//FIXME which CWD for the baseline
+#else
+			s2 = e2_utils_translate_relative_path (curr_view->dir, s1);
+#endif
 			F_FREE (s1, target);
+			s1 = F_FILENAME_TO_LOCALE (s2);
+			g_strlcpy (target, s1, sizeof(target));
+			//the translation adds a trailing separator, which lstat assumes to be a dir match ..
+			len = strlen (target);
+			target[len-1] = '\0';
+			F_FREE (s1, s2);
 			g_free (s2);
-			//stat() fails for relative targets, so ...
-			if (g_str_has_prefix (target, "."G_DIR_SEPARATOR_S))
-			{
-				memmove (target, (target + 2 * sizeof (gchar)), len - 1);
-				len -= 2;
-			}
-			if (g_str_has_prefix (target, ".."G_DIR_SEPARATOR_S))
-			{
-				s1 = F_FILENAME_FROM_LOCALE (target);
+		}
+		//FIXME get intelligent absolute path
+		if (!g_path_is_absolute (target))
+		{
+			gchar *local;
 #ifdef E2_VFSTMP
-				//FIXME which CWD for the baseline
+			local = ; FIXME
 #else
-				s2 = e2_utils_translate_relative_path (curr_view->dir, s1);
+			local = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
 #endif
-				F_FREE (s1, target);
-				s1 = F_FILENAME_TO_LOCALE (s2);
-				g_strlcpy (target, s1, sizeof(target));
-				//the translation adds a trailing separator, which lstat assumes to be a dir match ..
-				len = strlen (target);
-				target[len-1] = '\0';
-				F_FREE (s1, s2);
-				g_free (s2);
-			}
-			//FIXME get intelligent absolute path
-			if (!g_path_is_absolute (target))
-			{
-				gchar *local;
-#ifdef E2_VFSTMP
-				local = ; FIXME
-#else
-				local = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
-#endif
-				gchar *t2 = g_build_filename (local, target, NULL);
-				g_strlcpy (target, t2, sizeof (target));
-				g_free (local);
-				g_free (t2);
-			}
-			E2_ERR_DECLARE
-			//check the real target, without looking thru chained links
-			struct stat statbuf2;	//don't disturb the size etc data for the link itelf
+			gchar *t2 = g_build_filename (local, target, NULL);
+			g_strlcpy (target, t2, sizeof (target));
+			g_free (local);
+			g_free (t2);
+		}
+		E2_ERR_DECLARE
+		//check the real target, without looking thru chained links
+		struct stat statbuf2;	//don't disturb the size etc data for the link itelf
 #ifdef E2_VFS
-			ddata.path = target;
-			if (e2_fs_lstat (&ddata, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		ddata.path = target;
+		if (e2_fs_lstat (&ddata, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
 #else
-			if (e2_fs_lstat (target, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		if (e2_fs_lstat (target, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
 #endif
-				g_string_append_printf (label_text, "\n %s",_("(which is <b>missing</b>)"));
-			else if (!strcmp (localpath, target))
-				g_string_append_printf (label_text, "\n %s",_("(which is <b>itself</b>)"));
-			else
+			g_string_append_printf (text, "\n %s",_("(which is <b>missing</b>)"));
+		else if (!strcmp (localpath, target))
+			g_string_append_printf (text, "\n %s",_("(which is <b>itself</b>)"));
+		else
+		{
+			if (e2_fs_walk_link (&filename E2_ERR_NONE()))
 			{
-				if (e2_fs_walk_link (&filename E2_ERR_NONE()))
+				printd (DEBUG, "final target is %s", filename);
+				if (strcmp (filename, target))
 				{
-					printd (DEBUG, "final target is %s", filename);
-					if (strcmp (filename, target))
-					{
-						s1 = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
+					s1 = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
 #ifdef E2_VFS
-						VPATH data2 = { s1, localpath->spacedata };
-						ddata.path = filename;
-						s2 = e2_utils_create_relative_path (&ddata, &data2);
+					VPATH data2 = { s1, localpath->spacedata };
+					ddata.path = filename;
+					s2 = e2_utils_create_relative_path (&ddata, &data2);
 #else
-						s2 = e2_utils_create_relative_path (filename, s1);
+					s2 = e2_utils_create_relative_path (filename, s1);
 #endif
-						g_free (s1);
-						s1 = F_FILENAME_FROM_LOCALE (s2);
-						gchar *public = g_markup_escape_text (s1, -1);
-						label_text = g_string_append (label_text, "\n ");
-						g_string_append_printf (label_text, _("and ultimately to %s"), public);
-						g_free (public);
-						F_FREE (s1, s2);
-						g_free (s2);
-					}
+					g_free (s1);
+					s1 = F_FILENAME_FROM_LOCALE (s2);
+					gchar *public = g_markup_escape_text (s1, -1);
+					g_string_append (text, "\n ");
+					g_string_append_printf (text, _("and ultimately to %s"), public);
+					g_free (public);
+					F_FREE (s1, s2);
+					g_free (s2);
 				}
 			}
+		}
 
-			E2_ERR_CLEAR
+		E2_ERR_CLEAR
+	}
+	else
+		g_string_assign (text, _("(Cannot resolve the link)"));
 
-			rt.target = e2_widget_add_mid_label (dialog_vbox,
-				label_text->str, 0, TRUE, 0);
+	g_free (filename);
+	return g_string_free (text, FALSE);
+}
+/**
+@brief get icon for a type of files
+Expects BGL on/closed
+@param mime mime string, or NULL
+
+@return the icon, or NULL if there's none
+*/
+static GdkPixbuf *_e2_file_info_dialog_get_icon (const gchar *mime)
+{
+	if (mime == NULL || *mime == '\0')
+		return NULL;
+
+	gchar *s1;
+	GdkPixbuf *pixbuf;
+	gchar *m2 = g_strdup (mime);
+	//mime string returned by libmagic is of the form "text/plain; <stuff>"
+	//from freedesktop.org, icon name is of the form media-subtype (e.g. text-plain).
+	//If no specific icon is found, fallback to media-x-generic (e.g. text-x-generic).
+	s1 = strchr (m2, ';');
+	if (s1 != NULL)
+		*s1 = '\0';
+	s1 = strchr (m2, '/');
+	if (s1 != NULL)
+		*s1 = '-';
+	GtkIconTheme *icon_theme = gtk_icon_theme_get_for_screen
+		(gtk_widget_get_screen (app.main_window));
+	gint psize = e2_icons_get_pixsize (GTK_ICON_SIZE_LARGE_TOOLBAR);
+	pixbuf = gtk_icon_theme_load_icon (icon_theme, m2, psize,
+		GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
+		NULL);
+	if (pixbuf == NULL)
+	{
+		if (s1 != NULL)
+		{
+			*s1 = '\0';
+			gchar *inm = g_strconcat (m2, "-x-generic", NULL);
+			pixbuf = gtk_icon_theme_load_icon (icon_theme, inm, psize,
+				GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
+				NULL);
+			g_free (inm);
+			if (pixbuf == NULL)
+			{	//fallback to anything that looks half-reasonable !
+				s1++;	//pass the \0
+				GList *inames = gtk_icon_theme_list_icons (icon_theme, NULL);
+				GList *member;
+				for (member=inames; member != NULL; member = member->next)
+				{
+					inm = (gchar *)member->data;
+	//					printd (DEBUG, "candidate name = %s", inm);
+					if (strstr (inm, s1) != NULL)
+					{
+						pixbuf = gtk_icon_theme_load_icon (icon_theme, inm, psize,
+							GTK_ICON_LOOKUP_GENERIC_FALLBACK | GTK_ICON_LOOKUP_USE_BUILTIN,
+							NULL);
+						break;
+					}
+				}
+				e2_list_free_with_data (&inames);
+			}
+		}
+	}
+	g_free (m2);
+	return pixbuf;
+}
+/**
+@brief create and run file info dialog
+Expects BGL off/open
+@param localpath localised path string of item to be processed
+@param multi TRUE when the dialog needs buttons consistent with >1 item being processed
+
+@return enumerator for pressed dialog button
+*/
+DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
+{
+	GtkWidget *dialog_vbox;
+	GtkWidget *table;
+	GtkWidget *image;
+	gchar *s1, *s2;
+	gchar *mime;
+    struct stat statbuf;
+	E2_FileInfoRuntime rt;
+
+	if (e2_fs_lstat (localpath, &statbuf E2_ERR_NONE()))
+	{
+		printd (ERROR, "Cannot stat item %s", VPCSTR (localpath));
+		//CHECKME explain to user ?
+		return CANCEL;
+	}
+
+	//get everything that may take some time while BGL is open
+	gchar *type = _e2_file_info_dialog_get_type (localpath, &statbuf, &mime);
+	gchar *target = (S_ISLNK (statbuf.st_mode)) ?
+		_e2_file_info_dialog_get_target (localpath) : NULL;
+	gchar *user = e2_fs_get_user_name (statbuf.st_uid);
+	gchar *group = e2_fs_get_group_name (statbuf.st_gid);
+
+	CLOSEBGL
+	//must prevent the default dialog response, it stuffs up Q cleanups
+	rt.dialog = e2_dialog_create (_("file info"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
+	dialog_vbox =
+#ifdef USE_GTK2_14
+		gtk_dialog_get_content_area (GTK_DIALOG (rt.dialog));
+#else
+		GTK_DIALOG (rt.dialog)->vbox;
+#endif
+	gtk_container_set_border_width (GTK_CONTAINER (dialog_vbox), E2_PADDING);
+
+	GString *label_text = g_string_sized_new (NAME_MAX + 32);  //this is plenty big for all uses here
+	rt.localpath = VPSTR (localpath);	//store data for copying
+	s1 = g_filename_display_basename (VPSTR (localpath));
+	s2 = g_markup_escape_text (s1, -1);
+	g_string_printf (label_text, "<b>%s</b>", s2);
+	e2_widget_add_mid_label (dialog_vbox, label_text->str, 0.5, TRUE, 0);
+	g_free (s1);
+	g_free (s2);
+	e2_widget_add_separator (dialog_vbox, TRUE, E2_PADDING);
+
+	if (S_ISDIR (statbuf.st_mode))
+		image = e2_widget_get_icon (STOCK_NAME_DIRECTORY, GTK_ICON_SIZE_LARGE_TOOLBAR);
+	else
+	{
+		GdkPixbuf *pixbuf = _e2_file_info_dialog_get_icon (mime);
+		if (pixbuf != NULL)
+		{
+			image = gtk_image_new_from_pixbuf (pixbuf);
+			g_object_unref (G_OBJECT (pixbuf));
 		}
 		else
-			rt.target = e2_widget_add_mid_label (dialog_vbox,
-				_("(Cannot resolve the link)"), 0, TRUE, 0);
+			image = NULL;
+	}
+	if (image != NULL)
+	{
+		GtkWidget *hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE,
+			FALSE, E2_PADDING_LARGE);
+		gtk_box_pack_start (GTK_BOX (hbox), image, FALSE, FALSE, 0);
+		rt.description = e2_widget_add_mid_label (hbox, type, 0, TRUE, 0);
+	}
+	else
+	{
+		g_string_printf (label_text, "%s %s", _("Type:"), type);
+		rt.description = e2_widget_add_mid_label (dialog_vbox,
+			label_text->str, 0, TRUE, 0);
+	}
+	g_free (type);
 
-		g_free (filename);
+	if (target != NULL)
+	{
+		rt.target = e2_widget_add_mid_label (dialog_vbox, target, 0, TRUE, 0);
+		g_free (target);
 	}
 	else
 		rt.target = NULL;	//don't use this label when copying
@@ -827,19 +840,17 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	gtk_table_attach_defaults (GTK_TABLE (table), sep, 0,2,2,3);
 #endif
 	e2_widget_add_mid_label_to_table (table, _("User:"), 0.0, 0,1,3,4);
-	s1 = e2_fs_get_user_name (statbuf.st_uid);
-	s2 = g_markup_escape_text (s1, -1);
+	s2 = g_markup_escape_text (user, -1);
 	rt.user =
 	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,3,4);
-	g_free (s1);
+	g_free (user);
 	g_free (s2);
 
 	e2_widget_add_mid_label_to_table (table, _("Group:"), 0.0, 0,1,4,5);
-	s1 = e2_fs_get_group_name (statbuf.st_gid);
-	s2 = g_markup_escape_text (s1, -1);
+	s2 = g_markup_escape_text (group, -1);
 	rt.group =
 	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,4,5);
-	g_free (s1);
+	g_free (group);
 	g_free (s2);
 	gchar *perm_string = e2_fs_get_perm_string (statbuf.st_mode);
 	label_text = g_string_assign (label_text, g_utf8_next_char (perm_string));	//skip the "type code" in 1st byte of string
@@ -884,9 +895,6 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	if (mime != NULL)
 		g_free (mime);
 
-//tag DEBUGfreeze2;
-//	OPENBGL
-
 	E2_Button local_btn;
 	if (multi)
 	{
@@ -904,17 +912,16 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	g_signal_connect (G_OBJECT (rt.dialog), "button-press-event",
 		G_CALLBACK (_e2_file_info_dialog_button_press_cb), &rt);
 
-//tag DEBUGfreeze
-	CLOSEBGL
 	e2_dialog_setup (rt.dialog, app.main_window);
-	OPENBGL
 
 	//block until user responds
-	E2_DialogFlags flags = E2_DIALOG_BLOCKED | E2_DIALOG_CLOSELOCK | E2_DIALOG_FREE;
+	E2_DialogFlags flags = E2_DIALOG_BLOCKED | E2_DIALOG_FREE;
 	if (multi)
 		flags |= E2_DIALOG_MULTI;
+	DialogButtons retval = e2_dialog_run (rt.dialog, NULL, flags);
+	OPENBGL
 
-	return (e2_dialog_run (rt.dialog, NULL, flags));
+	return retval;
 }
 
 /**
