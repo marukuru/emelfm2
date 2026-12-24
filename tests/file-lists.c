@@ -249,10 +249,10 @@ static void check_sort_during_refresh (void)
 }
 
 /* Get the content of one column for an item with the specified properties */
-static gchar *described (const struct stat *statbuf, gint column)
+static gchar *described (const gchar *name, const struct stat *statbuf, gint column)
 {
 	FileInfo *info = ALLOCATE0 (FileInfo);
-	g_strlcpy (info->filename, "item", sizeof (info->filename));
+	g_strlcpy (info->filename, name, sizeof (info->filename));
 	info->statbuf = *statbuf;
 	GList *entries = g_list_append (NULL, info);
 	GtkListStore *store = e2_filestore_fill (entries, &app.pane1.view);
@@ -268,7 +268,7 @@ static gchar *described (const struct stat *statbuf, gint column)
 
 static void expect_description (const struct stat *statbuf, gint column, const gchar *expected)
 {
-	gchar *text = described (statbuf, column);
+	gchar *text = described ("item", statbuf, column);
 	g_assert_cmpstr (text, ==, expected);
 	g_free (text);
 }
@@ -300,6 +300,10 @@ static void check_item_types (void)
 		statbuf.st_mode = types[i].mode | 0600;
 		expect_description (&statbuf, FILENAME, types[i].name);
 	}
+	/* names in some other encoding can be displayed */
+	gchar *text = described ("\351t\351", &statbuf, FILENAME);
+	g_assert_true (g_utf8_validate (text, -1, NULL));
+	g_free (text);
 }
 
 static void check_dates (void)

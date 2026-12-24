@@ -1095,7 +1095,6 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 	{
 		gboolean convert; //also a cleanup flag
 		gchar *s;
-		register char c;
 
 		infoptr = (FileInfo *) tmp->data;
 		//with bad unmount behaviour, there can be no actual data
@@ -1103,9 +1102,9 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 			continue; //CHECKME remove the item from list ?
 		//scan the namestring for non-ASCII char(s)
 		convert = FALSE;
-		for (s = infoptr->filename; (c = *s) != '\0'; s++)
+		for (s = infoptr->filename; *s != '\0'; s++)
 		{
-			if (c < 0) //non-ASCII
+			if ((guchar) *s >= 0x80) //non-ASCII, char's may be signed or not
 			{
 				convert = TRUE;
 				anyconvert = TRUE;
