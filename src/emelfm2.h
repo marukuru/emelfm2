@@ -369,9 +369,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #define E2_PTRGESTURES
 #endif
 
-//enable workaround for bad behaviour of [g]libc symlink() with relative links
-#define RELLINK_FIX
-
 //enable key.fake action LITTLE TESTED
 //#define WITH_KEYFAKE
 

@@ -1811,8 +1811,8 @@ gpointer e2_fs_dir_foreach (VPATH *localpath, E2_FsReadWatch monitor,
 
 /**
 @brief get the target of symbolic link represented by @a localpath
-The string in targetbuf will be 0-terminated and stripped of irrelevant leading
-relativities
+The string in targetbuf will be 0-terminated. It's exactly the target in the link,
+so if that isn't an absolute path, it is relative to the directory of the link.
 @param localpath descriptor for the symlink, with localised path
 @param targetbuf buffer into which the result can be copied
 @param targetsize the length of @a targetbuf
@@ -1822,10 +1822,6 @@ relativities
 gint e2_fs_readlink (VPATH *localpath, gchar *targetbuf, size_t targetsize E2_ERR_ARG())
 {
 	gint len;
-	const gchar *t;
-#ifdef E2_VFS
-	VPATH ddata;
-#endif
 
 #ifdef E2_VFSTMP
 	if (e2_fs_item_is_mounted (localpath))
@@ -1856,19 +1852,6 @@ gint e2_fs_readlink (VPATH *localpath, gchar *targetbuf, size_t targetsize E2_ER
 		len--;
 	targetbuf[len] = '\0';
 
-#ifdef E2_VFS
-	ddata.path = targetbuf;
-	ddata.spacedata = localpath->spacedata;
-	t = e2_utils_skip_relative_path (&ddata);
-#else
-	t = e2_utils_skip_relative_path (targetbuf);
-#endif
-	if (t > targetbuf)
-	{
-		memmove (targetbuf, t, len + targetbuf - t + 1);
-		len -= (t-targetbuf);
-	}
-
 	return len;
 }
 
@@ -1881,7 +1864,6 @@ gint e2_fs_readlink (VPATH *localpath, gchar *targetbuf, size_t targetsize E2_ER
 */
 gboolean e2_fs_walk_link (gchar **local_path E2_ERR_ARG())
 {
-//CHECKME use e2_utils_skip_relative_path (VPATH *path); here ?
 	struct stat sb;
 #ifdef E2_VFSTMP
 	FIXME get proper spacedata

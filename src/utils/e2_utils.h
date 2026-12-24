@@ -136,7 +136,6 @@ gchar *e2_utils_path_clean (gchar *path)
 ;
 gchar *e2_utils_translate_relative_path (const gchar *base_dir, const gchar *new_path) G_GNUC_MALLOC;
 gchar *e2_utils_create_relative_path (VPATH *src, VPATH *dest) G_GNUC_MALLOC;
-const gchar *e2_utils_skip_relative_path (VPATH *localpath);
 gchar *e2_utils_get_temp_path (const gchar *id) G_GNUC_MALLOC;
 gchar *e2_utils_get_home_path (const gchar *utfpath) G_GNUC_MALLOC;
 gchar *e2_utils_get_trash_path (gchar *localpath, gboolean filesplace) G_GNUC_MALLOC;

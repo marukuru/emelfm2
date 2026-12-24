@@ -2224,7 +2224,8 @@ gchar *e2_utils_translate_relative_path (const gchar *base_dir, const gchar *new
 }
 /**
 @brief create relative path of @a src relative to @a dest
-If @a src is not an absolute path, it is returned unchanged
+If @a src is not an absolute path, or has only the root directory in common with
+@a dest, it is returned unchanged
 This only works for ascii single-byte separator-characters in filepaths. It
 expects path strings to be 'clean' i.e. no checks for multiple separators etc
 @param src includes the path to be relativised, a localised string
@@ -2255,31 +2256,11 @@ gchar *e2_utils_create_relative_path (VPATH *src, VPATH *dest)
 			tsp = sp; // remember latest 'tail' path
 		dp += sizeof (gchar);
 	}
-	if (tsp != NULL && *tsp != '\0')
+	if (tsp == VPCSTR(src) + 1)
+		//the root directory is all they have in common, so stay with the absolute path
+		return g_strdup (VPCSTR(src));
+	else if (tsp != NULL && *tsp != '\0')
 	{
-#ifdef RELLINK_FIX
-		//workaround bad behaviour of [g]libc with relative links
-		//if topmost non-common dir in the target path is an existing top-level dir,
-		//make the target absolute (cuz otherwise, symlink() strips the relativisers)
-#ifdef E2_VFS
-		VPATH ddata;
-#endif
-		gint res;
-		gchar *t = strchr (tsp, G_DIR_SEPARATOR);
-		if (t != NULL)
-			*t = '\0';
-#ifdef E2_VFS
-		ddata.path = tsp-1;
-		ddata.spacedata = localpath->spacedata;
-		res = e2_fs_access (&ddata, F_OK E2_ERR_NONE());
-#else
-		res = e2_fs_access (tsp-1, F_OK E2_ERR_NONE());
-#endif
-		if (t != NULL)
-			*t = G_DIR_SEPARATOR;
-		if (res == 0)
-			return g_strdup (VPCSTR(src));
-#endif //def RELLINK_FIX
 		GString *rel = g_string_sized_new (PATH_MAX);
 		// insert non-common ancestor dirs (if any) as uplinks
 		while (*dp != '\0')
@@ -2297,59 +2278,6 @@ gchar *e2_utils_create_relative_path (VPATH *src, VPATH *dest)
 			return g_strdup (VPCSTR(src));	//no separator in paths
 	else
 		return g_path_get_basename (VPSTR(src));
-}
-/**
-@brief skip past irrelevant leading "./" and/or "../" in the path string of @a localpath
-This is for funcs that work with relative paths, like readlink()
-@param localpath virtual path with localised string to be processed
-
-@return pointer set to somewhere in the path string of @a localpath
-*/
-const gchar *e2_utils_skip_relative_path (VPATH *localpath)
-{
-	gchar *s1, *t = VPSTR(localpath);
-
-	while (*t == '.')
-	{
-		gchar *s2;
-		s1 = t + 1;
-		s2 = t + 2;
-
-		if (*s1 == G_DIR_SEPARATOR)
-			t = s2;
-		else if (*s1 == '.')
-		{
-			if (*s2 == G_DIR_SEPARATOR)
-				t = s2 + 1;
-			else
-				break;
-		}
-		else
-			break;
-	}
-
-	if (t > VPSTR(localpath))
-	{
-#ifdef E2_VFS
-		VPATH ddata;
-#endif
-		gint res;
-		s1 = strchr (t, G_DIR_SEPARATOR);
-		if (s1 != NULL)
-			*s1 = '\0';
-#ifdef E2_VFS
-		ddata.path = --t;
-		ddata.spacedata = localpath->spacedata;
-		res = e2_fs_access (&ddata, F_OK E2_ERR_NONE());
-#else
-		res = e2_fs_access (--t, F_OK E2_ERR_NONE());
-#endif
-		if (s1 != NULL)
-			*s1 = G_DIR_SEPARATOR;
-		if (!res)
-			return t;
-	}
-	return (VPSTR(localpath));
 }
 /**
 @brief get unique temp dir name

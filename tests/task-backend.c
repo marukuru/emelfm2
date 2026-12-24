@@ -3,6 +3,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_fs.h"
+#include "e2_option.h"
 #include "e2_task.h"
 #include <glib/gstdio.h>
 #include <string.h>
@@ -135,6 +136,71 @@ static void check_too_long_names (void)
 	g_free (name);
 }
 
+/* A copied link has the same target as the original one */
+static void check_link_targets (void)
+{
+	const gchar *targets[] = {"->../lib/file", "->./tmp", "->file", "->sub/../file",
+		"->../../usr/nothing", "->..", "->/nowhere/at all"};
+	guint i;
+	e2_option_bool_set ("relative-symlinks", FALSE);
+	create ("one/lib/file", "text");
+	for (i = 0; i < G_N_ELEMENTS (targets); i++)
+	{
+		gchar *name = g_strdup_printf ("one/bin/link%u", i);
+		create (name, targets[i]);
+		g_free (name);
+	}
+	g_assert_true (perform (COPY, "one", "two"));
+	for (i = 0; i < G_N_ELEMENTS (targets); i++)
+	{
+		gchar *name = g_strdup_printf ("two/bin/link%u", i);
+		expect (name, targets[i]);
+		g_free (name);
+	}
+	e2_option_bool_set ("relative-symlinks", TRUE);
+}
+
+static void expect_link (const gchar *name, const gchar *target)
+{
+	gchar *item = path (name);
+	expect (name, target);
+	if (!g_file_test (item, G_FILE_TEST_EXISTS))
+		g_error ("%s%s leads to nowhere", name, target);
+	g_free (item);
+}
+
+/* Relative links lead to where the original ones do, or to the copy of that */
+static void check_relative_links (void)
+{
+	g_assert_true (e2_option_bool_get ("relative-symlinks"));
+	create ("one/lib/file", "text");
+	create ("one/lib/link", "->file");
+	create ("one/bin/link", "->../lib/file");
+	create ("one/bin/outer", "->../../outer");
+	create ("outer", "text");
+	create ("other/deep", "*");
+	g_assert_true (perform (COPY, "one", "other/deep/two"));
+	expect_link ("other/deep/two/lib/link", "->file");
+	expect_link ("other/deep/two/bin/link", "->../lib/file");
+	expect_link ("other/deep/two/bin/outer", "->../../../../outer");
+	/* without their directory */
+	g_assert_true (perform (COPY, "one/lib/link", "other/deep/link1"));
+	expect_link ("other/deep/link1", "->../../one/lib/file");
+	g_assert_true (perform (COPY, "one/bin/link", "other/deep/link2"));
+	expect_link ("other/deep/link2", "->../../one/lib/file");
+	/* new ones */
+	g_assert_true (perform (LINK, "one/lib/file", "one/bin/new"));
+	expect_link ("one/bin/new", "->../lib/file");
+	/* in a directory which is reached through a link */
+	create ("alias", "->other/deep");
+	g_assert_true (perform (LINK, "one/lib/file", "alias/new"));
+	expect_link ("other/deep/new", "->../../one/lib/file");
+	g_assert_true (perform (COPY, "one/bin/link", "alias/link3"));
+	expect_link ("other/deep/link3", "->../../one/lib/file");
+	g_assert_true (perform (COPY, "alias/link3", "one/bin/link3"));
+	expect_link ("one/bin/link3", "->../lib/file");
+}
+
 static const struct
 {
 	const gchar *name;
@@ -143,6 +209,8 @@ static const struct
 {
 	{"replacing an item with a long name", check_long_names},
 	{"too long name", check_too_long_names},
+	{"targets of copied links", check_link_targets},
+	{"relative links", check_relative_links},
 };
 
 static gboolean run (gpointer unused)

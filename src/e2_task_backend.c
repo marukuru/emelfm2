@@ -692,9 +692,112 @@ static gboolean _e2_task_backend_filecopy (VPATH *src, VPATH *dest,
 	return TRUE;
 }
 /**
+@brief get path of @a localpath without any link in the path of its directory
+In a relative path, ".." refers to the parent of the real directory, regardless
+of any link by which that directory was reached.
+@param localpath path of an item, which may be a link, or may not exist, localised string
+@return newly-allocated, localised, path string, same as @a localpath if that's not absolute
+*/
+static gchar *_e2_task_backend_real_place (const gchar *localpath)
+{
+	gchar real[PATH_MAX];
+	if (*localpath != G_DIR_SEPARATOR)
+		return g_strdup (localpath);
+	gchar *dir = g_path_get_dirname (localpath);
+	gchar *name = g_path_get_basename (localpath);
+	gchar *place = g_build_filename (
+		(realpath (dir, real) != NULL) ? real : dir, name, NULL);
+	g_free (dir);
+	g_free (name);
+	return place;
+}
+/**
+@brief get the relative path from the link @a name to @a target
+@param target absolute path of the link's target, localised string
+@param name absolute path of the link, localised string
+@return newly-allocated, localised, path string
+*/
+static gchar *_e2_task_backend_relative_target (VPATH *target, VPATH *name)
+{
+	gchar *result;
+	gchar *place = _e2_task_backend_real_place (VPSTR(name));
+	if (!strcmp (place, VPSTR(name)))
+		result = e2_utils_create_relative_path (target, name);
+	else
+	{
+		gchar *real = _e2_task_backend_real_place (VPSTR(target));
+#ifdef E2_VFS
+		VPATH tdata = { real, target->spacedata };
+		VPATH ndata = { place, name->spacedata };
+		result = e2_utils_create_relative_path (&tdata, &ndata);
+#else
+		result = e2_utils_create_relative_path (real, place);
+#endif
+		g_free (real);
+	}
+	g_free (place);
+	return result;
+}
+/**
+@brief get the absolute path of the target of a link
+@param linkto the target as stored in the link, absolute or relative, localised string
+@param src absolute path of the link, localised string
+@param depth the count of directories from the root of a tree which is copied to
+ the directory of the link, or -1 if the link is not copied as part of a tree
+@return newly-allocated, localised, path string, or NULL if a relative target
+ doesn't leave the tree, so it's just as good for the copy of the link
+*/
+static gchar *_e2_task_backend_absolute_target (const gchar *linkto,
+	const gchar *src, gint depth)
+{
+	if (*linkto == G_DIR_SEPARATOR)
+		return g_strdup (linkto);
+
+	if (depth >= 0)
+	{
+		gchar **names = g_strsplit (linkto, G_DIR_SEPARATOR_S, -1), **walker;
+		for (walker = names; *walker != NULL && depth >= 0; walker++)
+		{
+			if (!strcmp (*walker, ".."))
+				depth--;
+			else if (**walker != '\0' && strcmp (*walker, "."))
+				depth++;
+		}
+		g_strfreev (names);
+		if (depth >= 0)
+			return NULL;
+	}
+
+	gchar *place = _e2_task_backend_real_place (src);
+	gchar *dir = g_path_get_dirname (place);
+	g_free (place);
+	//apply the leading ".." while it's certain that no link is affected
+	while (*linkto == '.' || *linkto == G_DIR_SEPARATOR)
+	{
+		gint count = strspn (linkto, ".");
+		if (count > 2 || (linkto[count] != G_DIR_SEPARATOR && linkto[count] != '\0'))
+			break;	//just a name which starts like that
+		if (count == 2)
+		{
+			gchar *parent = g_path_get_dirname (dir);
+			g_free (dir);
+			dir = parent;
+		}
+		linkto += count;
+		linkto += strspn (linkto, G_DIR_SEPARATOR_S);
+	}
+	gchar *target = (*linkto == '\0') ? g_strdup (dir) :
+		g_build_filename (dir, linkto, NULL);
+	g_free (dir);
+	return target;
+}
+/**
 @brief 'copy' soft link itself (ie no traverse to link target)
 This creates a new symlink to the original target (which may be relative).
-It may be used during a direct or recursive copy.
+It may be used during a direct or recursive copy. If relative links are wanted,
+the new link has a path which leads to the same item as the original one does,
+except that a relative target in a tree which is copied means the copy of that
+target.
 Possible errors:
  *EEXIST
  There is already an existing item named newname
@@ -710,11 +813,13 @@ deleted one of that same name !)
 Any error messages expect BGL to be open
 @param src localised string, absolute path of link to copy (a link "name")
 @param dest localised string, absolute path of new link name (also a link "name")
+@param depth the count of directories from the root of a tree which is copied to
+ the directory of @a src, or -1 if only the link is copied
 @param copyflags enumerator of copy mode (E2_FTM_SAMETIME may be used)
 # * @param srcstat pointer to stat struct for @a src, UNUSED unless E2_FTM_SAMETIME is in effect
 @return TRUE if succeeds
 */
-static gboolean _e2_task_backend_linkcopy1 (VPATH *src, VPATH *dest)
+static gboolean _e2_task_backend_linkcopy1 (VPATH *src, VPATH *dest, gint depth)
 {
 	gchar linkto[PATH_MAX];	//+NAME_MAX];
 #ifdef E2_VFS
@@ -729,37 +834,19 @@ static gboolean _e2_task_backend_linkcopy1 (VPATH *src, VPATH *dest)
 	{
 		if (e2_option_bool_get ("relative-symlinks"))
 		{
-			gchar *freeme;
-			if (!(linkto[0] == G_DIR_SEPARATOR
-				  || g_str_has_prefix (linkto, ".."G_DIR_SEPARATOR_S)
-				  || g_str_has_prefix (linkto, "."G_DIR_SEPARATOR_S)))
-			{	//the target is not a relative or absolute path
-				freeme = g_path_get_dirname (VPSTR(src));
-				if (strcmp (freeme, "."))
-				{
-					gchar *temp = g_build_filename (freeme, linkto, NULL);
-					g_free (freeme);
-#ifdef E2_VFS
-					sdata.path = temp; sdata.spacedata = src->spacedata;
-					freeme = e2_utils_create_relative_path (&sdata, dest);
-#else
-					freeme = e2_utils_create_relative_path (temp, dest);
-#endif
-					g_free (temp);
-					g_strlcpy (linkto, freeme, sizeof(linkto));
-				}
-				g_free (freeme);
-			}
-			else
+			gchar *target = _e2_task_backend_absolute_target (linkto,
+				VPSTR(src), depth);
+			if (target != NULL)
 			{
 #ifdef E2_VFS
-				sdata.path = linkto; sdata.spacedata = src->spacedata;
-				freeme = e2_utils_create_relative_path (&sdata, dest);
+				sdata.path = target; sdata.spacedata = src->spacedata;
+				gchar *relative = _e2_task_backend_relative_target (&sdata, dest);
 #else
-				freeme = e2_utils_create_relative_path (linkto, dest);
+				gchar *relative = _e2_task_backend_relative_target (target, dest);
 #endif
-				g_strlcpy (linkto, freeme, sizeof(linkto));
-				g_free (freeme);
+				g_strlcpy (linkto, relative, sizeof (linkto));
+				g_free (relative);
+				g_free (target);
 			}
 		}
 
@@ -1158,10 +1245,17 @@ static E2_TwResult _e2_task_twcb_copy (VPATH *localpath,
 			}
 			else	//a link
 			{
+				gint depth = -1;	//the path from the root starts with a separator
+				const gchar *s;
+				for (s = VPSTR(localpath) + user_data->oldroot_len; *s != '\0'; s++)
+				{
+					if (*s == G_DIR_SEPARATOR)
+						depth++;
+				}
 #ifdef E2_VFS
-				if (!_e2_task_backend_linkcopy1 (localpath, &ddata))
+				if (!_e2_task_backend_linkcopy1 (localpath, &ddata, depth))
 #else
-				if (!_e2_task_backend_linkcopy1 ((gchar *)localpath, dest))
+				if (!_e2_task_backend_linkcopy1 ((gchar *)localpath, dest, depth))
 #endif
 					retval =  E2TW_FIXME;	//FTW_STOP;
 /* changing link times ALWAYS fails
@@ -1418,7 +1512,7 @@ gboolean e2_task_backend_copy (VPATH *src, VPATH *dest, E2_FileTaskMode mode)
 	else //not a dir
 		if (S_ISLNK (statbuf.st_mode))
 			//handle links separately, to avoid 'look-through'
-			return (_e2_task_backend_linkcopy1 (src, dest));
+			return (_e2_task_backend_linkcopy1 (src, dest, -1));
 	else	//not dir or link
 		return (_e2_task_backend_filecopy (src, dest, mode, &statbuf));
 }
@@ -1558,7 +1652,7 @@ gboolean e2_task_backend_link (VPATH *target, VPATH *name)
 #endif
 	if (e2_option_bool_get ("relative-symlinks"))
 	{
-		freeme = e2_utils_create_relative_path (target, name);
+		freeme = _e2_task_backend_relative_target (target, name);
 #ifdef E2_VFS
 		fdata.path = freeme;
 		fdata.spacedata = name->spacedata;
