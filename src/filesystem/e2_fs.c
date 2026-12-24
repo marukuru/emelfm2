@@ -324,33 +324,65 @@ This is mainly to check whether to manipulate USR, GRP or OTH permissions
 */
 gboolean e2_fs_ingroup (gid_t gid)
 {
-	gid_t mygid = getgid ();
-	if (mygid == gid)
+	if (gid == getgid () || gid == getegid ())
 		return TRUE;
-	struct passwd *pw_buf;
-	struct group *grp_buf;
+	//the groups of this process are what matters, not the content of the group
+	//database, which may have changed since login
 	gboolean ingroup = FALSE;
-	pw_buf = getpwuid (getuid ());
-	if (pw_buf != NULL)
+	gint count = getgroups (0, NULL);
+	gid_t *ids = (count > 0) ? g_try_new (gid_t, count) : NULL;
+	if (ids != NULL)
 	{
-		grp_buf = getgrgid (gid);
-		if (grp_buf != NULL && grp_buf->gr_mem != NULL)
-		{
-			gchar *myname = g_strdup (pw_buf->pw_name);
-			gint i = 0;
-	        while (grp_buf->gr_mem [i] != NULL)
-			{
-				if (!strcmp (grp_buf->gr_mem [i], myname))
-				{
-					ingroup = TRUE;
-					break;
-				}
-				i++;
-            }
-			g_free (myname);
-		}
+		count = getgroups (count, ids);
+		while (count > 0 && !ingroup)
+			ingroup = (ids[--count] == gid);
+		g_free (ids);
 	}
 	return ingroup;
+}
+/**
+@brief get the name of the user whose id is @a uid
+This is thread-safe, unlike getpwuid()
+@param uid a user id
+@return newly-allocated UTF-8 string, the id if there is no such user
+*/
+gchar *e2_fs_get_user_name (uid_t uid)
+{
+	struct passwd record, *found = NULL;
+	gchar *buffer = NULL, *name;
+	gsize size = 512;
+	do
+	{
+		size *= 2;
+		g_free (buffer);
+		buffer = g_malloc (size);
+	} while (getpwuid_r (uid, &record, buffer, size, &found) == ERANGE && size < 1024 * 1024);
+
+	name = (found != NULL) ? e2_utf8_from_locale (found->pw_name) : NULL;
+	g_free (buffer);
+	return (name != NULL) ? name : g_strdup_printf ("%lu", (gulong) uid);
+}
+/**
+@brief get the name of the group whose id is @a gid
+This is thread-safe, unlike getgrgid()
+@param gid a group id
+@return newly-allocated UTF-8 string, the id if there is no such group
+*/
+gchar *e2_fs_get_group_name (gid_t gid)
+{
+	struct group record, *found = NULL;
+	gchar *buffer = NULL, *name;
+	gsize size = 512;
+	do
+	{	//all names of the members need to fit
+		size *= 2;
+		g_free (buffer);
+		buffer = g_malloc (size);
+	} while (getgrgid_r (gid, &record, buffer, size, &found) == ERANGE && size < 1024 * 1024);
+
+	name = (found != NULL) ? e2_utf8_from_locale (found->gr_name) : NULL;
+	g_free (buffer);
+	return (name != NULL) ? name : g_strdup_printf ("%lu", (gulong) gid);
 }
 /**
 @brief execute the file(1) command on @a localpath, and search each line of its output for @a string

@@ -179,6 +179,8 @@ void e2_fs_set_copy_monitor (E2_FsCopyMonitor monitor, gpointer data);
 
 void e2_fs_check_coding (void);
 gboolean e2_fs_ingroup (gid_t gid);
+gchar *e2_fs_get_user_name (uid_t uid) G_GNUC_MALLOC;
+gchar *e2_fs_get_group_name (gid_t gid) G_GNUC_MALLOC;
 //formatted file write, used locally for config and cache writing
 #define e2_fs_file_write fprintf
 //pipes can only be used locally

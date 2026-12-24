@@ -300,27 +300,8 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 	else  //no changes allowed, just show current values
     {
 		rt.permission = FALSE;	//signal not ok to proceed, even if ok is clicked
-    	if ((pw_buf = getpwuid (statbuf.st_uid)) != NULL)
-		{
-			utf = e2_utf8_from_locale (pw_buf->pw_name);
-			if (utf == NULL)
-				utf = g_strdup_printf ("%u", (guint) pw_buf->pw_uid);
-			userlist = g_list_prepend (userlist, utf);
-		}
-		else
-			userlist = g_list_prepend (userlist,
-				g_strdup_printf ("%u", (guint) statbuf.st_uid));
-
-    	if ((grp_buf = getgrgid (statbuf.st_gid)) != NULL)
-		{
-			utf = e2_utf8_from_locale (grp_buf->gr_name);
-			if (utf == NULL)
-				utf = g_strdup_printf ("%u", (guint) statbuf.st_gid);
-			grouplist = g_list_prepend (grouplist, utf);
-		}
-		else
-			grouplist = g_list_prepend (grouplist,
-				g_strdup_printf ("%u", (guint) statbuf.st_gid));
+		userlist = g_list_prepend (userlist, e2_fs_get_user_name (statbuf.st_uid));
+		grouplist = g_list_prepend (grouplist, e2_fs_get_group_name (statbuf.st_gid));
 	}
 
 //tag DEBUGfreeze;

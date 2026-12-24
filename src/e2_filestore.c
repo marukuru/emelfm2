@@ -103,9 +103,7 @@ If enhanced monitoring is used, suitable polling is handled by the relevant back
 #include "e2_filestore.h"
 #include <string.h>
 #include <sys/time.h>
-#include <pwd.h>
 #include <time.h>
-#include <grp.h>
 #include "e2_option.h"
 #include "e2_task.h"
 #include "e2_dialog.h"
@@ -1018,15 +1016,15 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 	GList *tmp;
 	FileInfo *infoptr;
 	GtkTreeIter iter;
-	struct passwd *pwd_buf;
-	struct group *grp_buf;
 	gchar size_buf[32];	//for condensed sizes
 //	gchar perm_buf[11];
-	gchar uid_buf[20];
-	gchar gid_buf[20];
+	//names for the last-used ids, normally those apply to many consecutive items
+	gchar *user_name = NULL;
+	gchar *group_name = NULL;
+	uid_t last_uid = 0;
+	gid_t last_gid = 0;
 	gchar *buf[NAMEKEY+1];	//pointers to strings to be inserted into each row
 	gchar *freeme;
-	gchar *__utf__;	//for e2_utf8_from_locale_fast() macro
 
 	//get format parameters
 
@@ -1220,27 +1218,22 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 
 		buf[PERM] = e2_fs_get_perm_string (infoptr->statbuf.st_mode); //string is already utf
 
-		if ((pwd_buf = getpwuid (infoptr->statbuf.st_uid)) == NULL)
+		if (user_name == NULL || last_uid != infoptr->statbuf.st_uid)
 		{
-		  g_snprintf (uid_buf, sizeof(uid_buf), "%d",
-		     (guint) infoptr->statbuf.st_uid);
-		  buf[OWNER] = g_strdup (uid_buf); //content is ascii number, no need to convert to utf
+			last_uid = infoptr->statbuf.st_uid;
+			g_free (user_name);
+			user_name = e2_fs_get_user_name (last_uid);
 		}
-		else
-		{
-		  buf[OWNER] = e2_utf8_from_locale_fast (pwd_buf->pw_name);
-		}
+		buf[OWNER] = g_strdup (user_name);
 
-		if ((grp_buf = getgrgid (infoptr->statbuf.st_gid)) == NULL)
+		if (group_name == NULL || last_gid != infoptr->statbuf.st_gid)
 		{
-		  g_snprintf(gid_buf, sizeof(gid_buf), "%d",
-		       (guint) infoptr->statbuf.st_gid);
-		  buf[GROUP] = g_strdup (gid_buf); //content is ascii number, no need to convert to utf
+			last_gid = infoptr->statbuf.st_gid;
+			g_free (group_name);
+			group_name = e2_fs_get_group_name (last_gid);
 		}
-		else
-		{
-		  buf[GROUP] = e2_utf8_from_locale_fast (grp_buf->gr_name);
-		}
+		buf[GROUP] = g_strdup (group_name);
+
 		buf[MODIFIED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_mtime);
 		buf[ACCESSED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_atime);
 		buf[CHANGED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_ctime);
@@ -1332,6 +1325,8 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 			g_free (buf[i]);
 
 	}
+	g_free (user_name);
+	g_free (group_name);
 
 	if (anyconvert != view->convert)
 	{

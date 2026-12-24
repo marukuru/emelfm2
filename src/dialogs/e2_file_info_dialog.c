@@ -22,8 +22,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
-#include <pwd.h>
-#include <grp.h>
 #ifdef E2_MAGIC
 # include <magic.h>
 # include <dlfcn.h>
@@ -455,8 +453,6 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	gchar *s1, *s2;
 	gchar *mime;
     struct stat statbuf;
-	struct passwd *pw_buf;
-	struct group *grp_buf;
 	E2_FileInfoRuntime rt;
 
 //tag DEBUGfreeze;
@@ -828,20 +824,16 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	gtk_table_attach_defaults (GTK_TABLE (table), sep, 0,2,2,3);
 #endif
 	e2_widget_add_mid_label_to_table (table, _("User:"), 0.0, 0,1,3,4);
-	if ((pw_buf = getpwuid (statbuf.st_uid)) != NULL)
-		g_string_printf (label_text, "%s", pw_buf->pw_name);
-	else
-		g_string_printf (label_text, "%d", (guint) statbuf.st_uid);
+	s1 = e2_fs_get_user_name (statbuf.st_uid);
 	rt.user =
-	e2_widget_add_mid_label_to_table (table, label_text->str, 0.0, 1,2,3,4);
+	e2_widget_add_mid_label_to_table (table, s1, 0.0, 1,2,3,4);
+	g_free (s1);
 
 	e2_widget_add_mid_label_to_table (table, _("Group:"), 0.0, 0,1,4,5);
-	if ((grp_buf = getgrgid (statbuf.st_gid)) != NULL)
-		g_string_printf (label_text, "%s", grp_buf->gr_name);
-	else
-		g_string_printf (label_text, "%d", (guint) statbuf.st_gid);
+	s1 = e2_fs_get_group_name (statbuf.st_gid);
 	rt.group =
-	e2_widget_add_mid_label_to_table (table, label_text->str, 0.0, 1,2,4,5);
+	e2_widget_add_mid_label_to_table (table, s1, 0.0, 1,2,4,5);
+	g_free (s1);
 	gchar *perm_string = e2_fs_get_perm_string (statbuf.st_mode);
 	label_text = g_string_assign (label_text, g_utf8_next_char (perm_string));	//skip the "type code" in 1st byte of string
 	g_free (perm_string);

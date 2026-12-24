@@ -7,8 +7,11 @@
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
 #include <dlfcn.h>
+#include <grp.h>
 #include <langinfo.h>
+#include <pwd.h>
 #include <string.h>
+#include <unistd.h>
 
 static gboolean busy (ViewInfo *view)
 {
@@ -340,6 +343,28 @@ static void check_sizes (void)
 	type->ival = old_type;
 }
 
+static void check_owners (void)
+{
+	struct stat statbuf;
+	memset (&statbuf, 0, sizeof (statbuf));
+	statbuf.st_mode = S_IFREG | 0644;
+	expect_description (&statbuf, OWNER, getpwuid (0)->pw_name);
+	expect_description (&statbuf, GROUP, getgrgid (0)->gr_name);
+	/* the ids are unsigned */
+	statbuf.st_uid = statbuf.st_gid = 4294967200U;
+	if (getpwuid (statbuf.st_uid) == NULL)
+		expect_description (&statbuf, OWNER, "4294967200");
+	if (getgrgid (statbuf.st_gid) == NULL)
+		expect_description (&statbuf, GROUP, "4294967200");
+
+	gid_t groups[512];
+	gint count = getgroups (G_N_ELEMENTS (groups), groups);
+	g_assert_true (e2_fs_ingroup (getgid ()));
+	while (count-- > 0)
+		g_assert_true (e2_fs_ingroup (groups[count]));
+	g_assert_false (e2_fs_ingroup (statbuf.st_gid));
+}
+
 static const struct
 {
 	const gchar *name;
@@ -351,6 +376,7 @@ static const struct
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"long and invalid dates", check_dates},
 	{"grouped digits of sizes", check_sizes},
+	{"owners and groups", check_owners},
 };
 
 static gboolean tick (gpointer data)

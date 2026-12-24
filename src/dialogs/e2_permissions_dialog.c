@@ -19,8 +19,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 */
 
 #include "emelfm2.h"
-#include <pwd.h>
-#include <grp.h>
 #include "e2_dialog.h"
 #include "e2_permissions_dialog.h"
 #include "e2_ownership_dialog.h"
@@ -294,8 +292,6 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	GtkWidget *table;
 
 	struct stat statbuf;
-	struct passwd *pw_buf;
-	struct group *grp_buf;
 	E2_PermsDldRuntime rt;
 	DialogButtons result;
 
@@ -338,17 +334,9 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	e2_widget_add_mid_label (hbox, label_text->str, 0, TRUE, E2_PADDING); //L, R padding
 
 	label = _("User");
-	if ((pw_buf = getpwuid (statbuf.st_uid)) != NULL)
-		name = e2_utf8_from_locale (pw_buf->pw_name);
-	else
-		name = NULL;
-	if (name != NULL)
-	{
-		g_string_printf (label_text, "%s: %s", label, name);
-		g_free (name);
-	}
-	else
-		g_string_printf (label_text, "%s: %d", label, (guint) statbuf.st_uid);
+	name = e2_fs_get_user_name (statbuf.st_uid);
+	g_string_printf (label_text, "%s: %s", label, name);
+	g_free (name);
 
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -359,17 +347,9 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 	gtk_box_pack_start (GTK_BOX(dialog_vbox), hbox, TRUE, TRUE, 0);
 
 	label = _("Group");
-	if ((grp_buf = getgrgid (statbuf.st_gid)) != NULL)
-		name = e2_utf8_from_locale (grp_buf->gr_name);
-	else
-		name = NULL;
-	if (name != NULL)
-	{
-		g_string_printf (label_text, "%s: %s", label, name);
-		g_free (name);
-	}
-	else
-		g_string_printf (label_text, "%s: %d", label, (guint) statbuf.st_gid);
+	name = e2_fs_get_group_name (statbuf.st_gid);
+	g_string_printf (label_text, "%s: %s", label, name);
+	g_free (name);
 
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);

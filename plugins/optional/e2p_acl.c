@@ -2161,8 +2161,6 @@ static void _e2p_acl_fill_store (GtkListStore *store, acl_t acl)
 		acl_tag_t tag;
 		gint rd, wr, ex;	//NOTE linux function may return TRUE, not necessarily +1, when flag is set
 		gchar *class, *name;
-		struct passwd *pw;
-		struct group *grp_buf;
 		GtkTreeIter iter;
 		GtkTreeModel *mdl = GTK_TREE_MODEL (store);
 
@@ -2185,13 +2183,7 @@ static void _e2p_acl_fill_store (GtkListStore *store, acl_t acl)
 					class = classinames[0];
 					//get the qualifier
 					uid_t *UID = (uid_t *) acl_get_qualifier (entry);
-					if ((pw = getpwuid (*UID)) != NULL)
-						name = e2_utf8_from_locale (pw->pw_name);
-					else
-						name = NULL;
-					if (name == NULL)
-						//ascii number, no need to convert to utf-8
-						name = g_strdup_printf ("%d", (guint) *UID);
+					name = e2_fs_get_user_name (*UID);
 					acl_free (UID);
 					break;
 				case ACL_GROUP_OBJ:
@@ -2202,13 +2194,7 @@ static void _e2p_acl_fill_store (GtkListStore *store, acl_t acl)
 					class = classinames[1];
 					//get the qualifier
 					gid_t *GID = (gid_t *) acl_get_qualifier (entry);
-					if ((grp_buf = getgrgid (*GID)) != NULL)
-						name = e2_utf8_from_locale (grp_buf->gr_name);
-					else
-						name = NULL;
-					if (name == NULL)
-						//ascii number, no need to convert to utf-8
-						name = g_strdup_printf ("%d", (guint) *GID);
+					name = e2_fs_get_group_name (*GID);
 					acl_free (GID);
 					break;
 				case ACL_MASK:
@@ -3749,8 +3735,6 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 	gboolean freelabel;
 	gchar *label, *name;
 	struct stat statbuf;
-	struct passwd *pw_buf;
-	struct group *grp_buf;
 	E2_ACLDlgRuntime rt;
 	GtkTreeSelection *sel;
 
@@ -3789,18 +3773,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 	e2_widget_add_mid_label (hbox, label_text->str, 0, TRUE, E2_PADDING); //L, R padding
 
 	label = _("User");
-	if ((pw_buf = getpwuid (statbuf.st_uid)) != NULL)
-		name = e2_utf8_from_locale (pw_buf->pw_name);
-	else
-		name = NULL;
-
-	if (name != NULL)
-	{
-		g_string_printf (label_text, "%s: %s", label, name);
-		g_free (name);
-	}
-	else
-		g_string_printf (label_text, "%s: %d", label, (guint) statbuf.st_uid);
+	name = e2_fs_get_user_name (statbuf.st_uid);
+	g_string_printf (label_text, "%s: %s", label, name);
+	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
 #else
@@ -3810,18 +3785,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 	gtk_box_pack_start (GTK_BOX(dialog_vbox), hbox, FALSE, FALSE, 0);
 
 	label = _("Group");
-	if ((grp_buf = getgrgid (statbuf.st_gid)) != NULL)
-		name = e2_utf8_from_locale (grp_buf->gr_name);
-	else
-		name = NULL;
-
-	if (name != NULL)
-	{
-		g_string_printf (label_text, "%s: %s", label, name);
-		g_free (name);
-	}
-	else
-		g_string_printf (label_text, "%s: %d", label, (guint) statbuf.st_gid);
+	name = e2_fs_get_group_name (statbuf.st_gid);
+	g_string_printf (label_text, "%s: %s", label, name);
+	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
 #else
