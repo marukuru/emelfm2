@@ -140,6 +140,13 @@ static void _e2_dialog_wait_destroy_cb (GtkWidget *dialog, E2_Wait *w)
 	NEEDOPENBGL
 }
 
+/* GTK destroys a dialog whose window was closed, when all callbacks have been
+   run. But the content is read, and the dialog is destroyed, after the wait. */
+static gboolean _e2_dialog_wait_delete_cb (GtkWidget *dialog, GdkEvent *event, E2_Wait *w)
+{
+	return TRUE;
+}
+
 static void _e2_dialog_wait_response2_cb (GtkDialog *dialog, gint response, E2_Wait *w)
 {
 	w->choice = response;
@@ -179,6 +186,7 @@ static void _e2_dialog_wait_aborted (gpointer data)
 	g_signal_handlers_disconnect_by_func (cleanup->dialog, _e2_dialog_wait_response_cb, cleanup->wait);
 	g_signal_handlers_disconnect_by_func (cleanup->dialog, _e2_dialog_wait_response2_cb, cleanup->wait);
 	g_signal_handlers_disconnect_by_func (cleanup->dialog, _e2_dialog_wait_destroy_cb, cleanup->wait);
+	g_signal_handlers_disconnect_by_func (cleanup->dialog, _e2_dialog_wait_delete_cb, cleanup->wait);
 	gtk_widget_destroy (cleanup->dialog);
 	g_object_unref (cleanup->dialog);
 	OPENBGL
@@ -230,6 +238,7 @@ DialogButtons e2_dialog_wait (GtkWidget *dialog,
 		g_signal_connect (G_OBJECT (dialog), "response",
 			G_CALLBACK (_e2_dialog_wait_response_cb), &wdata);
 		g_signal_connect (dialog, "destroy", G_CALLBACK (_e2_dialog_wait_destroy_cb), &wdata);
+		g_signal_connect (dialog, "delete-event", G_CALLBACK (_e2_dialog_wait_delete_cb), &wdata);
 
 #if 1
 		GET_EVENTS_CONTEXT
@@ -283,6 +292,7 @@ DialogButtons e2_dialog_wait (GtkWidget *dialog,
 		//on the same dialog e.g. inside a loop
 		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_response_cb, &wdata);
 		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_destroy_cb, &wdata);
+		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_delete_cb, &wdata);
 	}
 	else
 		wdata.choice = (multi) ? NO_TO_ALL : CANCEL;
@@ -544,9 +554,11 @@ gint e2_dialog_run_simple (GtkWidget *dialog, GtkWidget *parent)
 		g_signal_connect (G_OBJECT (dialog), "response",
 			G_CALLBACK (_e2_dialog_wait_response2_cb), &wdata);
 		g_signal_connect (dialog, "destroy", G_CALLBACK (_e2_dialog_wait_destroy_cb), &wdata);
+		g_signal_connect (dialog, "delete-event", G_CALLBACK (_e2_dialog_wait_delete_cb), &wdata);
 		e2_main_loop_run (wdata.loopdata);
 		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_response2_cb, &wdata);
 		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_destroy_cb, &wdata);
+		g_signal_handlers_disconnect_by_func (dialog, _e2_dialog_wait_delete_cb, &wdata);
 	}
 	pthread_cleanup_pop (0);
 	g_object_unref (dialog);

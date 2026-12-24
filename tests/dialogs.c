@@ -1,5 +1,6 @@
-/* Dialogs which are about an item show its name as it is. Those of tasks are
- * created by other threads, while they hold the display lock. */
+/* Dialogs which are about an item show its name as it is, and can be finished in
+ * any way. Those of tasks are created by other threads, while they hold the
+ * display lock. */
 #define _GNU_SOURCE
 #include "emelfm2.h"
 #include "e2_action.h"
@@ -22,8 +23,11 @@
 
 extern pthread_mutex_t task_mutex;
 
-/* What the next dialog is expected to show */
+typedef enum { ANSWER, ESCAPE, CLOSE_WINDOW } Ending;
+
+/* What the next dialog is expected to show, and how to get rid of it */
 static const gchar *expected;
+static Ending ending;
 static guint finished;
 
 /* Microseconds, for each directory of the test */
@@ -145,6 +149,14 @@ static void send_event (GtkWidget *window, GdkEventType type)
 {
 	GdkEvent *event = gdk_event_new (type);
 	event->any.window = g_object_ref (gtk_widget_get_window (window));
+	if (type == GDK_KEY_PRESS)
+	{
+		event->key.keyval = gdk_keyval_from_name ("Escape");
+#ifdef USE_GTK3_0
+		GdkDeviceManager *manager = gdk_display_get_device_manager (gtk_widget_get_display (window));
+		gdk_event_set_device (event, gdk_device_get_associated_device (gdk_device_manager_get_client_pointer (manager)));
+#endif
+	}
 	gtk_main_do_event (event);
 	gdk_event_free (event);
 }
@@ -158,7 +170,10 @@ static gboolean finish_dialog (gpointer unused)
 	CLOSEBGL
 	if (!shows (dialog, expected))
 		g_error ("no '%s' in the dialog '%s'", expected, gtk_window_get_title (GTK_WINDOW (dialog)));
-	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
+	if (ending == ANSWER)
+		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
+	else
+		send_event (dialog, (ending == ESCAPE) ? GDK_KEY_PRESS : GDK_DELETE);
 	OPENBGL
 	finished++;
 	return FALSE;
@@ -260,10 +275,11 @@ static const struct
 	{"file.acl", "optional/e2p_acl"},
 };
 
-static void check_items (void)
+static void check_items (Ending how)
 {
 	guint i;
 	expected = NAME;
+	ending = how;
 	for (i = 0; i < G_N_ELEMENTS (dialogs); i++)
 	{
 		if (e2_action_get (dialogs[i].action) == NULL)
@@ -280,6 +296,21 @@ static void check_items (void)
 		CLOSEBGL
 		await_dialog (count);
 	}
+}
+
+static void check_answer (void)
+{
+	check_items (ANSWER);
+}
+
+static void check_escape (void)
+{
+	check_items (ESCAPE);
+}
+
+static void check_close (void)
+{
+	check_items (CLOSE_WINDOW);
 }
 
 /* The icon of a button changes */
@@ -404,12 +435,13 @@ static void check_prompts (void)
 		{"%{<b>100%s &amp; more</b>?}", "100%s & more?"},	/* valid markup */
 	};
 	guint i;
-	for (i = 0; i < G_N_ELEMENTS (commands); i++)
+	for (i = 0; i < 3 * G_N_ELEMENTS (commands); i++)
 	{
 		guint count = finished + 1;
-		expected = commands[i].prompt;
+		expected = commands[i / 3].prompt;
+		ending = i % 3;
 		g_timeout_add (50, finish_dialog, NULL);
-		g_assert_true (e2_utils_expand_macros ((gchar *) commands[i].command, NULL) == GINT_TO_POINTER (1));
+		g_assert_true (e2_utils_expand_macros ((gchar *) commands[i / 3].command, NULL) == GINT_TO_POINTER (1));
 		await_dialog (count);
 	}
 }
@@ -452,7 +484,9 @@ static const struct
 	void (*run) (void);
 } checks[] =
 {
-	{"names in dialogs", check_items},
+	{"names in dialogs", check_answer},
+	{"cancelled dialogs", check_escape},
+	{"closed dialogs", check_close},
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
