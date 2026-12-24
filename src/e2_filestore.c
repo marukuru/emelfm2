@@ -103,7 +103,6 @@ If enhanced monitoring is used, suitable polling is handled by the relevant back
 #include "e2_filestore.h"
 #include <string.h>
 #include <sys/time.h>
-#include <langinfo.h>
 #include <pwd.h>
 #include <time.h>
 #include <grp.h>
@@ -1021,7 +1020,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 	GtkTreeIter iter;
 	struct passwd *pwd_buf;
 	struct group *grp_buf;
-	gchar size_buf[32];	//uint64: 20 digits + 6 separators + terminating zero
+	gchar size_buf[32];	//for condensed sizes
 //	gchar perm_buf[11];
 	gchar uid_buf[20];
 	gchar gid_buf[20];
@@ -1058,20 +1057,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 	}
 	tzset ();	//the time zone may have changed
 	//get format for size display
-	gchar *comma;
-	switch	(e2_option_int_get ("size-string"))
-	{
-		case 1:
-		{
-			comma = nl_langinfo (THOUSEP);
-			if (comma == NULL || *comma == '\0')
-				comma = ",";
-			break;
-		}
-		default:
-			comma = NULL;	//signal to use the condensed version
-			break;
-	}
+	gboolean condensed = (e2_option_int_get ("size-string") != 1);
 
 	gboolean anyconvert = FALSE;
 	gboolean caseignore = ! e2_option_bool_get ("namesort-case-sensitive");
@@ -1204,7 +1190,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 			}
 		}
 
-		if (comma == NULL)
+		if (condensed)
 		{	//use condensed size format
 			if (infoptr->statbuf.st_size < 1024) //less than 1k
 			{
@@ -1226,25 +1212,11 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 			  g_snprintf(size_buf, sizeof(size_buf), "%.1f%s",
 				(gfloat) infoptr->statbuf.st_size / 1073741824.0, _("G"));
 			} */
+			buf[SIZE] = g_strdup (size_buf);	//content is ascii/utf-8, no need to convert
 		}
 		else
-		{	//use actual size, with commas
-			g_snprintf(size_buf, sizeof(size_buf), "%"PRIu64,
-				(uint64_t) infoptr->statbuf.st_size);
-
-			guint len = strlen (size_buf);
-			guint ths = len-1;  //0-based index
-			while (ths > 2 && len + 1 < sizeof(size_buf))
-			{
-				for (i = len-1; i > ths-3; i--)
-					size_buf[i+1] = size_buf[i];
-
-				size_buf[i+1] = *comma;
-				size_buf[++len] = '\0';
-				ths = i;
-			}
-		}
-		buf[SIZE] = size_buf;	//content is ascii/utf-8, no need to convert or free
+			//use actual size, with commas
+			buf[SIZE] = e2_utils_get_number_string ((guint64) infoptr->statbuf.st_size);
 
 		buf[PERM] = e2_fs_get_perm_string (infoptr->statbuf.st_mode); //string is already utf
 
@@ -1356,7 +1328,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 		//cleanup
 		if (convert)
 			g_free (buf[FILENAME]);
-		for (i = PERM; i <= NAMEKEY; i++)
+		for (i = SIZE; i <= NAMEKEY; i++)
 			g_free (buf[i]);
 
 	}

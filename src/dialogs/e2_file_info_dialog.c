@@ -21,7 +21,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include "emelfm2.h"
 #include <string.h>
 #include <unistd.h>
-#include <langinfo.h>
 #include <time.h>
 #include <pwd.h>
 #include <grp.h>
@@ -51,43 +50,6 @@ typedef struct _E2_FileInfoRuntime
 	const gchar *localpath; //path of item being displayed
 } E2_FileInfoRuntime;
 
-/**
-@brief convert @a number to string with thousand-separators
-@param number the number to be processed
-@return allocated string, UTF-8 or compatible
-*/
-static gchar *_e2_file_info_dialog_prettify_number (guint64 number)
-{
-	guint64 whole;
-	gchar *result;
-	gchar tmp[16];
-
-	gboolean expanded = FALSE;
-	const gchar *comma = nl_langinfo (THOUSEP); //this may need conversion to UTF-8
-	if (comma == NULL || *comma == '\0')
-		comma = ",";
-
-	GString *buf = g_string_new (NULL);
-	while ((whole = number / 1000) > 0)
-	{
-		snprintf (tmp, 16, "%s%u", comma, (guint)number % 1000);
-		buf = g_string_prepend (buf, tmp);
-		number = whole;
-		expanded = TRUE;
-	}
-	snprintf (tmp, 16, "%u", (guint)number);
-	buf = g_string_prepend (buf, tmp);
-
-	if (expanded)
-	{
-		result = e2_utf8_from_locale (buf->str);
-		g_string_free (buf, TRUE);
-	}
-	else
-		result = g_string_free (buf, FALSE);
-
-	return result;
-}
 /**
 @brief get description and mimetype of @a filepath, using libmagic and/or xdg-mime command
 @a readable_type and/or @a mime_type are set to NULL if nothing valid is available
@@ -645,10 +607,10 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 		e2_fs_tw (localpath, _e2_file_info_dialog_count_twcb, &total, 1, E2TW_QT | E2TW_PHYS E2_ERR_NONE());
 		if (total > 1)
 		{
-			gchar *countstr = _e2_file_info_dialog_prettify_number (total);
+			gchar *countstr = e2_utils_get_number_string (total);
 			total = 0;
 			e2_fs_tw (localpath, _e2_file_info_dialog_usage_twcb, &total, -1, E2TW_PHYS E2_ERR_NONE());
-			s1 = _e2_file_info_dialog_prettify_number (total);
+			s1 = e2_utils_get_number_string (total);
 			s2 = g_strdup_printf (
 				_("%s containing %s item(s) which occupy %s byte(s)"), dir, countstr, s1);
 			g_free (countstr);
@@ -851,7 +813,7 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 
 	e2_widget_add_mid_label_to_table (table, _("Size:"), 0.0, 0,1,1,2);
 
-	s1 = _e2_file_info_dialog_prettify_number (statbuf.st_size);
+	s1 = e2_utils_get_number_string (statbuf.st_size);
 	g_string_printf (label_text, _("%s bytes"), s1);
 	g_free (s1);
 

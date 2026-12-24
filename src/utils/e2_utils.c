@@ -22,6 +22,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include <signal.h>
 #include <time.h>
+#include <langinfo.h>
 #include <pwd.h>
 #ifdef E2_MAGIC
 # include <dlfcn.h>
@@ -336,6 +337,31 @@ gchar *e2_utils_get_time_string (const gchar *format, time_t when)
 	if (strftime (buffer, sizeof (buffer), format, &parts) == 0)
 		*buffer = '\0';	//without enough space, the content is undefined
 	return e2_utf8_from_locale (buffer);
+}
+
+/**
+@brief create a string from @a number, with separated groups of 3 digits
+The separator is as normal for the current locale, or ',' if it has none
+@param number the number to be processed
+
+@return newly-allocated UTF-8 string
+*/
+gchar *e2_utils_get_number_string (guint64 number)
+{
+	gchar digits[24];
+	const gchar *s = nl_langinfo (THOUSEP);
+	//this may be a multi-byte string, e.g. a narrow space
+	gchar *separator = (s == NULL || *s == '\0') ? g_strdup (",") : e2_utf8_from_locale (s);
+	gint i, len = g_snprintf (digits, sizeof (digits), "%" G_GUINT64_FORMAT, number);
+	GString *grouped = g_string_sized_new (2 * sizeof (digits));
+	for (i = 0; i < len; i++)
+	{
+		if (i > 0 && (len - i) % 3 == 0)
+			g_string_append (grouped, separator);
+		g_string_append_c (grouped, digits[i]);
+	}
+	g_free (separator);
+	return g_string_free (grouped, FALSE);
 }
 
 /**

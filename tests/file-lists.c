@@ -7,6 +7,7 @@
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
 #include <dlfcn.h>
+#include <langinfo.h>
 #include <string.h>
 
 static gboolean busy (ViewInfo *view)
@@ -46,6 +47,17 @@ void gtk_tree_model_filter_refilter (GtkTreeModelFilter *filter)
 	if (filter == (gpointer) app.pane1.view.model)
 		intercept (&resuming);
 	next (filter);
+}
+
+/* Separator of thousands, instead of that of the current locale */
+static const gchar *separator;
+
+char *nl_langinfo (nl_item item)
+{
+	static char *(*next) (nl_item);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "nl_langinfo");
+	return (item == THOUSEP && separator != NULL) ? (char *) separator : next (item);
 }
 
 /* Expects BGL closed, like all functions here */
@@ -285,6 +297,49 @@ static void check_dates (void)
 	custom->sval = old_format;
 }
 
+static void check_sizes (void)
+{
+	const struct
+	{
+		off_t size;
+		const gchar *condensed, *full;
+	} sizes[] =
+	{
+		{0, "0", "0"},
+		{999, "999", "999"},
+		{1024, "1.0k", "1 024"},
+		{1000005, "976.6k", "1 000 005"},
+		{G_GINT64_CONSTANT (4294967296007), "4096000.0M", "4 294 967 296 007"},
+	};
+	E2_OptionSet *type = e2_option_get ("size-string");
+	gint old_type = type->ival;
+	struct stat statbuf;
+	guint i;
+	memset (&statbuf, 0, sizeof (statbuf));
+	statbuf.st_mode = S_IFREG | 0644;
+	for (i = 0; i < G_N_ELEMENTS (sizes); i++)
+	{
+		statbuf.st_size = sizes[i].size;
+		type->ival = 0;
+		expect_description (&statbuf, SIZE, sizes[i].condensed);
+		type->ival = 1;
+		/* French, Polish and other locales use a multi-byte character */
+		const gchar *separators[] = {"", ",", ".", "\342\200\257"};
+		guint j;
+		for (j = 0; j < G_N_ELEMENTS (separators); j++)
+		{
+			separator = separators[j];
+			gchar **parts = g_strsplit (sizes[i].full, " ", -1);
+			gchar *expected = g_strjoinv ((*separator != '\0') ? separator : ",", parts);
+			expect_description (&statbuf, SIZE, expected);
+			g_free (expected);
+			g_strfreev (parts);
+		}
+		separator = NULL;
+	}
+	type->ival = old_type;
+}
+
 static const struct
 {
 	const gchar *name;
@@ -295,6 +350,7 @@ static const struct
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"long and invalid dates", check_dates},
+	{"grouped digits of sizes", check_sizes},
 };
 
 static gboolean tick (gpointer data)

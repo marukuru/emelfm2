@@ -25,7 +25,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 
 #include "emelfm2.h"
 //#include <unistd.h>
-#include <langinfo.h>
 #include <dirent.h>
 #include <string.h>
 #include <fnmatch.h>
@@ -50,6 +49,31 @@ typedef struct _E2_Du
 
 static PluginIface iface;
 
+/**
+@brief append a description of @a total to @a text
+@param text the string to be updated
+@param total number of bytes
+@param unit number of bytes in the unit to be used
+@param decimals number of decimal places to show, except when less than 10 units,
+ which are shown with 3, or more than 999, with none
+@param name translated name of the unit
+
+@return
+*/
+static void _e2p_du_append_size (GString *text, guint64 total, gdouble unit,
+	gint decimals, const gchar *name)
+{
+	gdouble count = total / unit;
+	if (count < 999.5)
+		g_string_append_printf (text, "%.*f %s", (count < 10) ? 3 : decimals,
+			count, name);
+	else
+	{
+		gchar *number = e2_utils_get_number_string ((guint64) (count + 0.5));
+		g_string_append_printf (text, "%s %s", number, name);
+		g_free (number);
+	}
+}
 /**
 @brief update du counters
 This is a callback for the treewalk function
@@ -212,63 +236,20 @@ static gpointer _e2p_du_all (gchar *localpattern)
 	hashidden = cbdata->hidden;
 	DEALLOCATE (E2_Du, cbdata);
 
-	static gchar big[3] = { '1', ',', '\0' };
-	gchar *comma = nl_langinfo (THOUSEP);
-	if (comma != NULL && *comma != '\0')
-		big[1] = *comma;
 	text = g_string_new(_("total size: "));
-	gint fwidth;
 
 	if (total < BFAC)
 	{
-		gchar *b = _("bytes");
-		if (total < 1000)
-			g_string_append_printf (text, "%"PRIu64" %s", total, b);
-		else
-		{
-			total -= 1000;
-	    	g_string_append_printf (text, "%s%03"PRIu64" %s", big, total, b);
-		}
+		gchar *number = e2_utils_get_number_string (total);
+		g_string_append_printf (text, "%s %s", number, _("bytes"));
+		g_free (number);
 	}
 	else if (total < BFAC2)
-	{
-		gchar *kb = _("kilobytes");
-		fwidth = (total < 10 * BFAC) ? 3 : 2;
-
-		if ((total/BFAC) < 1000)
-			g_string_append_printf (text, "%.*f %s", fwidth, (total / BFAC), kb);
-		else
-		{
-			total -= (1000 * BFAC);
-	    	g_string_append_printf (text, "%s%04.1f %s", big, (total / BFAC), kb);
-		}
-	}
+		_e2p_du_append_size (text, total, BFAC, 2, _("kilobytes"));
 	else if (total < BFAC3)
-	{
-		gchar *mb = _("Megabytes");
-		fwidth = (total < 10 * BFAC2) ? 3 : 1;
-
-		if ((total/BFAC2) < 1000)
-			g_string_append_printf (text, "%.*f %s", fwidth, (total / BFAC2), mb);
-		else
-		{
-			total -= (1000 * BFAC2);
-			g_string_append_printf (text, "%s%04.1f %s", big, (total / BFAC2), mb);
-		}
-	}
+		_e2p_du_append_size (text, total, BFAC2, 1, _("Megabytes"));
 	else
-	{
-		gchar *gb = _("gigabytes");
-		fwidth = (total < 10 * BFAC3) ? 3 : 1;
-
-		if ((total/BFAC3) < 1000)
-			g_string_append_printf (text, "%.*f %s", fwidth, (total / BFAC3), gb);
-		else
-		{
-			total -= (1000 * BFAC3);
-			g_string_append_printf (text, "%s%04.1f %s", big, (total / BFAC3), gb);
-		}
-	}
+		_e2p_du_append_size (text, total, BFAC3, 1, _("gigabytes"));
 
 	gchar *filetext = (files == 1) ? _("file") : _("files");
 	gchar *dirtext = (dirs == 1) ? _("directory") : _("directories");
