@@ -631,10 +631,12 @@ static gboolean _e2_filestore_refresh_ok (E2_ListChoice pane)
 	/* Ideally this would check CPU resource-usage for this app and all children,
 	   and only proceed if there's enough(?) idle capacity
 	   Instead we assume small dirs can be processed without much adverse effect */
+	CLOSEBGL
 	gint times, itemcount = (pane == PANE1) ?
 		//these are counts of total items, not filtered items
 		gtk_tree_model_iter_n_children (GTK_TREE_MODEL (app.pane1.view.store), NULL):
 		gtk_tree_model_iter_n_children (GTK_TREE_MODEL (app.pane2.view.store), NULL);
+	OPENBGL
 	if (itemcount < 51)
 		times = 1;
 	else if (itemcount < 251)

@@ -4151,9 +4151,11 @@ gboolean e2_utils_generic_press_cb (GtkWidget *widget, GdkEventButton *event,
 }
 /**
 @brief queue a fake event to trigger UI update e.g. popup of any pending blocked-dialog
+BGL may be open or closed
 */
 void e2_utils_fake_event (void)
 {
+	CLOSEBGL
 	//CHECKME can GDK_VISIBILITY_NOTIFY event work ? window needs corresponding mask ?
 	GdkEvent *event = gdk_event_new (GDK_BUTTON_PRESS); //GDK_VISIBILITY_NOTIFY);
 	event->any.window =
@@ -4169,6 +4171,7 @@ void e2_utils_fake_event (void)
 	gtk_widget_event (app.main_window, event);
 	event->any.window = NULL; //prevent destruction of the 'real' event window during cleanup
 	gdk_event_free (event);
+	OPENBGL
 }
 /* *
 @brief generic button-release callback

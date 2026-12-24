@@ -125,14 +125,15 @@ void e2_menu_action_activated_cb2 (GtkMenuItem *menu_item, gpointer data)
 }
 /**
 @brief timer callback to cleanup a redundant menu widget
-Assumes menu is hidden so that BGL is irrelevant
 @param menu the widget to be cleared
 @return FALSE to stop the timer
 */
 gboolean e2_menu_destroy (GtkWidget *menu)
 {
 	printd (DEBUG, "timer callback: e2_menu_destroy, menu: %x", menu);
+	CLOSEBGL
 	gtk_widget_destroy (menu);
+	OPENBGL
 	return FALSE;
 }
 /**

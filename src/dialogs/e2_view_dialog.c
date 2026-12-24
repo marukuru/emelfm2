@@ -1567,7 +1567,7 @@ static gboolean _e2_view_dialog_opens_at_end (E2_ViewDialogRuntime *rt)
 
 static gboolean _e2_view_dialog_scroll_idle (GtkTextView *view)
 {
-	NEEDCLOSEBGL
+	CLOSEBGL
 	//A retained widget can have been destroyed before this idle runs.
 	if (gtk_widget_get_parent (GTK_WIDGET (view)) != NULL)
 	{
@@ -1580,7 +1580,7 @@ static gboolean _e2_view_dialog_scroll_idle (GtkTextView *view)
 			gtk_text_buffer_delete_mark (buffer, mark);
 		}
 	}
-	NEEDOPENBGL
+	OPENBGL
 	return FALSE;
 }
 

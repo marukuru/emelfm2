@@ -1261,6 +1261,7 @@ gboolean e2_window_update_status_bar (gpointer userdata)
 	g_atomic_int_set (&app.status_working, 1);
 #endif
 	gint selected_rows, total_rows;
+	CLOSEBGL
 	GtkTreeModel *model = gtk_tree_view_get_model (GTK_TREE_VIEW (curr_view->treeview));
 	GtkTreeSelection *sel = curr_view->selection;
 
@@ -1303,13 +1304,12 @@ gboolean e2_window_update_status_bar (gpointer userdata)
 			gint len = strlen (status_text2);
 			*(status_text2 + len - sizeof (gchar)) = '\0';
 		}
-		CLOSEBGL
 		gtk_label_set_text (GTK_LABEL (app.status_bar_label2), status_text2);
-		OPENBGL
 		if (*status_text1 != '\0')
 			g_free (status_text1);
 		g_free (status_text2);
 	}
+	OPENBGL
 #ifdef E2_STATUS_BLOCK
 	g_atomic_int_set (&app.status_working, 0);
 #endif
