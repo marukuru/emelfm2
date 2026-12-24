@@ -971,9 +971,9 @@ there is no lutime ..
 }
 /**
 @brief make a directory @a dest during a recursive dir copy task
-This creates the dir always with o+x,o+w permissions, then
-if need be stores the path and 'real' mode, for later setting of that
-real mode.
+This creates the dir always with permissions for its owner only. The 'real' mode
+is to be set later, when the content is complete. So others can't read what's in
+a private directory, until then.
 An error message is printed if the task fails for any reason.
 Possible errors:
 Name errors - see _e2_task_nftwfunc_delete documentation
@@ -993,16 +993,13 @@ The parent directory of the directory being created is on
 a read-only file system
 
 @param dest localised string, absolute path of dir to create
-@param mode stat mode flags of the dir being reproduced
 
 @return TRUE if succeeds
 */
-static gboolean _e2_task_backend_mkdir1 (VPATH *dest, mode_t mode)
+static gboolean _e2_task_backend_mkdir1 (VPATH *dest)
 {
 	E2_ERR_DECLARE
-	//need to set USR bits for mkdir to accept the change ?
-	mode_t thismode = (mode | S_IXUSR | S_IWUSR) & ALLPERMS;
-	if (e2_fs_mkdir (dest, thismode E2_ERR_PTR()))
+	if (e2_fs_mkdir (dest, S_IRWXU E2_ERR_PTR()))
 	{
 		e2_fs_error_local (_("Cannot create directory %s"), dest E2_ERR_MSGL());
 		E2_ERR_CLEAR
@@ -1181,9 +1178,9 @@ static E2_TwResult _e2_task_twcb_copy (VPATH *localpath,
 
 			if (e2_fs_tw_adjust_dirmode (localpath, statptr, X_OK) != 0
 #ifdef E2_VFS
-				&& _e2_task_backend_mkdir1 (&ddata, 0777))
+				&& _e2_task_backend_mkdir1 (&ddata))
 #else
-				&& _e2_task_backend_mkdir1 (dest, 0777))
+				&& _e2_task_backend_mkdir1 (dest))
 #endif
 			{
 				//store data about the dir, for later cleanup
@@ -1249,9 +1246,9 @@ static E2_TwResult _e2_task_twcb_copy (VPATH *localpath,
 			}
 
 #ifdef E2_VFS
-			if (_e2_task_backend_mkdir1 (&ddata, 0777))
+			if (_e2_task_backend_mkdir1 (&ddata))
 #else
-			if (_e2_task_backend_mkdir1 (dest, 0777))
+			if (_e2_task_backend_mkdir1 (dest))
 #endif
 			{
 				if (user_data->taskmode & E2_FTM_SAMETIME)
@@ -1265,11 +1262,10 @@ static E2_TwResult _e2_task_twcb_copy (VPATH *localpath,
 					e2_fs_utime (dest, &tb E2_ERR_NONE());	//FIXME use E2_ERR_PTR if no error yet
 #endif
 				}
-				if ((mode & ALLPERMS) != 0777)
 #ifdef E2_VFS
-					_e2_task_backend_chmod1 (&ddata, mode & ALLPERMS E2_ERR_PTR());
+				_e2_task_backend_chmod1 (&ddata, mode & ALLPERMS E2_ERR_PTR());
 #else
-					_e2_task_backend_chmod1 (dest, mode & ALLPERMS E2_ERR_PTR());
+				_e2_task_backend_chmod1 (dest, mode & ALLPERMS E2_ERR_PTR());
 #endif
 			}
 			retval = E2TW_FIXME;

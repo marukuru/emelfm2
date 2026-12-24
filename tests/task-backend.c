@@ -411,6 +411,30 @@ static void check_special_permissions (void)
 	g_print ("there's no program with special permissions\n");
 }
 
+static gboolean watch_mode (const gchar *src, const gchar *dest, guint64 size, gpointer data)
+{
+	g_assert_cmpint (mode_of ("copy") & 077, ==, 0);
+	g_assert_cmpint (mode_of ("copy/inner") & 077, ==, 0);
+	++*(gint *) data;
+	return TRUE;
+}
+
+/* Nobody else can look into the copy of a private directory at any time */
+static void check_private_directory (void)
+{
+	gchar *item = path ("private");
+	gint count = 0;
+	create ("private/inner/file", "text");
+	g_assert_cmpint (g_chmod (item, 0700), ==, 0);
+	e2_fs_set_copy_monitor (watch_mode, &count);
+	g_assert_true (perform (COPY, "private", "copy"));
+	e2_fs_set_copy_monitor (NULL, NULL);
+	g_assert_cmpint (count, >, 0);
+	g_assert_cmpint (mode_of ("copy"), ==, 0700);
+	g_assert_cmpint (mode_of ("copy/inner"), ==, 0755);
+	g_free (item);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -426,6 +450,7 @@ static const struct
 	{"targets of copied links", check_link_targets},
 	{"relative links", check_relative_links},
 	{"special permissions", check_special_permissions},
+	{"private directory", check_private_directory},
 };
 
 static gboolean run (gpointer unused)
