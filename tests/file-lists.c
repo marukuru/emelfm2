@@ -2,6 +2,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_option.h"
 #include "e2_plugins.h"
@@ -61,6 +62,17 @@ char *nl_langinfo (nl_item item)
 	if (next == NULL)
 		next = dlsym (RTLD_NEXT, "nl_langinfo");
 	return (item == THOUSEP && separator != NULL) ? (char *) separator : next (item);
+}
+
+/* Current time, instead of the real one */
+static time_t pretended;
+
+time_t time (time_t *store)
+{
+	time_t now = (pretended != 0) ? pretended : g_get_real_time () / G_USEC_PER_SEC;
+	if (store != NULL)
+		*store = now;
+	return now;
 }
 
 /* Expects BGL closed, like all functions here */
@@ -333,6 +345,76 @@ static void check_dates (void)
 	custom->sval = old_format;
 }
 
+/* Dates which are used for filtering and for finding are local ones, and
+ * periods are counted back from now */
+static void check_filter_dates (void)
+{
+	const struct
+	{
+		const gchar *text;
+		gint format;
+		time_t when;
+	} dates[] =
+	{
+		{"24/12/2025", 0, 1766530800},	/* winter */
+		{"24/12/2025", 1, 1766530800},
+		{"12/24/2025", 2, 1766530800},
+		{"2025-12-24", 3, 1766530800},
+		{"01/07/2025", 0, 1751320800},	/* summer */
+		{" 24/12/2025 10:30 ", 0, 1766530800 + 10 * 3600 + 30 * 60},
+		{"24/12/2025 10:30:15", 0, 1766530800 + 10 * 3600 + 30 * 60 + 15},
+		{"24/12/2025 morning", 0, -1},
+		{"24/12", 0, -1},
+		{"12/24/2025", 0, -1},
+		{"nonsense", 0, -1},
+		{"", 0, -1},
+	};
+	const struct
+	{
+		const gchar *now, *period, *start;
+	} periods[] =
+	{
+		{"2026-03-31 00:30", "past 2 hours", "2026-03-30 22:30"},
+		{"2026-03-31 00:30", "-2 hours", "2026-03-30 22:30"},
+		{"2026-03-31 00:30", "1 hour", "2026-03-30 23:30"},
+		{"2026-03-31 00:30", "past hour", "2026-03-30 23:30"},
+		/* 30 minutes and one short day */
+		{"2026-03-31 00:30", "past 2 days", "2026-03-29"},
+		{"2026-03-31 00:30", "31 days", "2026-02-28"},
+		{"2026-03-31 00:30", "1 month", "2026-02-28"},
+		{"2026-03-31 00:30", "last 5 months", "2025-10-31"},
+		{"2026-03-31 00:30", "25 months", "2024-02-29"},
+		{"2026-03-31 00:30", "2 years", "2024-03-31"},
+		{"2024-02-29 23:59", "1 year", "2023-02-28"},
+	};
+	gchar *old_zone = g_strdup (g_getenv ("TZ"));
+	guint i;
+	g_setenv ("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", TRUE);
+	tzset ();
+	for (i = 0; i < G_N_ELEMENTS (dates); i++)
+		g_assert_cmpint (e2_date_filter_dialog_get_time (dates[i].text, dates[i].format), ==, dates[i].when);
+	for (i = 0; i < G_N_ELEMENTS (periods); i++)
+	{
+		pretended = e2_date_filter_dialog_get_time (periods[i].now, 3);
+		gchar *text = e2_date_filter_dialog_get_string (pretended, 3);
+		g_assert_cmpstr (text, ==, periods[i].now);
+		g_free (text);
+		text = e2_date_filter_dialog_get_string (e2_date_filter_dialog_get_time (periods[i].period, 3), 3);
+		g_assert_cmpstr (text, ==, periods[i].start);
+		g_free (text);
+	}
+	pretended = 0;
+	/* no sensible periods, but also no overflows */
+	g_assert_cmpint (e2_date_filter_dialog_get_past_time (G_MAXLONG, E2_PERIOD_HOURS), <, 0x7fffffff);
+	g_assert_cmpint (e2_date_filter_dialog_get_past_time (G_MINLONG, E2_PERIOD_YEARS), <, 0);
+	if (old_zone != NULL)
+		g_setenv ("TZ", old_zone, TRUE);
+	else
+		g_unsetenv ("TZ");
+	tzset ();
+	g_free (old_zone);
+}
+
 static void check_sizes (void)
 {
 	const struct
@@ -409,6 +491,7 @@ static const struct
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},
+	{"dates and periods for filters", check_filter_dates},
 	{"grouped digits of sizes", check_sizes},
 	{"owners and groups", check_owners},
 };

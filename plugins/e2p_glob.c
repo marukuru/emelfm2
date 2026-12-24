@@ -413,13 +413,14 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 #endif
 			if (choices.date_filter.use)
 			{
-				gchar date_buf[25];
-				choices.date_filter.time = e2_date_filter_dialog_get_time
-					(gtk_entry_get_text(GTK_ENTRY (data->date_entry)),
-					date_buf, sizeof(date_buf), date_index);
+				s = gtk_entry_get_text (GTK_ENTRY (data->date_entry));
+				choices.date_filter.time = e2_date_filter_dialog_get_time (s, date_index);
 				if (choices.date_filter.time != (time_t)-1)
 				{
-					gtk_entry_set_text (GTK_ENTRY (data->date_entry), date_buf);
+					gchar *text = e2_date_filter_dialog_get_string
+						(choices.date_filter.time, date_index);
+					gtk_entry_set_text (GTK_ENTRY (data->date_entry), text);
+					g_free (text);
 					gint index = gtk_combo_box_get_active (GTK_COMBO_BOX (data->datop_combo));
 					//these are tricks consequent on the order of combo entries
 					choices.date_filter.time_type = index / 2;
@@ -427,7 +428,8 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 				}
 				else
 				{
-					//FIXME warning to user
+					gchar *msg = g_strdup_printf (_("Cannot interpret date-time %s"), s);
+					e2_output_print_error (msg, TRUE);
 					choices.date_filter.use = FALSE;
 				}
 			}

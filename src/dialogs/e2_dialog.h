@@ -167,8 +167,14 @@ void e2_dialog_options_register (void);
 void e2_name_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
 void e2_size_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
 void e2_date_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
-time_t e2_date_filter_dialog_get_time (const gchar *datestring, gchar *buf,
-	gint bufsize, gint date_format_index);
+//units of periods which are described to, or chosen by, the user
+typedef enum
+{
+	E2_PERIOD_HOURS, E2_PERIOD_DAYS, E2_PERIOD_MONTHS, E2_PERIOD_YEARS
+} E2_Period;
+time_t e2_date_filter_dialog_get_past_time (glong count, E2_Period period);
+time_t e2_date_filter_dialog_get_time (const gchar *datestring, gint date_format_index);
+gchar *e2_date_filter_dialog_get_string (time_t when, gint date_format_index) G_GNUC_MALLOC;
 void e2_select_items_byname_dialog_create (GtkMenuItem *item);
 gint e2_filetype_dialog_create (VPATH *localpath, gboolean text,
 	gboolean ambig, gboolean newtype);

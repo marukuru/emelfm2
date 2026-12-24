@@ -50,7 +50,7 @@ static void _e2_date_filter_dialog_response_cb (GtkDialog *dialog,
 	gint response, E2_DtFltDlgData *rt);
 
 //these need to be in same order as config data/dialog date options
-gchar *date_format [6] =
+static const gchar *date_format [6] =
 {
 	"%d/%m/%Y",	//default
 	"%d/%m/%Y",	//standard
@@ -61,102 +61,126 @@ gchar *date_format [6] =
 };
 
 /**
-@brief determine time value according to absolute or relative string in @a entry
-@param datestring user-entered string to parse
-@param buf stack buffer for returning corrected string, or NULL
-@param bufsize byte-length of @a buf
+@brief determine when a period which ends now has begun
+Periods other than hours begin at the start of a day
+@param count number of hours, days etc, the sign is ignored and 0 is treated like 1
+@param period enumerator for the units of @a count
+
+@return the time-value, or -1 if there is no such time
+*/
+time_t e2_date_filter_dialog_get_past_time (glong count, E2_Period period)
+{
+	time_t now = time (NULL);
+	struct tm tm_time;
+	gint day;
+
+	//limit the count to some decades of hours, to prevent overflows
+	if (count < 0)
+		count = (count > -400000) ? -count : 400000;
+	count = CLAMP (count, 1, 400000);
+
+	if (period == E2_PERIOD_HOURS)
+		return now - now % 60 - count * 3600;
+
+	localtime_r (&now, &tm_time);
+	//use a time which exists on all days, regardless of daylight saving
+	tm_time.tm_hour = 12;
+	tm_time.tm_isdst = -1;
+	day = tm_time.tm_mday;
+	if (period == E2_PERIOD_DAYS)
+		tm_time.tm_mday -= count;
+	else if (period == E2_PERIOD_MONTHS)
+		tm_time.tm_mon -= count;
+	else
+		tm_time.tm_year -= count;
+	if (mktime (&tm_time) == (time_t)-1)
+		return (time_t)-1;
+	if (period != E2_PERIOD_DAYS && tm_time.tm_mday != day)
+		//the month is too short, revert to its last day
+		tm_time.tm_mday = 0;
+	tm_time.tm_sec = 0;
+	tm_time.tm_min = 0;
+	tm_time.tm_hour = 0;
+	tm_time.tm_isdst = -1;
+	return mktime (&tm_time);
+}
+/**
+@brief determine time value according to absolute or relative @a datestring
+@param datestring user-entered UTF-8 string to parse, a date with or without
+ a time after it, or a description of a past period like "2 hours"
 @param date_index relevant index (0-5) for date_format[] strings
 
-@return the time-value corresponding to string in @a entry, or -1 upon error
+@return the time-value corresponding to @a datestring, or -1 upon error
 */
-time_t e2_date_filter_dialog_get_time (const gchar *datestring,
-	gchar *buf, gint bufsize, gint date_index)
+time_t e2_date_filter_dialog_get_time (const gchar *datestring, gint date_index)
 {
-	enum { RELHOURS, RELDAYS, RELMONTHS, RELYEARS, ABSDATE };
-	gint datetype;
 	struct tm tm_time;
-
-	//FIXME this is too crude for parsing relative dates
-	if (strstr (datestring, _("hour")) != NULL)
-		datetype = RELHOURS;
-	else if (strstr (datestring, _("day")) != NULL)
-		datetype = RELDAYS;
-	else if (strstr (datestring, _("month")) != NULL)
-		datetype = RELMONTHS;
-	else if (strstr (datestring, _("year")) != NULL)
-		datetype = RELYEARS;
-	else
-		datetype = ABSDATE;
-
-	switch (datetype)
+	memset (&tm_time, 0, sizeof (tm_time));
+	gchar *local = e2_utf8_to_locale (datestring);
+	const gchar *s = strptime (local, date_format[date_index], &tm_time);
+	if (s != NULL)
 	{
-		case RELHOURS:
-		case RELDAYS:
-		case RELMONTHS:
-		case RELYEARS:
+		s += strspn (s, " ");
+		if (*s != '\0')
 		{
-			glong count;
-			const gchar *d = datestring;
-			//find 1st digit
-			while (*d != '\0' && *d < '0' && *d > '9') d++;
-			if (*d != '\0')
-			{
-//				const gchar *tail;
-				count = strtol (d, NULL/*&tail*/, 10);
-				if (count == 0)
-					count = 1;
-				else if (count < 0)
-					count = -count;
-			}
-			else
-				count = 1;	//default
-
-			time_t cutoff = time (NULL);
-			if (datetype == RELHOURS)
-				cutoff -= count * 3600;
-			else if (datetype == RELDAYS)
-				cutoff -= count * 86400;
-			localtime_r (&cutoff, &tm_time);
-			if (datetype == RELMONTHS)
-			{
-				while (count > 11)
-				{
-					count -= 12;
-					tm_time.tm_year--;
-				}
-				if (tm_time.tm_mon >= count)
-					tm_time.tm_mon -= count;
-				else
-				{
-					tm_time.tm_year--;
-					tm_time.tm_mon += (12-count);
-				}
-			}
-			else if (datetype == RELYEARS)
-				tm_time.tm_year -= count;
-			tm_time.tm_sec = 0;
-			tm_time.tm_min = 0;
-			tm_time.tm_hour = 0;
+			const gchar *t = strptime (s, "%H:%M:%S", &tm_time);
+			s = (t != NULL) ? t : strptime (s, "%H:%M", &tm_time);
+			if (s != NULL)
+				s += strspn (s, " ");
 		}
-			break;
-		default:
-		{
-			gchar *_datestring = g_strconcat (datestring, " 00:00:00", NULL);
-			gchar *strf_withtime = g_strconcat (date_format [date_index],
-				" %T", NULL);
-			strptime (_datestring, strf_withtime, &tm_time);
-			g_free (_datestring);
-			g_free (strf_withtime);
-		}
-			break;
+	}
+	gboolean absolute = (s != NULL && *s == '\0');
+	g_free (local);
+	if (absolute)
+	{
+		tm_time.tm_isdst = -1;	//find out whether daylight saving is effective then
+		return mktime (&tm_time);
 	}
 
-	time_t result = mktime (&tm_time);
+	//FIXME this is too crude for parsing relative dates
+	//in some languages, the plural doesn't include the singular
+	const gchar *names[][2] =
+	{	//same order as E2_Period
+		{ _("hour"), _("hours") },
+		{ _("day"), _("days") },
+		{ _("month"), _("months") },
+		{ _("year"), _("years") },
+	};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		if (strstr (datestring, names[i][0]) != NULL
+			|| strstr (datestring, names[i][1]) != NULL)
+		{
+			//find 1st digit
+			const gchar *d = datestring;
+			while (*d != '\0' && !g_ascii_isdigit (*d)) d++;
+			return e2_date_filter_dialog_get_past_time (strtol (d, NULL, 10), i);
+		}
+	}
+	return (time_t)-1;
+}
+/**
+@brief create a string describing @a when, in a form that's suitable for e2_date_filter_dialog_get_time()
+@param when the time-value to describe
+@param date_index relevant index (0-5) for date_format[] strings
 
-	if (result != (time_t)-1 && buf != NULL)
-		strftime (buf, bufsize, date_format[date_index], &tm_time);
-
-	return result;
+@return newly-allocated UTF-8 string, with a time after the date unless that's the start of a day
+*/
+gchar *e2_date_filter_dialog_get_string (time_t when, gint date_index)
+{
+	struct tm tm_time;
+	gchar *date = e2_utils_get_time_string (date_format[date_index], when);
+	if (localtime_r (&when, &tm_time) != NULL
+		&& (tm_time.tm_hour != 0 || tm_time.tm_min != 0))
+	{
+		gchar *clock = e2_utils_get_time_string ("%H:%M", when);
+		gchar *both = g_strconcat (date, " ", clock, NULL);
+		g_free (date);
+		g_free (clock);
+		return both;
+	}
+	return date;
 }
 
 /*static void _e2_date_filter_dialog_item_toggle_cb (void)
@@ -170,18 +194,23 @@ time_t e2_date_filter_dialog_get_time (const gchar *datestring,
 	NEEDOPENBGL
 }
 */
-static void _e2_date_filter_dialog_ok (E2_DtFltDlgData *data)
+/**
+@brief start filtering in accord with the current contents of the dialog
+@param data pointer to dialog data struct
+
+@return FALSE if the date is invalid, in which case nothing is changed
+*/
+static gboolean _e2_date_filter_dialog_ok (E2_DtFltDlgData *data)
 {
-	gchar date_buf[25];
-	data->view->date_filter.time = e2_date_filter_dialog_get_time
-		(gtk_entry_get_text(GTK_ENTRY (data->date_entry)),
-		date_buf, sizeof(date_buf), data->date_index);
-	if (data->view->date_filter.time == (time_t)-1)
+	const gchar *text = gtk_entry_get_text (GTK_ENTRY (data->date_entry));
+	time_t when = e2_date_filter_dialog_get_time (text, data->date_index);
+	if (when == (time_t)-1)
 	{
-		//FIXME warning to user
-		return;
+		gchar *msg = g_strdup_printf (_("Cannot interpret date-time %s"), text);
+		e2_output_print_error (msg, TRUE);
+		return FALSE;
 	}
-	gtk_entry_set_text (GTK_ENTRY (data->date_entry), date_buf);
+	data->view->date_filter.time = when;
 
 	gint index = gtk_combo_box_get_active (GTK_COMBO_BOX (data->operation_combo));
 	//see below for the strings provided to the combo
@@ -235,6 +264,7 @@ BGL?		OPENBGL
 		}
 #endif
 	}
+	return TRUE;
 }
 /**
 @brief cleanup during the destruction of the view related to a dialog
@@ -271,8 +301,13 @@ static void _e2_date_filter_dialog_response_cb (GtkDialog *dialog,
 	switch (response)
 	{
 		case E2_RESPONSE_APPLY:
+			if (!_e2_date_filter_dialog_ok (rt))
+			{	//leave the dialog open, for correction of the date
+				gtk_widget_grab_focus (rt->date_entry);
+				NEEDOPENBGL
+				return;
+			}
 			gtk_widget_hide (rt->dialog);
-			_e2_date_filter_dialog_ok (rt);
 			break;
 		case E2_RESPONSE_REMOVE:
 			//update the cached copy of the state
@@ -381,7 +416,9 @@ void e2_date_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view)
 	if (rt->date_index > 5)
 		rt->date_index = 0;	//out of range, use default format (should never happen)
 
-	utf = e2_utils_get_time_string (date_format[rt->date_index], view->date_filter.time);
+	utf = (view->date_filter.active) ?
+		e2_date_filter_dialog_get_string (view->date_filter.time, rt->date_index):
+		e2_utils_get_time_string (date_format[rt->date_index], view->date_filter.time);
 	rt->date_entry = e2_widget_add_entry (hbox, utf, FALSE, FALSE);
 	g_free (utf);
 	gtk_widget_set_size_request (rt->date_entry, 120, 30);

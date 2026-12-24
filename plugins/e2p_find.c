@@ -444,6 +444,7 @@ static GtkWidget *_e2p_find_create_spin_button (gfloat *default_value, gdouble m
 
 static gboolean _e2p_find_check_leapyear (gint year);
 static gboolean _e2p_find_get_datetime (time_t *result, spinners *times);
+static time_t _e2p_find_get_past_time (GtkWidget *entry, GtkWidget *combo);
 static void _e2p_find_get_current_datetime (local_dt *current);
 static gboolean _e2p_find_get_flag (findflag_t f);	//, E2_FindDialogRuntime *rt);
 static void _e2p_find_set_flag (findflag_t f, gboolean value);	//, E2_FindDialogRuntime *rt);
@@ -1339,11 +1340,6 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 	}
 #endif
 
-	gint indx;
-	gint date_format_index = e2_option_int_get ("date-string");
-	if (date_format_index > 5)
-		date_format_index = 0;	//out of range, use default format (should never happen)
-
 	//MTIME
 	if (_e2p_find_get_flag (MTIME_LT_P))	//, rt)
 		data->mtimop = ISLT;
@@ -1353,11 +1349,7 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		data->mtimop = ISGT;
 	else if (_e2p_find_get_flag (MTIME_REL_P))	//, rt)
 	{
-		indx = gtk_combo_box_get_active (GTK_COMBO_BOX(rt->mrel_combo));
-		tmp2 = g_strconcat (gtk_entry_get_text (GTK_ENTRY (rt->mrel_entry)), " ",
-			periods[indx], NULL);
-		data->mtimtarget = e2_date_filter_dialog_get_time (tmp2, NULL, 0, date_format_index);
-		g_free (tmp2);
+		data->mtimtarget = _e2p_find_get_past_time (rt->mrel_entry, rt->mrel_combo);
 		if (data->mtimtarget != (time_t)-1)
 			data->mtimop = ISFROM;
 		else
@@ -1393,11 +1385,7 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		data->atimop = ISGT;
 	else if (_e2p_find_get_flag (ATIME_REL_P))	//, rt)
 	{
-		indx = gtk_combo_box_get_active (GTK_COMBO_BOX(rt->arel_combo));
-		tmp2 = g_strconcat (gtk_entry_get_text (GTK_ENTRY (rt->arel_entry)), " ",
-			periods[indx], NULL);
-		data->atimtarget = e2_date_filter_dialog_get_time (tmp2, NULL, 0, date_format_index);
-		g_free (tmp2);
+		data->atimtarget = _e2p_find_get_past_time (rt->arel_entry, rt->arel_combo);
 		if (data->atimtarget != (time_t)-1)
 			data->atimop = ISFROM;
 		else
@@ -1433,11 +1421,7 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		data->ctimop = ISGT;
 	else if (_e2p_find_get_flag (CTIME_REL_P))	//, rt)
 	{
-		indx = gtk_combo_box_get_active (GTK_COMBO_BOX(rt->crel_combo));
-		tmp2 = g_strconcat (gtk_entry_get_text (GTK_ENTRY (rt->crel_entry)), " ",
-			periods[indx], NULL);
-		data->ctimtarget = e2_date_filter_dialog_get_time (tmp2, NULL, 0, date_format_index);
-		g_free (tmp2);
+		data->ctimtarget = _e2p_find_get_past_time (rt->crel_entry, rt->crel_combo);
 		if (data->ctimtarget != (time_t)-1)
 			data->ctimop = ISFROM;
 		else
@@ -1769,6 +1753,20 @@ static gboolean _e2p_find_get_datetime (time_t *choice, spinners *times)
 	}
 	g_date_free (target);
 	return retval;
+}
+/**
+@brief determine the start of a recent period, as set by the user
+@param entry widget for the number of hours, days etc
+@param combo widget for selecting one of the strings in periods[]
+
+@return the time, or -1 upon error
+*/
+static time_t _e2p_find_get_past_time (GtkWidget *entry, GtkWidget *combo)
+{
+	//periods[] has the same order as E2_Period
+	return e2_date_filter_dialog_get_past_time (
+		strtol (gtk_entry_get_text (GTK_ENTRY (entry)), NULL, 10),
+		gtk_combo_box_get_active (GTK_COMBO_BOX (combo)));
 }
 /**
 @brief create local store of current date parameters
