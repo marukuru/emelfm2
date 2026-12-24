@@ -15,6 +15,8 @@ export E2_PROGRESS_TEST="$test_dir"
 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session -- xvfb-run -a python3 - <<'PY'
 import os, pathlib, shutil, subprocess, tempfile
 root = pathlib.Path(os.environ['E2_PROGRESS_TEST'])
+umask = os.umask(0o022)
+os.umask(umask)
 # 4 MiB, read in 64 KiB blocks, each delayed: about 1.3 s to copy
 BIG = bytes(range(256)) * 16384
 
@@ -73,6 +75,21 @@ assert shown.startswith('window 1'), (shown, log)
 assert (dst/'dir'/'old.txt').read_text() == 'old'
 assert entries(dst/'dir') == ['old.txt'], entries(dst/'dir')
 print('copy merge: cancel keeps the existing folder, without a partial item')
+
+# likewise when copying a new folder with other permissions into the existing one
+src, dst = dirs('merge-cancel-new')
+(src/'dir'/'new').mkdir(parents=True)
+(src/'dir'/'new').chmod(0o711)
+shutil.move(str(src/'big.slow'), str(src/'dir'/'new'/'big.slow'))
+(dst/'dir').mkdir()
+(dst/'dir').chmod(0o750)
+shown, log = run('merge-cancel-new', 'copy_merge', 'dir', 'cancel', src, dst, dst/'dir'/'new'/'big.slow')
+assert shown.startswith('window 1'), (shown, log)
+modes = {str(p.relative_to(root/'merge-cancel-new')): oct(p.stat().st_mode & 0o7777)
+    for p in (src/'dir', src/'dir'/'new', dst/'dir', dst/'dir'/'new')}
+assert modes == {'src/dir': oct(0o777 & ~umask), 'src/dir/new': '0o711',
+    'dst/dir': '0o750', 'dst/dir/new': '0o711'}, modes
+print('copy merge: cancel keeps the permissions of the existing folder')
 
 # quick tasks show no window, and the former plugin action still works
 src, dst = dirs('quick')

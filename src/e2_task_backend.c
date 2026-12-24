@@ -1469,13 +1469,24 @@ gboolean e2_task_backend_copy (VPATH *src, VPATH *dest, E2_FileTaskMode mode)
 #ifdef E2_VFS
 				if (!_e2_task_backend_chmod1 (&fixdata, dirfix->mode E2_ERR_PTR()))
 #else
-				if (!_e2_task_backend_chmod1 (dirfix->path, dirfix->mode E2_ERR_PTR()))
+				if (!_e2_task_backend_chmod1 (dstr, dirfix->mode E2_ERR_PTR()))
 #endif
 				{
 					E2_ERR_CLEAR
 					data.continued_after_problem = TRUE;	//FIXME a more useful message from this
 				}
-				if (!_e2_task_backend_chmod1 (dest, dirfix->mode E2_ERR_PTR()))
+				//the source needs a change only if that was made accessible
+				struct stat sb;
+#ifdef E2_VFS
+				fixdata.path = dirfix->path;
+				if (!e2_fs_lstat (&fixdata, &sb E2_ERR_NONE())
+					&& (sb.st_mode & ALLPERMS) != dirfix->mode
+					&& !_e2_task_backend_chmod1 (&fixdata, dirfix->mode E2_ERR_PTR()))
+#else
+				if (!e2_fs_lstat (dirfix->path, &sb)
+					&& (sb.st_mode & ALLPERMS) != dirfix->mode
+					&& !_e2_task_backend_chmod1 (dirfix->path, dirfix->mode))
+#endif
 				{
 					E2_ERR_CLEAR
 					data.continued_after_problem = TRUE;	//FIXME a more useful message from this
