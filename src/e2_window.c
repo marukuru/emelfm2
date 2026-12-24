@@ -50,8 +50,6 @@ ToDo - description of how this works
 #endif
 #include "e2_icons.h"
 
-static gboolean _e2_window_unadvise (gpointer data);
-
 extern GList *cols_data;
 extern gint col_width_store[2][MAX_COLUMNS];
 extern gint stored_col_order[2][MAX_COLUMNS];
@@ -1399,6 +1397,8 @@ void e2_window_remove_status_message (void)
 #ifdef USE_GTK2_20
 static GtkWidget *mover = NULL;
 #endif
+//counts the statusline messages, to be used only when BGL is closed
+static guint message_id = 0;
 /**
 @brief show statusline message @a labeltext
 Any existing message is simply replaced.
@@ -1416,10 +1416,10 @@ void e2_window_show_status_message (const gchar *message
 )
 {
 	printd (DEBUG, "In e2_window_show_status_message()");
-	//abort idle(s) which may remove the message being added
-	while (g_idle_remove_by_data ((gpointer) _e2_window_unadvise))
-		printd (DEBUG, "Killed status idle");
 	CLOSEBGL
+	//ensure that any pending idle doesn't remove the message being added
+	//(sources can't be removed safely when another thread may dispatch them)
+	message_id++;
 	//kill the current label FIXME make this a more-friendly Q
 	GList *children = gtk_container_get_children (GTK_CONTAINER (app.status_bar_box3));
 	if (children != NULL)
@@ -1458,13 +1458,18 @@ void e2_window_show_status_message (const gchar *message
 }
 /**
 @brief idle function to clear statusline message
-@param data UNUSED data specified when idle was setup
+@param data the pointerised id of the message, nothing is done if that has been replaced
 @return FALSE always
 */
 static gboolean _e2_window_unadvise (gpointer data)
 {
 	printd (DEBUG, "In _e2_window_unadvise()");
 	CLOSEBGL
+	if (GPOINTER_TO_UINT (data) != message_id)
+	{
+		OPENBGL
+		return FALSE;
+	}
 	gtk_widget_hide (app.status_bar_box3);
 
 	GList *children = gtk_container_get_children (GTK_CONTAINER (app.status_bar_box3));
@@ -1491,8 +1496,9 @@ In case this change is done at a busy time for X/gdk, it's done asynchronously
 */
 void e2_window_clear_status_message (void)
 {
-	//data pointer may be used for killing the idle
-	g_idle_add ((GSourceFunc) _e2_window_unadvise, (gpointer) _e2_window_unadvise);
+	CLOSEBGL
+	g_idle_add (_e2_window_unadvise, GUINT_TO_POINTER (message_id));
+	OPENBGL
 }
 /**
 @brief prevent themes from turning main-window content into window drag handles
