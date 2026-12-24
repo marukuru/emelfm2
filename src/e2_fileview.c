@@ -3380,16 +3380,6 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 # endif
 #endif	//ndef E2_NEWREFRESH
 */
-	//		mdl = GTK_TREE_MODEL (view->store);
-			sortable = GTK_TREE_SORTABLE (view->store);
-			//remember the current sorting arrangements
-			gtk_tree_sortable_get_sort_column_id (sortable, &view->sort_column,
-				&view->sort_order);
-			//turn off model sorting before any rows are added
-			//CHECKME do we really benefit from turning off sorting when the
-			//view is detached from the model?
-			gtk_tree_sortable_set_sort_column_id (sortable,
-				GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, view->sort_order);
 //============
 //#ifdef STORECOPY
 //		}	//end of block for experimental stuff

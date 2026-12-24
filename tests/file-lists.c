@@ -1,15 +1,50 @@
 /* State of the file lists after switching panes, sorting and refreshing. */
 #include "emelfm2.h"
 #include "e2_action.h"
+#include "e2_cl_option.h"
 #include "e2_filestore.h"
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
+#include <dlfcn.h>
 #include <string.h>
 
 static gboolean busy (ViewInfo *view)
 {
 	return g_atomic_int_get (&view->listcontrols.cd_working)
 		|| g_atomic_int_get (&view->listcontrols.refresh_working);
+}
+
+/* Stand-ins for clicks on column headers while a refresh thread is about to
+ * suspend the sorting, and when it's about to resume that. */
+static void (*suspending) (void);
+static void (*resuming) (void);
+
+static void intercept (void (**function) (void))
+{
+	void (*now) (void) = *function;
+	*function = NULL;
+	if (now != NULL)
+		now ();
+}
+
+void gtk_tree_sortable_set_sort_column_id (GtkTreeSortable *sortable, gint column, GtkSortType order)
+{
+	static void (*next) (GtkTreeSortable *, gint, GtkSortType);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "gtk_tree_sortable_set_sort_column_id");
+	if (column == GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID && sortable == (gpointer) app.pane1.view.store)
+		intercept (&suspending);
+	next (sortable, column, order);
+}
+
+void gtk_tree_model_filter_refilter (GtkTreeModelFilter *filter)
+{
+	static void (*next) (GtkTreeModelFilter *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "gtk_tree_model_filter_refilter");
+	if (filter == (gpointer) app.pane1.view.model)
+		intercept (&resuming);
+	next (filter);
 }
 
 /* Expects BGL closed, like all functions here */
@@ -56,17 +91,6 @@ static void check_switch_to_missing_directory (void)
 	run_action ("panes.switch");
 	check_pane (&app.pane1);
 	g_free (missing);
-	g_print ("switching to a pane whose directory is gone: passed\n");
-}
-
-static void wait_for_refresh (ViewInfo *view)
-{
-	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
-	do
-	{
-		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
-		pump ();
-	} while (busy (view));
 }
 
 /* Space-separated names in the order of the list, without ".." */
@@ -93,6 +117,26 @@ static void expect_order (const gchar *expected)
 	gchar *names = listed (&app.pane1.view);
 	g_assert_cmpstr (names, ==, expected);
 	g_free (names);
+}
+
+/* Refresh until the list has the expected content, or never gets that */
+static void refresh_order (const gchar *expected)
+{
+	ViewInfo *view = &app.pane1.view;
+	gint64 deadline = g_get_monotonic_time () + 10 * G_TIME_SPAN_SECOND;
+	gboolean match;
+	run_action ("panes.refresh");
+	do
+	{
+		pump ();
+		gchar *names = listed (view);
+		match = strcmp (names, expected) == 0;
+		g_free (names);
+	} while (g_get_monotonic_time () < deadline
+		&& (!match || busy (view) || suspending != NULL || resuming != NULL));
+	expect_order (expected);
+	g_assert_null (suspending);
+	g_assert_null (resuming);
 }
 
 static void create (ViewInfo *view, const gchar *name)
@@ -122,13 +166,9 @@ static void check_extension_sort (void)
 
 	/* the sorting survives an incremental refresh, and replacement of the store */
 	create (view, "three.txt");
-	run_action ("panes.refresh");
-	wait_for_refresh (view);
-	expect_order ("a.dir b c.dir none one.txt three.txt two.txt a.zip");
+	refresh_order ("a.dir b c.dir none one.txt three.txt two.txt a.zip");
 	delete (view, "three.txt");
-	run_action ("panes.refresh");
-	wait_for_refresh (view);
-	expect_order (ascending);
+	refresh_order (ascending);
 
 	run_action ("filelist.sortext");
 	expect_order ("c.dir b a.dir a.zip two.txt one.txt none");
@@ -155,17 +195,71 @@ static void check_extension_sort (void)
 	run_action ("filelist.sortname");
 	run_action ("filelist.sortname");
 	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
-	g_print ("sorting by extension: passed\n");
 }
+
+static void sort_by_size (void)
+{
+	g_assert_true (e2_fileview_sort_column (SIZE, &app.pane1.view));
+}
+
+/* Changing the sorting while a refresh updates the list neither mixes up the
+ * rows nor gets lost. */
+static void check_sort_during_refresh (void)
+{
+	ViewInfo *view = &app.pane1.view;
+	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
+	/* a.zip becomes the largest file */
+	gchar *path = g_build_filename (view->dir, "a.zip", NULL);
+	gchar *content = g_strnfill (50, 'z');
+	g_assert_true (g_file_set_contents (path, content, -1, NULL));
+	suspending = sort_by_size;
+	refresh_order ("a.dir b c.dir none one.txt two.txt a.zip");
+	g_assert_cmpint (view->sort_column, ==, SIZE);
+	g_assert_cmpint (view->sort_order, ==, GTK_SORT_ASCENDING);
+
+	/* a.zip becomes the smallest file */
+	g_assert_true (g_file_set_contents (path, "z", -1, NULL));
+	resuming = sort_by_size;
+	refresh_order ("c.dir b a.dir two.txt one.txt none a.zip");
+	g_assert_cmpint (view->sort_column, ==, SIZE);
+	g_assert_cmpint (view->sort_order, ==, GTK_SORT_DESCENDING);
+
+	g_assert_true (g_file_set_contents (path, "a.zip", -1, NULL));
+	refresh_order ("c.dir b a.dir two.txt one.txt a.zip none");
+	run_action ("filelist.sortname");
+	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
+	g_free (content);
+	g_free (path);
+}
+
+static const struct
+{
+	const gchar *name;
+	void (*run) (void);
+} checks[] =
+{
+	{"switching to a pane whose directory is gone", check_switch_to_missing_directory},
+	{"sorting by extension", check_extension_sort},
+	{"sorting during a refresh", check_sort_during_refresh},
+};
 
 static gboolean tick (gpointer data)
 {
-	if (app.main_window == NULL || curr_view == NULL || !app.pane1.view.dir[0]
-		|| !app.pane2.view.dir[0] || busy (&app.pane1.view) || busy (&app.pane2.view))
+	/* the start directories are cleared at the end of the deferred start tasks */
+	if (app.main_window == NULL || curr_view == NULL || e2_cl_options.pane1_path != NULL
+		|| busy (&app.pane1.view) || busy (&app.pane2.view))
 		return TRUE;
+	/* part of a name, to run only the matching checks */
+	const gchar *wanted = g_getenv ("E2_FILE_LISTS_CHECK");
 	CLOSEBGL
-	check_switch_to_missing_directory ();
-	check_extension_sort ();
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (checks); i++)
+	{
+		if (wanted != NULL && strstr (checks[i].name, wanted) == NULL)
+			continue;
+		checks[i].run ();
+		g_print ("%s: passed\n", checks[i].name);
+	}
 	g_print ("file list checks passed\n");
 	OPENBGL
 	e2_action_run_simple_from ("command.quit", NULL, app.main_window);

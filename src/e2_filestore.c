@@ -125,7 +125,8 @@ typedef enum
 typedef struct _E2_RefreshInfo
 {
 	guint newindx;	//index of row in changes liststore
-	guint oldindx;	//index of row in current liststore (ex. when adding)
+	GtkTreeIter olditer;	//row in current liststore (ex. when adding), not an
+						//index because the user can re-sort during a refresh
 	E2_RefreshMode oldmode; //what to do with that row
 	gboolean selected;
 } E2_RefreshInfo;
@@ -1778,7 +1779,6 @@ static gpointer _e2_filestore_update (ViewInfo *view)
 			itemcount = i;
 
 			//this bit may separately apply to both views when they're the same
-			i = 0;
 			guint newindx = 0;
 			gpointer pindx, orig_key;
 			GList *updates = NULL; //list of FileInfo's for changed or added items
@@ -1813,7 +1813,7 @@ loopstart:
 						 || newinfoptr->statbuf.st_gid != currinfoptr->statbuf.st_gid
 						)
 						{
-							modes [indx].oldindx = i;
+							modes [indx].olditer = iter;
 							modes [indx].oldmode = REFRESH_CHANGE;
 							modes [indx].newindx = newindx++;
 							updates = g_list_prepend (updates, newinfoptr);
@@ -1824,14 +1824,13 @@ loopstart:
 							modes [indx].oldmode = REFRESH_KEEP;
 							gone = g_list_prepend (gone, newinfoptr); //for later cleanup
 						}
-						i++;
 					}
 					else //this stored item is not hashed i.e. gone from dir
 					{
 						gone = g_list_prepend (gone, currinfoptr); //for later cleanup
 						gboolean more = gtk_list_store_remove (view->store, &iter);
 						if (more)
-							goto loopstart; //prevent double-iter-next, i unchanged
+							goto loopstart; //prevent double-iter-next
 						else
 							break;
 					}
@@ -1858,10 +1857,7 @@ loopstart:
 				GtkListStore *newstore = e2_filestore_fill (updates, view);
 				if (newstore != NULL)
 				{
-					//remember the current sorting arrangements
 					GtkTreeSortable *sortable = GTK_TREE_SORTABLE (view->store);
-					gtk_tree_sortable_get_sort_column_id (sortable, &view->sort_column,
-						&view->sort_order);
 //		printd (DEBUG, "update current store");
 					//turn off model sorting before any rows are changed/added
 					CLOSEBGL
@@ -1904,8 +1900,7 @@ loopstart:
 							if (modes[i].oldmode == REFRESH_CHANGE)
 							{
 								CLOSEBGL
-								gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (view->store),
-									&iter, NULL, modes[i].oldindx);
+								iter = modes[i].olditer;
 								gtk_tree_model_get (GTK_TREE_MODEL (view->store),
 									&iter, FINFO, &currinfoptr, -1);
 								OPENBGL
@@ -1998,6 +1993,10 @@ loopstart:
 					CLOSEBGL
 					gtk_tree_model_filter_refilter (GTK_TREE_MODEL_FILTER (view->model));
 					//re-sort the view using the current sort column & direction
+					//that would do nothing if the user has changed those since
+					//sorting was turned off
+					gtk_tree_sortable_set_sort_column_id (sortable,
+						GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
 					gtk_tree_sortable_set_sort_column_id (sortable, view->sort_column,
 						view->sort_order);
 					OPENBGL
