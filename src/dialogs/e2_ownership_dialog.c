@@ -38,85 +38,92 @@ typedef struct _E2_OwnersDldRuntime
 } E2_OwnersDldRuntime;
 
 /**
-@brief get user id corresponing to text entered into the dialog
+@brief convert the number of a user or group, entered into the dialog
 
-@param rt pointer to dialog data struct
+@param text the entered text
+@param id store for the number
 
-@return the id
+@return TRUE if @a text is a valid number
 */
-static uid_t _e2_ownership_dialog_get_user_id (E2_OwnersDldRuntime *rt)
+static gboolean _e2_ownership_dialog_parse_id (const gchar *text, guint32 *id)
 {
-	gchar *user;
-	uid_t user_id;
-
-	user = (gchar *) gtk_entry_get_text (
-#ifdef USE_GTK2_14
-		GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->user_combo)))
-#else
-		GTK_ENTRY (GTK_BIN (rt->user_combo)->child)
-#endif
-		);
-	user = e2_utf8_to_locale (user);
-	if (user != NULL)
-	{
-		struct passwd *pw_buf;
-
-		if ((pw_buf = getpwnam (user)) != NULL)
-			user_id = pw_buf->pw_uid;
-		else
-		{
-			user_id = (uid_t) strtol (user, NULL, 10);
-			if (errno == EINVAL)
-			{
-				//FIXME user 0 probably not relevant
-			}
-		}
-		g_free (user);
-	}
-	else
-		user_id = 0;	//FIXME
-
-	return user_id;
+	gchar *end;
+	guint64 number = g_ascii_strtoull (text, &end, 10);
+	//whitespace and a sign are accepted by the conversion, the largest id means 'no change'
+	if (!g_ascii_isdigit (*text) || *end != '\0' || number >= G_MAXUINT32)
+		return FALSE;
+	*id = (guint32) number;
+	return TRUE;
 }
 /**
-@brief get group id corresponing to text entered into the dialog
+@brief get user id corresponding to text entered into the dialog
+An error message is shown if there isn't any. Expects BGL closed
 
 @param rt pointer to dialog data struct
+@param id store for the id
 
-@return the id
+@return TRUE if the text is the name of a user, or a number
 */
-static gid_t _e2_ownership_dialog_get_group_id (E2_OwnersDldRuntime *rt)
+static gboolean _e2_ownership_dialog_get_user_id (E2_OwnersDldRuntime *rt, uid_t *id)
 {
-	gchar *group;
-	struct group *grp_buf;
-	gid_t group_id;
-
-	group = (gchar *) gtk_entry_get_text (
+	GtkWidget *entry =
 #ifdef USE_GTK2_14
-		GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->group_combo)))
+		gtk_bin_get_child (GTK_BIN (rt->user_combo));
 #else
-		GTK_ENTRY (GTK_BIN (rt->group_combo)->child)
+		GTK_BIN (rt->user_combo)->child;
 #endif
-	);
-	group = e2_utf8_to_locale (group);
-	if (group != NULL)
-	{
-		if ((grp_buf = getgrnam (group)) != NULL)
-			group_id = grp_buf->gr_gid;
-		else
-		{
-			group_id = (gid_t) strtol (group, NULL, 10);
-			if (errno == EINVAL)
-			{
-				//FIXME group 0 probably not relevant
-			}
-		}
-		g_free (group);
-	}
-	else
-		group_id = 0;
+	const gchar *text = gtk_entry_get_text (GTK_ENTRY (entry));
+	gchar *user = e2_utf8_to_locale (text);
+	struct passwd *pw_buf = (user != NULL) ? getpwnam (user) : NULL;
+	g_free (user);
 
-	return group_id;
+	guint32 number;
+	if (pw_buf != NULL)
+		*id = pw_buf->pw_uid;
+	else if (_e2_ownership_dialog_parse_id (text, &number))
+		*id = (uid_t) number;
+	else
+	{
+		e2_output_print_error (g_strdup_printf (_("Unknown user '%s'"), text), TRUE);
+		gtk_widget_grab_focus (entry);
+		return FALSE;
+	}
+	return TRUE;
+}
+/**
+@brief get group id corresponding to text entered into the dialog
+An error message is shown if there isn't any. Expects BGL closed
+
+@param rt pointer to dialog data struct
+@param id store for the id
+
+@return TRUE if the text is the name of a group, or a number
+*/
+static gboolean _e2_ownership_dialog_get_group_id (E2_OwnersDldRuntime *rt, gid_t *id)
+{
+	GtkWidget *entry =
+#ifdef USE_GTK2_14
+		gtk_bin_get_child (GTK_BIN (rt->group_combo));
+#else
+		GTK_BIN (rt->group_combo)->child;
+#endif
+	const gchar *text = gtk_entry_get_text (GTK_ENTRY (entry));
+	gchar *group = e2_utf8_to_locale (text);
+	struct group *grp_buf = (group != NULL) ? getgrnam (group) : NULL;
+	g_free (group);
+
+	guint32 number;
+	if (grp_buf != NULL)
+		*id = grp_buf->gr_gid;
+	else if (_e2_ownership_dialog_parse_id (text, &number))
+		*id = (gid_t) number;
+	else
+	{
+		e2_output_print_error (g_strdup_printf (_("Unknown group '%s'"), text), TRUE);
+		gtk_widget_grab_focus (entry);
+		return FALSE;
+	}
+	return TRUE;
 }
 /**
 @brief update recurse flag
@@ -483,18 +490,17 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 	if (*winx_ret >= 0 && *winy_ret >= 0)
 		gtk_window_move (GTK_WINDOW (ownership_dialog), *winx_ret, *winy_ret);
 	//refreshing is enabled downstream, while waiting
-	//block until the user selects
-	result = e2_dialog_wait (ownership_dialog, TRUE, TRUE, multi, TRUE);//CHECKME more reliable if TRUE maincontext ?
-
-	if (result == OK || result == YES_TO_ALL)
+	do
 	{
-		if (permitted)
-		{
-			*owner_ret = _e2_ownership_dialog_get_user_id (&rt);
-			*group_ret = _e2_ownership_dialog_get_group_id (&rt);
-			*recurse_ret = rt.recurse;
-		}
-	}
+		//block until the user selects
+		result = e2_dialog_wait (ownership_dialog, TRUE, TRUE, multi, TRUE);//CHECKME more reliable if TRUE maincontext ?
+		if (!permitted || (result != OK && result != YES_TO_ALL))
+			break;
+		*recurse_ret = rt.recurse;
+		//after entry of an unknown name, keep trying
+	} while (!_e2_ownership_dialog_get_user_id (&rt, owner_ret)
+			|| !_e2_ownership_dialog_get_group_id (&rt, group_ret));
+
 	if (GTK_IS_DIALOG(ownership_dialog)) //not explicitly closed by the user
 	{
 		gtk_window_get_position (GTK_WINDOW (ownership_dialog), winx_ret, winy_ret); //irrelevant if closed

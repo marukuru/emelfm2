@@ -41,6 +41,17 @@ DIR *opendir (const char *path)
 	return original (path);
 }
 
+static guint owner_changes;
+
+int chown (const char *path, uid_t user, gid_t group)
+{
+	int (*original) (const char *, uid_t, gid_t) = dlsym (RTLD_NEXT, "chown");
+	if (user != getuid () || group != getgid ())
+		g_error ("%s is given to %u:%u", path, user, group);
+	g_atomic_int_inc (&owner_changes);
+	return original (path, user, group);
+}
+
 static gboolean started;
 
 static void check_lock (const gchar *function)
@@ -67,9 +78,17 @@ NEEDS_LOCK (gtk_widget_destroy, (GtkWidget *widget), (widget))
 NEEDS_LOCK (gtk_widget_set_sensitive, (GtkWidget *widget, gboolean sensitive), (widget, sensitive))
 NEEDS_LOCK (gtk_widget_show, (GtkWidget *widget), (widget))
 
+static gint64 deadline;
+
+static void set_deadline (void)
+{
+	deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+}
+
 /* Expects BGL closed, like all functions here */
 static void pump (void)
 {
+	g_assert_cmpint (g_get_monotonic_time (), <, deadline);
 	while (gtk_events_pending ())
 		gtk_main_iteration ();
 	OPENBGL
@@ -226,12 +245,9 @@ static gboolean task_active (void)
 
 static void await_dialog (guint count)
 {
-	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	set_deadline ();
 	while (finished < count || current_dialog () != NULL || task_active ())
-	{
-		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
 		pump ();
-	}
 }
 
 static void select_item (void)
@@ -313,6 +329,99 @@ static void check_close (void)
 	check_items (CLOSE_WINDOW);
 }
 
+/* This doesn't wait for the end of the action */
+static GtkWidget *open_dialog (const gchar *action)
+{
+	GtkWidget *dialog;
+	OPENBGL
+	g_assert_true (e2_action_run_simple_from (action, NULL, app.main_window));
+	CLOSEBGL
+	while ((dialog = current_dialog ()) == NULL)
+		pump ();
+	return dialog;
+}
+
+static void collect_entries (GtkWidget *widget, gpointer entries)
+{
+	if (GTK_IS_ENTRY (widget))
+		*(GList **) entries = g_list_prepend (*(GList **) entries, widget);
+	else if (GTK_IS_CONTAINER (widget))
+		gtk_container_foreach (GTK_CONTAINER (widget), collect_entries, entries);
+}
+
+static gint compare_rows (gconstpointer a, gconstpointer b)
+{
+	GtkAllocation first, second;
+	gtk_widget_get_allocation ((GtkWidget *) a, &first);
+	gtk_widget_get_allocation ((GtkWidget *) b, &second);
+	return first.y - second.y;
+}
+
+static gboolean is_printed (const gchar *message)
+{
+	GtkTextIter start, end;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+	gchar *text = gtk_text_buffer_get_text (app.tab.buffer, &start, &end, TRUE);
+	gboolean found = strstr (text, message) != NULL;
+	g_free (text);
+	return found;
+}
+
+/* The entries are those for the user and the group */
+static GtkWidget *open_owners (GtkEntry *entries[2])
+{
+	GList *found = NULL;
+	select_item ();
+	GtkWidget *dialog = open_dialog ("file.owners");
+	collect_entries (dialog, &found);
+	found = g_list_sort (found, compare_rows);
+	g_assert_cmpuint (g_list_length (found), ==, 2);
+	entries[0] = found->data;
+	entries[1] = found->next->data;
+	g_list_free (found);
+	return dialog;
+}
+
+/* Only existing names, and numbers, are accepted for a user or group */
+static void check_owners (void)
+{
+	const gchar *invalid[] = {"no such name", "", "1x", "-1", "+1", " 1", "4294967295", "4294967296"};
+	const guint ids[] = {getuid (), getgid ()};
+	guint i, j;
+	for (i = 0; i < G_N_ELEMENTS (ids); i++)
+	{
+		GtkEntry *entries[2];
+		GtkWidget *dialog = open_owners (entries);
+		gchar *text = g_strdup (gtk_entry_get_text (entries[i]));
+		for (j = 0; j < G_N_ELEMENTS (invalid); j++)
+		{
+			gchar *message = g_strdup_printf ("Unknown %s '%s'", (i == 0) ? "user" : "group", invalid[j]);
+			gtk_entry_set_text (entries[i], invalid[j]);
+			gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_APPLY);
+			while (!is_printed (message))
+				pump ();
+			g_free (message);
+		}
+		g_assert_true (current_dialog () == dialog);
+		for (j = 0; j < 2; j++)
+		{
+			guint changes = g_atomic_int_get (&owner_changes);
+			if (j == 1)
+			{
+				dialog = open_owners (entries);
+				g_free (text);
+				text = g_strdup_printf ("%u", ids[i]);
+			}
+			gtk_entry_set_text (entries[i], text);
+			gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_APPLY);
+			while (current_dialog () != NULL || task_active ())
+				pump ();
+			g_assert_cmpuint (g_atomic_int_get (&owner_changes), ==, changes + 1);
+		}
+		g_free (text);
+	}
+}
+
 /* The icon of a button changes */
 static void check_buttons (void)
 {
@@ -362,31 +471,15 @@ static gboolean has_row (GtkTreeView *tree, const gchar *name)
 	return name == NULL;
 }
 
-static GtkWidget *open_tree (void)
-{
-	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
-	OPENBGL
-	g_assert_true (e2_action_run_simple_from ("pane.tree", NULL, app.main_window));
-	CLOSEBGL
-	GtkWidget *dialog;
-	while ((dialog = current_dialog ()) == NULL)
-	{
-		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
-		pump ();
-	}
-	return dialog;
-}
-
 /* The directory tree can be used while another thread reads the directories */
 static void check_tree (void)
 {
 	guint i, count = count_dialogs ();
 	GtkWidget *dialog;
-	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
 	g_atomic_int_set (&read_delay, 50000);
 	for (i = 0; i < 3; i++)
 	{
-		dialog = open_tree ();
+		dialog = open_dialog ("pane.tree");
 		if (i == 0)
 			gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
 		if (i == 1)
@@ -394,21 +487,15 @@ static void check_tree (void)
 		else
 			gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
 		while (count_dialogs () > count)
-		{
-			g_assert_cmpint (g_get_monotonic_time (), <, deadline);
 			pump ();
-		}
 	}
 	g_atomic_int_set (&read_delay, 0);
 
-	dialog = open_tree ();
+	dialog = open_dialog ("pane.tree");
 	GtkTreeView *tree = find_tree (dialog);
 	GtkTreeSelection *selection = gtk_tree_view_get_selection (tree);
 	while (!gtk_tree_selection_get_selected (selection, NULL, NULL))
-	{
-		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
 		pump ();
-	}
 	g_assert_true (has_row (tree, "one"));
 	g_assert_false (has_row (tree, ".hidden"));
 	for (i = 0; i < 2; i++)
@@ -487,6 +574,7 @@ static const struct
 	{"names in dialogs", check_answer},
 	{"cancelled dialogs", check_escape},
 	{"closed dialogs", check_close},
+	{"owners of items", check_owners},
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
@@ -512,6 +600,7 @@ static gboolean tick (gpointer data)
 	{
 		if (wanted != NULL && strstr (checks[i].name, wanted) == NULL)
 			continue;
+		set_deadline ();
 		checks[i].run ();
 		g_print ("%s: passed\n", checks[i].name);
 	}
