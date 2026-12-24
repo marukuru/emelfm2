@@ -1523,6 +1523,22 @@ static void _e2_window_disable_content_dragging (void)
 #endif
 }
 /**
+@brief register a cached integer that's used as an index or enumerator
+The cache file may be damaged, or be from a version that has other columns
+@param name identifier string used in cache list
+@param value pointer to store for cached value, if that's valid, or @a def
+@param def default value
+@param count the number of valid values, starting from 0
+
+@return
+*/
+static void _e2_window_register_index (gchar *name, gint *value, gint def, gint count)
+{
+	e2_cache_int_register (name, value, def);
+	if (*value < 0 || *value >= count)
+		*value = def;
+}
+/**
 @brief create and show main window
 This is called only at session-start, from main(), with BGL closed
 
@@ -1719,6 +1735,18 @@ void e2_window_create (E2_WindowRuntime *rt)
 	gint orders[] = {0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7};
 #endif
 	e2_cache_array_register ("columns-order", MAX_COLUMNS*2, (gint *)stored_col_order, orders);
+	gint i, j;
+	for (j = 0; j < 2; j++)
+	{	//each column must be there once
+		guint found = 0;
+		for (i = 0; i < MAX_COLUMNS; i++)
+		{
+			if (stored_col_order[j][i] >= 0 && stored_col_order[j][i] < MAX_COLUMNS)
+				found |= 1 << stored_col_order[j][i];
+		}
+		if (found != (1 << MAX_COLUMNS) - 1)
+			memcpy (stored_col_order[j], orders, sizeof (stored_col_order[j]));
+	}
 	gint widths [] = {
 		e2_all_columns[0].size,
 		e2_all_columns[1].size,
@@ -1746,16 +1774,14 @@ void e2_window_create (E2_WindowRuntime *rt)
 	e2_cache_array_register ("columns-width", MAX_COLUMNS*2, (gint *)col_width_store, widths);
 	e2_fileview_columns_register_cache ();
 
-	e2_cache_int_register ("pane1-sort-column", &app.pane1.view.sort_column, FILENAME);
-	if (app.pane1.view.sort_column < 0)	//may've been cached when columns were unsorted
-		app.pane1.view.sort_column = FILENAME;
-	e2_cache_int_register ("pane2-sort-column", &app.pane2.view.sort_column, FILENAME);
-	if (app.pane2.view.sort_column < 0)
-		app.pane2.view.sort_column = FILENAME;
-	e2_cache_int_register ("pane1-sort-direction", (gint *) &app.pane1.view.sort_order,
-		GTK_SORT_ASCENDING);
-	e2_cache_int_register ("pane2-sort-direction", (gint *) &app.pane2.view.sort_order,
-		GTK_SORT_ASCENDING);
+	_e2_window_register_index ("pane1-sort-column", &app.pane1.view.sort_column,
+		FILENAME, MAX_COLUMNS);
+	_e2_window_register_index ("pane2-sort-column", &app.pane2.view.sort_column,
+		FILENAME, MAX_COLUMNS);
+	_e2_window_register_index ("pane1-sort-direction", (gint *) &app.pane1.view.sort_order,
+		GTK_SORT_ASCENDING, GTK_SORT_DESCENDING + 1);
+	_e2_window_register_index ("pane2-sort-direction", (gint *) &app.pane2.view.sort_order,
+		GTK_SORT_ASCENDING, GTK_SORT_DESCENDING + 1);
 	e2_cache_bool_register ("pane1-show-hidden", &app.pane1.view.show_hidden, FALSE);
 	e2_cache_bool_register ("pane2-show-hidden", &app.pane2.view.show_hidden, FALSE);
 	//to avoid slow startup, any use of cached vfs data (including button state)
@@ -1779,12 +1805,15 @@ void e2_window_create (E2_WindowRuntime *rt)
 //#else
 //	e2_cache_int_register ("pane1-filter-datebase", (gint *) &app.pane1.view.date_filter.time, _now);
 //#endif
-	e2_cache_int_register ("pane1-filter-daterel", (gint *) &app.pane1.view.date_filter.op, GT);
-	e2_cache_int_register ("pane1-filter-datetype", (gint *)&app.pane1.view.date_filter.time_type, MTIME);
+	_e2_window_register_index ("pane1-filter-daterel", (gint *) &app.pane1.view.date_filter.op,
+		GT, GT + 1);
+	_e2_window_register_index ("pane1-filter-datetype", (gint *) &app.pane1.view.date_filter.time_type,
+		MTIME, CTIME + 1);
 
 	e2_cache_bool_register ("pane1-filter-sizes", &app.pane1.view.size_filter.active, FALSE);
 	e2_cache_int64_register ("pane1-filter-sizebase", &app.pane1.view.size_filter.size, 0);
-	e2_cache_int_register ("pane1-filter-sizerel", (gint *) &app.pane1.view.size_filter.op, GT);
+	_e2_window_register_index ("pane1-filter-sizerel", (gint *) &app.pane1.view.size_filter.op,
+		GT, GT + 1);
 
 	e2_cache_bool_register ("pane1-filter-dirs", &app.pane1.view.filter_directories, FALSE);
 
@@ -1799,12 +1828,15 @@ void e2_window_create (E2_WindowRuntime *rt)
 //#else
 //	e2_cache_int_register ("pane2-filter-datebase", (gint *) &app.pane2.view.date_filter.time, _now);
 //#endif
-	e2_cache_int_register ("pane2-filter-daterel", (gint *) &app.pane2.view.date_filter.op, GT);
-	e2_cache_int_register ("pane2-filter-datetype", (gint *) &app.pane2.view.date_filter.time_type, MTIME);
+	_e2_window_register_index ("pane2-filter-daterel", (gint *) &app.pane2.view.date_filter.op,
+		GT, GT + 1);
+	_e2_window_register_index ("pane2-filter-datetype", (gint *) &app.pane2.view.date_filter.time_type,
+		MTIME, CTIME + 1);
 
 	e2_cache_bool_register ("pane2-filter-sizes", &app.pane2.view.size_filter.active, FALSE);
 	e2_cache_int64_register ("pane2-filter-sizebase", &app.pane2.view.size_filter.size, 0);
-	e2_cache_int_register ("pane2-filter-sizerel", (gint *) &app.pane2.view.size_filter.op, GT);
+	_e2_window_register_index ("pane2-filter-sizerel", (gint *) &app.pane2.view.size_filter.op,
+		GT, GT + 1);
 
 	e2_cache_bool_register ("pane2-filter-dirs", &app.pane2.view.filter_directories, FALSE);
 

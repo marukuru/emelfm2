@@ -2398,12 +2398,12 @@ void e2_pane_create (E2_PaneRuntime *rt)
 		history_name = g_strconcat (rt->name, "-current", NULL);
 		e2_cache_int_register (history_name, (gint*)&rt->opendir_cur, 0);
 		g_free (history_name);
-		if (rt->opendirs == NULL)
-			rt->opendir_cur = 0;
-		else if (startdir == NULL)
+		guint len = g_list_length (rt->opendirs);
+		if (rt->opendir_cur >= len)
+			rt->opendir_cur = (len > 0) ? len - 1 : 0;	//most-recent
+		if (rt->opendirs != NULL && startdir == NULL)
 		{
 			g_free (rt->path);
-			guint len = g_list_length (rt->opendirs);
 			rt->path = g_strdup (g_list_nth_data (rt->opendirs, len - 1 - rt->opendir_cur));
 		}
 	}

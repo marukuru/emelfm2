@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 
+extern gint stored_col_order[2][MAX_COLUMNS];
+
 static const gchar *items[] =
 {
 	"#include <stdio.h>", "<b>", ">/dev/null", "\\>file", "\\=x", "\\", "make CFLAGS=<",
@@ -72,6 +74,20 @@ static void read_items (void)
 
 static void read_damaged (void)
 {
+	gint pane, i;
+	/* invalid data were replaced by defaults, without which there would be
+	 * attempts to use non-existent columns etc */
+	for (pane = 0; pane < 2; pane++)
+	{
+		ViewInfo *view = (pane == 0) ? &app.pane1.view : &app.pane2.view;
+		g_assert_cmpint (view->sort_column, ==, FILENAME);
+		g_assert_cmpint (view->sort_order, ==, GTK_SORT_ASCENDING);
+		g_assert_cmpint (view->size_filter.op, ==, GT);
+		g_assert_cmpint (view->date_filter.op, ==, GT);
+		g_assert_cmpint (view->date_filter.time_type, ==, MTIME);
+		for (i = 0; i < MAX_COLUMNS; i++)
+			g_assert_cmpint (stored_col_order[pane][i], ==, i);
+	}
 	/* data of the wrong type */
 	e2_cache_list_register ("test-number", &not_a_list);
 	g_assert_null (not_a_list);
