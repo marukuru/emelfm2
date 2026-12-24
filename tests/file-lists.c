@@ -5,6 +5,7 @@
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_option.h"
+#include "e2_output.h"
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
 #include <dirent.h>
@@ -429,6 +430,94 @@ static void check_slow_directory (void)
 	g_free (there);
 }
 
+/* Get what's printed until there's some expected text */
+static void expect_output (const gchar *expected)
+{
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	gboolean found;
+	do
+	{
+		GtkTextIter start, end;
+		pump ();
+		gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+		gchar *text = gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE);
+		found = strstr (text, expected) != NULL;
+		if (!found && g_get_monotonic_time () > deadline)
+			g_error ("'%s' is missing in '%s'", expected, text);
+		g_free (text);
+	} while (!found);
+}
+
+/* The size of items is the size of their content, without holes, and for the
+ * items which were selected initially, no matter what happens to the panes. */
+static void check_disk_usage (void)
+{
+	ViewInfo *view = &app.pane1.view;
+	gchar *old = g_strdup (view->dir);
+	gchar *path = g_build_filename (view->dir, "sparse", NULL);
+	gchar content[4096] = "sparse";
+	struct stat info;
+	load_plugin ("du");
+	g_assert_true (g_file_set_contents (path, content, sizeof (content), NULL));
+	g_assert_cmpint (truncate (path, 1048576), ==, 0);
+	g_assert_cmpint (lstat (path, &info), ==, 0);
+	refresh_order ("a.dir b c.dir a.zip none one.txt sparse two.txt");
+	select_names (view, "sparse");
+	run_action ("file.du");
+	if (info.st_blocks == 8)
+		expect_output ("total size: 4.000 kilobytes\nin 1 file and 0 directories\n");
+	else
+	{
+		expect_output ("in 1 file and 0 directories\n");
+		g_test_message ("no check of the size, %d blocks are used", (gint) info.st_blocks);
+	}
+	delete (view, "sparse");
+	refresh_order ("a.dir b c.dir a.zip none one.txt two.txt");
+
+	/* Another pane, directory and list, before the first item is done */
+	gint blocks1 = g_atomic_int_get (&app.pane1.view.listcontrols.refresh_refcount);
+	gint blocks2 = g_atomic_int_get (&app.pane2.view.listcontrols.refresh_refcount);
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	g_free (path);
+	path = g_build_filename (old, "a.dir", NULL);
+	select_names (view, "a.dir none one.txt two.txt");
+	reading = 0;
+	blocked = 1;
+	slow_directory = path;
+	run_action ("file.du");
+	while (g_atomic_int_get (&reading) == 0)
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, app.pane2.view.dir);
+	CLOSEBGL
+	do
+		wait_until_idle (view);
+	while (strcmp (view->dir, app.pane2.view.dir) != 0);
+	run_action ("panes.switch");
+	check_pane (&app.pane2);
+	while (g_atomic_pointer_get (&app.used_stores) != NULL)
+		pump ();
+	g_atomic_int_set (&blocked, 0);
+	expect_output ("in 3 files and 1 directory\n");
+	slow_directory = NULL;
+	run_action ("panes.switch");
+	check_pane (&app.pane1);
+	g_assert_cmpint (g_atomic_int_get (&app.pane1.view.listcontrols.refresh_refcount), ==, blocks1);
+	g_assert_cmpint (g_atomic_int_get (&app.pane2.view.listcontrols.refresh_refcount), ==, blocks2);
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, old);
+	CLOSEBGL
+	do
+		wait_until_idle (view);
+	while (strcmp (view->dir, old) != 0);
+	refresh_order ("a.dir b c.dir a.zip none one.txt two.txt");
+	g_free (old);
+	g_free (path);
+}
+
 /* State of modifier keys and mouse buttons at the time of an event */
 static GdkModifierType pressed;
 
@@ -844,6 +933,7 @@ static const struct
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"actions during a refresh", check_actions_during_refresh},
 	{"actions while reading another directory", check_slow_directory},
+	{"disk usage", check_disk_usage},
 	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},
