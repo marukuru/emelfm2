@@ -1,4 +1,4 @@
-/* Buttons in dialogs can be changed. */
+/* Dialogs can be opened and finished. */
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
@@ -175,7 +175,20 @@ static const struct
 	const gchar *action, *plugin;
 } dialogs[] =
 {
+	{"file.rename", NULL},
+	{"file.copy_as", NULL},
+	{"file.move_as", NULL},
+	{"file.symlink_as", NULL},
+	{"file.delete", NULL},
+	{"file.permissions", NULL},
+	{"file.owners", NULL},
+	{"file.info", NULL},
+	{"file.view", NULL},
+	{"file.edit", NULL},
+	{"file.clone", "e2p_clone"},
+	{"file.timeset", "e2p_timeset"},
 	{"file.crypt", "e2p_crypt"},
+	{"file.acl", "optional/e2p_acl"},
 };
 
 static void check_items (void)

@@ -373,9 +373,6 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 	rt.user_combo = e2_combobox_get ((ActivateFunc)NULL, NULL,
 		(userlist == NULL) ? NULL : &userlist,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_NO_AUTO_HISTORY | E2_COMBOBOX_CYCLE_HISTORY);
-#ifdef GTK3_COMBO_FIX
-	CLOSEBGL
-#endif
 	e2_combobox_set_active (rt.user_combo, user_index);
 	e2_combobox_block_changed (rt.user_combo); //prevent "activate" signal emission upon change
 #ifdef USE_GTK3_2
