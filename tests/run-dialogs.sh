@@ -19,9 +19,9 @@ for name in ('one', 'two'):
     (root/name).mkdir()
 (root/'one'/'.hidden').mkdir()
 (root/'one'/'100%s & <b>%n.txt').write_text('text')
-# Overwrite freed memory, to detect use of that also in the libraries
+# Overwrite freed memory, to detect use of that also in the libraries. Daylight saving time is always in effect.
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), G_SLICE='always-malloc', MALLOC_PERTURB_='165',
-    E2_PLUGINS_DIR=os.path.abspath('objs/plugins'))
+    E2_PLUGINS_DIR=os.path.abspath('objs/plugins'), TZ='XST-1XDT,0/0,J365/25')
 try:
     result = subprocess.run(['./emelfm2', '-c', str(root/'config'), '-1', str(root/'one'), '-2', str(root/'two'),
         '-s', 'single-instance=false', '-s', 'session-end-warning=false'],

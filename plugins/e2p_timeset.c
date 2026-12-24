@@ -87,32 +87,24 @@ static gboolean _e2p_task_timesQ (E2_ActionTaskData *qed);
 static gboolean _e2pt_touch1 (VPATH *path, const struct stat *statptr, E2_TouchData *data)
 {
 	struct utimbuf tb;
-	struct timeval systime1, systime2, strt, nd;
-	struct timezone tz;
+	struct timeval systime;
+	gint64 started;
 	//old or new mod time
 	tb.modtime = (data->mtime == (time_t ) -1) ? statptr->st_mtime : data->mtime;
 	//old or new access time
 	tb.actime = (data->atime == (time_t ) -1) ? statptr->st_atime : data->atime;
 
 	gboolean retval = TRUE;
-	struct tm *tmptr;
 	gboolean fixc = (data->ctime != (time_t) -1);
 	if (fixc)
 	{	//store current sys time
-		gettimeofday (&systime1, &tz);
+		struct timeval faketime;
+		started = g_get_monotonic_time ();	//not affected by changes of sys time
+		gettimeofday (&systime, NULL);
 		//set sys time to required ctime approx.
-		time_t _now = time (NULL);
-		strt.tv_sec = data->ctime;
-		strt.tv_usec = 0;
-		tmptr = localtime (&_now);
-		if (tmptr->tm_isdst > 0)
-		{  //daylight savings is in effect
-			strt.tv_sec -= 3600; //FIXME correct offset
-		}
-		else
-			printd (DEBUG, "DST hack NOT done");
-
-		settimeofday (&strt, NULL);
+		faketime.tv_sec = data->ctime;
+		faketime.tv_usec = 0;
+		settimeofday (&faketime, NULL);
 	}
 	if (fixc || tb.modtime != statptr->st_mtime || tb.actime != statptr->st_atime)
 	{
@@ -127,34 +119,14 @@ static gboolean _e2pt_touch1 (VPATH *path, const struct stat *statptr, E2_TouchD
 		}
 	}
 	if (fixc)
-	{ //find elapsed time since sys time was reset
-		gettimeofday (&nd, NULL);
-		gint nsec;
-/*		if (nd.tv_usec < strt.tv_usec)
-		{
-		    nsec = (strt.tv_usec - nd.tv_usec) / 1000000 + 1;
-    		strt.tv_usec -= 1000000 * nsec;
-    		strt.tv_sec += nsec;
-		}
-		if (nd.tv_usec - strt.tv_usec > 1000000)
-		{
-			nsec = (strt.tv_usec - nd.tv_usec) / 1000000;
-			strt.tv_usec += 1000000 * nsec;
-			strt.tv_sec -= nsec;
-		} */
-		systime2.tv_sec = systime1.tv_sec + nd.tv_sec - strt.tv_sec;
-		systime2.tv_usec = systime1.tv_usec + nd.tv_usec - strt.tv_usec;
-		if (systime2.tv_usec > 1000000)
-		{
-			nsec = systime2.tv_usec / 1000000 + 1;
-			systime2.tv_usec -= 1000000 * nsec;
-			systime2.tv_sec += nsec;
-		}
-		//set sys time = old sys time + elapsed time
-		//no DST correction needed
-		settimeofday (&systime2, &tz);
-   }
-   return retval;
+	{	//set sys time = old sys time + elapsed time
+		gint64 now = (gint64) systime.tv_sec * G_USEC_PER_SEC + systime.tv_usec
+			+ g_get_monotonic_time () - started;
+		systime.tv_sec = now / G_USEC_PER_SEC;
+		systime.tv_usec = now % G_USEC_PER_SEC;
+		settimeofday (&systime, NULL);
+	}
+	return retval;
 }
 /**
 @brief callback function for recursive directory touches

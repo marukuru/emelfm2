@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 /* Neither a format nor markup */
@@ -51,6 +52,56 @@ int chown (const char *path, uid_t user, gid_t group)
 		g_error ("%s is given to %u:%u", path, user, group);
 	g_atomic_int_inc (&owner_changes);
 	return original (path, user, group);
+}
+
+/* Nothing here really changes the system clock, or needs to run as root */
+static gboolean pretend_root;
+static gint64 clock_offset, original_offset, first_clock;
+static guint clock_changes;
+
+uid_t getuid (void)
+{
+	return pretend_root ? 0 : syscall (SYS_getuid);
+}
+
+static gint64 read_clock (void)
+{
+	struct timespec now;
+	clock_gettime (CLOCK_REALTIME, &now);
+	return (gint64) now.tv_sec * G_USEC_PER_SEC + now.tv_nsec / 1000;
+}
+
+int gettimeofday (struct timeval *time, void *zone)
+{
+	gint64 now = read_clock () + clock_offset;
+	if (pretend_root && clock_changes == 0)
+	{
+		/* the next second begins while the clock is changed */
+		gint64 rest = G_USEC_PER_SEC - 1 - now % G_USEC_PER_SEC;
+		clock_offset += rest;
+		now += rest;
+	}
+	time->tv_sec = now / G_USEC_PER_SEC;
+	time->tv_usec = now % G_USEC_PER_SEC;
+	return 0;
+}
+
+int settimeofday (const struct timeval *time, const struct timezone *zone)
+{
+	g_assert_true (pretend_root);
+	if (time->tv_usec < 0 || time->tv_usec >= G_USEC_PER_SEC)
+	{
+		errno = EINVAL;
+		return -1;
+	}
+	gint64 changed = (gint64) time->tv_sec * G_USEC_PER_SEC + time->tv_usec;
+	if (clock_changes++ == 0)
+	{
+		first_clock = changed;
+		original_offset = clock_offset;
+	}
+	clock_offset = changed - read_clock ();
+	return 0;
 }
 
 static gboolean started;
@@ -444,15 +495,15 @@ static void check_owners (void)
 /* A date which isn't valid can be corrected, and the change can be cancelled */
 static void check_times (void)
 {
-	const struct
+	struct
 	{
 		const gchar *date, *time;
-		gint changed[6];
+		struct tm changed;
 	} times[] =
 	{
-		{"02/03/04", "05:06:07", {2004, 2, 3, 5, 6, 7}},
-		{"", "10:11:12", {2004, 2, 3, 10, 11, 12}},
-		{"08/09/05", "", {2005, 8, 9, 10, 11, 12}},
+		{"02/03/04", "05:06:07", {7, 6, 5, 3, 1, 104, .tm_isdst = -1}},
+		{"", "10:11:12", {12, 11, 10, 3, 1, 104, .tm_isdst = -1}},
+		{"08/09/05", "", {12, 11, 10, 9, 7, 105, .tm_isdst = -1}},
 	};
 	guint i;
 	struct stat original, current;
@@ -491,13 +542,7 @@ static void check_times (void)
 		}
 		await_end ();
 		if (i < G_N_ELEMENTS (times))
-		{
-			const gint *changed = times[i].changed;
-			GDateTime *expected = g_date_time_new_local (changed[0], changed[1], changed[2],
-				changed[3], changed[4], changed[5]);
-			original.st_mtime = g_date_time_to_unix (expected);
-			g_date_time_unref (expected);
-		}
+			original.st_mtime = mktime (&times[i].changed);
 		g_assert_cmpint (stat (path, &current), ==, 0);
 		g_assert_cmpint (current.st_mtime, ==, original.st_mtime);
 		g_assert_cmpint (current.st_atime, ==, original.st_atime);
@@ -513,6 +558,43 @@ static void check_times (void)
 	await_end ();
 	g_assert_cmpint (chmod (path, 0644), ==, 0);
 	g_free (path);
+}
+
+static gboolean confirm (gpointer text)
+{
+	GtkWidget *dialog = current_dialog ();
+	if (dialog == NULL || !shows (dialog, text))
+		return TRUE;
+	CLOSEBGL
+	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_YES);
+	OPENBGL
+	return FALSE;
+}
+
+/* That needs another time of the system clock, for a moment */
+static void check_inode_times (void)
+{
+	struct tm changed = {7, 6, 5, 3, 1, 104, .tm_isdst = -1};
+	if (e2_action_get ("file.timeset") == NULL)
+		return;
+	select_item ();
+	pretend_root = TRUE;
+	GtkWidget *dialog = open_dialog ("file.timeset");
+	GList *buttons = find_widgets (dialog, GTK_TYPE_CHECK_BUTTON);
+	GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
+	gtk_toggle_button_set_active (g_list_nth_data (buttons, 2), TRUE);
+	gtk_entry_set_text (g_list_nth_data (entries, 4), "02/03/04");
+	gtk_entry_set_text (g_list_nth_data (entries, 5), "05:06:07");
+	g_list_free (buttons);
+	g_list_free (entries);
+	g_timeout_add (50, confirm, "system clock");
+	press (dialog, "Commit");
+	await_end ();
+	pretend_root = FALSE;
+	g_assert_cmpuint (clock_changes, ==, 2);
+	g_assert_cmpint (first_clock, ==, mktime (&changed) * G_USEC_PER_SEC);
+	g_assert_cmpint (ABS (clock_offset - original_offset), <, G_USEC_PER_SEC / 2);
+	clock_offset = 0;
 }
 
 /* The icon of a button changes */
@@ -656,6 +738,7 @@ static const struct
 	{"closed dialogs", check_close},
 	{"owners of items", check_owners},
 	{"times of items", check_times},
+	{"inode times of items", check_inode_times},
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
