@@ -19,6 +19,7 @@
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <utime.h>
 
 /* Neither a format nor markup */
 #define NAME "100%s & <b>%n.txt"
@@ -86,12 +87,15 @@ int gettimeofday (struct timeval *time, void *zone)
 	return 0;
 }
 
+/* For changes of times */
+static gint time_error;
+
 int settimeofday (const struct timeval *time, const struct timezone *zone)
 {
 	g_assert_true (pretend_root);
-	if (time->tv_usec < 0 || time->tv_usec >= G_USEC_PER_SEC)
+	if (time_error != 0 || time->tv_usec < 0 || time->tv_usec >= G_USEC_PER_SEC)
 	{
-		errno = EINVAL;
+		errno = (time_error != 0) ? time_error : EINVAL;
 		return -1;
 	}
 	gint64 changed = (gint64) time->tv_sec * G_USEC_PER_SEC + time->tv_usec;
@@ -102,6 +106,17 @@ int settimeofday (const struct timeval *time, const struct timezone *zone)
 	}
 	clock_offset = changed - read_clock ();
 	return 0;
+}
+
+int utime (const char *path, const struct utimbuf *times)
+{
+	int (*original) (const char *, const struct utimbuf *) = dlsym (RTLD_NEXT, "utime");
+	if (time_error != 0)
+	{
+		errno = time_error;
+		return -1;
+	}
+	return original (path, times);
 }
 
 static gboolean started;
@@ -492,6 +507,20 @@ static void check_owners (void)
 	}
 }
 
+/* The rows are for the time of access, of modification, and of the inode */
+static void enter_time (GtkWidget *dialog, guint row, const gchar *date, const gchar *time)
+{
+	GList *buttons = find_widgets (dialog, GTK_TYPE_CHECK_BUTTON);
+	GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
+	g_assert_cmpuint (g_list_length (buttons), ==, 3);
+	g_assert_cmpuint (g_list_length (entries), ==, 6);
+	gtk_toggle_button_set_active (g_list_nth_data (buttons, row), TRUE);
+	gtk_entry_set_text (g_list_nth_data (entries, 2 * row), date);
+	gtk_entry_set_text (g_list_nth_data (entries, 2 * row + 1), time);
+	g_list_free (buttons);
+	g_list_free (entries);
+}
+
 /* A date which isn't valid can be corrected, and the change can be cancelled */
 static void check_times (void)
 {
@@ -515,23 +544,15 @@ static void check_times (void)
 	{
 		select_item ();
 		GtkWidget *dialog = open_dialog ("file.timeset");
-		GList *buttons = find_widgets (dialog, GTK_TYPE_CHECK_BUTTON);
-		GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
-		/* one row for each time, with entries for the date and the time of day */
-		g_assert_cmpuint (g_list_length (buttons), ==, 3);
-		g_assert_cmpuint (g_list_length (entries), ==, 6);
-		GtkEntry *date = g_list_nth_data (entries, 2), *time = g_list_nth_data (entries, 3);
-		gtk_toggle_button_set_active (g_list_nth_data (buttons, 1), TRUE);
 		gchar *invalid = g_strdup_printf ("invalid %u", i);
-		gtk_entry_set_text (date, invalid);
+		enter_time (dialog, 1, invalid, "");
 		press (dialog, "Commit");
 		while (!is_printed (invalid))
 			pump ();
 		g_assert_true (current_dialog () == dialog);
 		if (i < G_N_ELEMENTS (times))
 		{
-			gtk_entry_set_text (date, times[i].date);
-			gtk_entry_set_text (time, times[i].time);
+			enter_time (dialog, 1, times[i].date, times[i].time);
 			press (dialog, "Commit");
 		}
 		/* the other thread may not yet be ready for this */
@@ -547,8 +568,6 @@ static void check_times (void)
 		g_assert_cmpint (current.st_mtime, ==, original.st_mtime);
 		g_assert_cmpint (current.st_atime, ==, original.st_atime);
 		g_free (invalid);
-		g_list_free (buttons);
-		g_list_free (entries);
 	}
 
 	/* nothing can be changed then */
@@ -580,13 +599,7 @@ static void check_inode_times (void)
 	select_item ();
 	pretend_root = TRUE;
 	GtkWidget *dialog = open_dialog ("file.timeset");
-	GList *buttons = find_widgets (dialog, GTK_TYPE_CHECK_BUTTON);
-	GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
-	gtk_toggle_button_set_active (g_list_nth_data (buttons, 2), TRUE);
-	gtk_entry_set_text (g_list_nth_data (entries, 4), "02/03/04");
-	gtk_entry_set_text (g_list_nth_data (entries, 5), "05:06:07");
-	g_list_free (buttons);
-	g_list_free (entries);
+	enter_time (dialog, 2, "02/03/04", "05:06:07");
 	g_timeout_add (50, confirm, "system clock");
 	press (dialog, "Commit");
 	await_end ();
@@ -595,6 +608,34 @@ static void check_inode_times (void)
 	g_assert_cmpint (first_clock, ==, mktime (&changed) * G_USEC_PER_SEC);
 	g_assert_cmpint (ABS (clock_offset - original_offset), <, G_USEC_PER_SEC / 2);
 	clock_offset = 0;
+}
+
+/* E.g. for an item which can be written, but belongs to another user */
+static void check_time_errors (void)
+{
+	const gint errors[] = {0, EPERM, EACCES};
+	guint row;
+	if (e2_action_get ("file.timeset") == NULL)
+		return;
+	for (row = 1; row < G_N_ELEMENTS (errors); row++)
+	{
+		select_item ();
+		pretend_root = (row == 2);
+		GtkWidget *dialog = open_dialog ("file.timeset");
+		enter_time (dialog, row, "02/03/04", "05:06:07");
+		if (pretend_root)
+			g_timeout_add (50, confirm, "system clock");
+		time_error = errors[row];
+		press (dialog, "Commit");
+		await_end ();
+		time_error = 0;
+		pretend_root = FALSE;
+		gchar *path = g_build_filename (curr_view->dir, NAME, NULL);
+		gchar *message = g_strdup_printf ("Cannot change times of %s - %s", path, g_strerror (errors[row]));
+		g_assert_true (is_printed (message));
+		g_free (message);
+		g_free (path);
+	}
 }
 
 /* The icon of a button changes */
@@ -739,6 +780,7 @@ static const struct
 	{"owners of items", check_owners},
 	{"times of items", check_times},
 	{"inode times of items", check_inode_times},
+	{"errors for times of items", check_time_errors},
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},

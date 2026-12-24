@@ -77,6 +77,7 @@ static gboolean _e2p_task_timesQ (E2_ActionTaskData *qed);
 
 /**
 @brief change times of @a path
+An error message is shown if that fails. Expects BGL open
 
 @param path localised string, absolute path of item to change
 @param sb pointer to struct stat for with info about the current item
@@ -88,13 +89,14 @@ static gboolean _e2pt_touch1 (VPATH *path, const struct stat *statptr, E2_TouchD
 {
 	struct utimbuf tb;
 	struct timeval systime;
-	gint64 started;
+	gint64 started = 0;
+	gint error = 0;
+	E2_ERR_DECLARE
 	//old or new mod time
 	tb.modtime = (data->mtime == (time_t ) -1) ? statptr->st_mtime : data->mtime;
 	//old or new access time
 	tb.actime = (data->atime == (time_t ) -1) ? statptr->st_atime : data->atime;
 
-	gboolean retval = TRUE;
 	gboolean fixc = (data->ctime != (time_t) -1);
 	if (fixc)
 	{	//store current sys time
@@ -104,19 +106,16 @@ static gboolean _e2pt_touch1 (VPATH *path, const struct stat *statptr, E2_TouchD
 		//set sys time to required ctime approx.
 		faketime.tv_sec = data->ctime;
 		faketime.tv_usec = 0;
-		settimeofday (&faketime, NULL);
+		if (settimeofday (&faketime, NULL) != 0)
+		{
+			error = errno;
+			fixc = FALSE;
+		}
 	}
 	if (fixc || tb.modtime != statptr->st_mtime || tb.actime != statptr->st_atime)
 	{
-		E2_ERR_DECLARE
 		if (e2_fs_utime (path, &tb E2_ERR_PTR()))
-		{
-#ifdef E2_VFSTMP
-			//FIXME handle error
-#endif
-			E2_ERR_CLEAR
-			retval = FALSE;
-		}
+			error = errno;
 	}
 	if (fixc)
 	{	//set sys time = old sys time + elapsed time
@@ -126,7 +125,14 @@ static gboolean _e2pt_touch1 (VPATH *path, const struct stat *statptr, E2_TouchD
 		systime.tv_usec = now % G_USEC_PER_SEC;
 		settimeofday (&systime, NULL);
 	}
-	return retval;
+	if (error != 0)
+	{
+		errno = error;
+		e2_fs_error_local (_("Cannot change times of %s"), path E2_ERR_MSGL());
+		E2_ERR_CLEAR
+		return FALSE;
+	}
+	return TRUE;
 }
 /**
 @brief callback function for recursive directory touches
@@ -205,7 +211,6 @@ static E2_TwResult _e2_task_twcb_touch (VPATH *localpath,
 			{
 				//take a shot at doing the change, anyhow, probably fails
 				_e2pt_touch1 (localpath, statptr, user_data);
-				//FIXME warn user about failure
 				retval |= E2TW_SKIPSUB;	//don't try to do any descendant
 			}
 			else	//dir can be processed
@@ -229,7 +234,6 @@ static E2_TwResult _e2_task_twcb_touch (VPATH *localpath,
 			{
 				//take a shot at doing the change, anyhow, probably fails
 				_e2pt_touch1 (localpath, statptr, user_data);
-				//FIXME warn user about failure
 				retval = E2TW_FIXME;
 			}
 			else	//dir can be processed
