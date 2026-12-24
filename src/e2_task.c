@@ -1620,15 +1620,14 @@ gchar *e2_task_tempname (const gchar *localpath)
 #ifdef E2_VFS
 	VPATH data = { localpath, NULL };
 
-	if (e2_fs_lstat (&data, &dest_sb E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+	if (e2_fs_lstat (&data, &dest_sb E2_ERR_PTR()))
 #else
-	if (e2_fs_lstat (localpath, &dest_sb E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+	if (e2_fs_lstat (localpath, &dest_sb E2_ERR_PTR()))
 #endif
-	{
+	{	//nothing to protect there, or the path can't be used at all, which will be reported then
 		E2_ERR_CLEAR
 		return (gchar*)localpath;
 	}
-	E2_ERR_CLEAR
 	return (e2_utils_get_tempname (localpath));
 }
 /* *

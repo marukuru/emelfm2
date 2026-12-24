@@ -1994,7 +1994,11 @@ gchar *e2_utils_replace_multiname (const gchar *text, gchar *path, GPtrArray *na
 	return retval;
 }
 /**
-@brief construct a temporary local itemname by adding a number-suffix to @a localpath
+@brief construct a temporary local itemname by adding a suffix to @a localpath
+The last element of the path is shortened if the name would be too long otherwise.
+If it can't be determined whether an item with some name exists (e.g. because its
+directory isn't accessible), that name is provided anyway. Then, any attempt to
+use the name will fail and be reported accordingly.
 @param localpath path of item to be processed, localised string
 @return newly-allocated, localised, path string comprising the temp name
 */
@@ -2004,31 +2008,40 @@ gchar *e2_utils_get_tempname (const gchar *localpath)
 	VPATH ddata;
 	ddata.spacedata = NULL;
 #endif
-	gchar *temppath;
+	gchar *temppath, *base = g_strdup (localpath);
+	gchar *name = strrchr (base, G_DIR_SEPARATOR);
+	name = (name == NULL) ? base : name + 1;
 	guint i = 0;
 	while (TRUE)
 	{
-		temppath = g_strdup_printf ("%s.tmp~%d", localpath, i);	//no translation or utf-8 conversion needed
+		//no translation or utf-8 conversion needed
 		if (i == 0)
-		{	//first attempt has no "~N" suffix
-			gchar *s = strrchr (temppath, '~');
-			*s = '\0';
-		}
+			temppath = g_strconcat (base, ".tmp", NULL);
+		else
+			temppath = g_strdup_printf ("%s.tmp~%u", base, i);
 		E2_ERR_DECLARE
 #ifdef E2_VFS
 		ddata.path = temppath;
-		if (e2_fs_access2 (&ddata E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		if (e2_fs_access2 (&ddata E2_ERR_PTR()))
 #else
-		if (e2_fs_access2 (temppath E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		if (e2_fs_access2 (temppath E2_ERR_PTR()))
 #endif
 		{
+			gboolean shorten = E2_ERR_IS (ENAMETOOLONG) && *name != '\0';
 			E2_ERR_CLEAR
-			break;
+			if (!shorten)
+				break;
+			//omit another character, all of its bytes if it's a UTF-8 one
+			gchar *end = name + strlen (name) - 1;
+			while (end > name && (*end & 0xC0) == 0x80)
+				end--;
+			*end = '\0';
 		}
-		E2_ERR_CLEAR
+		else
+			i++;
 		g_free (temppath);
-		i++;
 	}
+	g_free (base);
 	return temppath;
 }
 /**
