@@ -869,7 +869,7 @@ This creates a thread to iterate over active pane file list to check for matches
 static gboolean _e2p_diff (gpointer from, E2_ActionRuntime *art)
 {
 #ifdef USE_GLIB2_32
-	g_thread_new ("", _e2p_diff_all, NULL);
+	g_thread_unref (g_thread_new ("", _e2p_diff_all, NULL));
 #else
 	g_thread_create (_e2p_diff_all, NULL, FALSE, NULL);
 #endif

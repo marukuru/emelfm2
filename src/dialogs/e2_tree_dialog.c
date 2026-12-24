@@ -1683,7 +1683,7 @@ gboolean e2_tree_dialog_show_action (gpointer from, E2_ActionRuntime *art)
 {
 	E2_PaneRuntime *rt = e2_pane_get_runtime (from, art->data, NULL);
 #ifdef USE_GLIB2_32
-	g_thread_new ("", (GThreadFunc) _e2_tree_dialog_run, &rt->view);
+	g_thread_unref (g_thread_new ("", (GThreadFunc) _e2_tree_dialog_run, &rt->view));
 #else
 	g_thread_create ((GThreadFunc) _e2_tree_dialog_run, &rt->view, FALSE, NULL);
 #endif
