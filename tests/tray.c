@@ -191,6 +191,16 @@ static void test_x11_docked (void)
 	Atom opcode = XInternAtom (display, "_NET_SYSTEM_TRAY_OPCODE", False);
 	XSetSelectionOwner (display, selection, host, CurrentTime);
 	XMapWindow (display, host);
+	/* The tray must announce itself to icons which exist already */
+	XEvent manager = { 0 };
+	manager.xclient.type = ClientMessage;
+	manager.xclient.window = DefaultRootWindow (display);
+	manager.xclient.message_type = XInternAtom (display, "MANAGER", False);
+	manager.xclient.format = 32;
+	manager.xclient.data.l[0] = CurrentTime;
+	manager.xclient.data.l[1] = selection;
+	manager.xclient.data.l[2] = host;
+	XSendEvent (display, DefaultRootWindow (display), False, StructureNotifyMask, &manager);
 	XSync (display, False);
 	gint animation;
 	for (animation = 0; animation <= 1; animation++)

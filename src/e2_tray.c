@@ -43,6 +43,10 @@ GtkWidget *e2_tray_menu_item_new (const gchar *label, const gchar *icon,
 /* Keep these values in step with the tray-behaviour option. */
 enum { E2_TRAY_X11, E2_TRAY_XFCE, E2_TRAY_GNOME };
 static GtkStatusIcon *status_icon;
+/* The icon while it's not wanted. GTK must not destroy a docked icon: if the
+   tray's window became known to GTK after the icon was created, an event filter
+   for that window remains installed, and that uses the icon. */
+static GtkStatusIcon *spare_icon;
 static GObject *indicator;
 static GtkWidget *tray_menu;
 static gint tray_mode = -1;
@@ -420,7 +424,8 @@ void e2_tray_sync (void)
 
 	if (mode == E2_TRAY_X11)
 	{
-		status_icon = gtk_status_icon_new ();
+		status_icon = (spare_icon != NULL) ? spare_icon : gtk_status_icon_new ();
+		spare_icon = NULL;
 		g_signal_connect (status_icon, "activate", G_CALLBACK (_e2_tray_toggle_cb), NULL);
 		g_signal_connect (status_icon, "popup-menu", G_CALLBACK (_e2_tray_popup_cb), NULL);
 		g_signal_connect (status_icon, "notify::embedded", G_CALLBACK (_e2_tray_embedded_cb), NULL);
@@ -452,8 +457,12 @@ void e2_tray_cleanup (void)
 	{
 		g_signal_handlers_disconnect_by_func (status_icon,
 			G_CALLBACK (_e2_tray_embedded_cb), NULL);
+		g_signal_handlers_disconnect_by_func (status_icon,
+			G_CALLBACK (_e2_tray_toggle_cb), NULL);
+		g_signal_handlers_disconnect_by_func (status_icon,
+			G_CALLBACK (_e2_tray_popup_cb), NULL);
 		gtk_status_icon_set_visible (status_icon, FALSE);
-		g_object_unref (status_icon);
+		spare_icon = status_icon;
 		status_icon = NULL;
 	}
 	if (indicator != NULL)
