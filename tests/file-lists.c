@@ -273,6 +273,35 @@ static void expect_description (const struct stat *statbuf, gint column, const g
 	g_free (text);
 }
 
+/* Only directories, and links to those, have a trailing separator */
+static void check_item_types (void)
+{
+	const struct
+	{
+		mode_t mode;
+		const gchar *name;
+	} types[] =
+	{
+		{S_IFREG, "item"},
+		{S_IFLNK, "item"},
+		{S_IFBLK, "item"},
+		{S_IFCHR, "item"},
+		{S_IFIFO, "item"},
+		{S_IFSOCK, "item"},
+		{S_IFDIR, "item/"},
+		{S_IFDIR | E2_MINGLEDIRS, "item/"},
+		{S_IFLNK | E2_DIRLNK, "item/"},
+	};
+	struct stat statbuf;
+	guint i;
+	memset (&statbuf, 0, sizeof (statbuf));
+	for (i = 0; i < G_N_ELEMENTS (types); i++)
+	{
+		statbuf.st_mode = types[i].mode | 0600;
+		expect_description (&statbuf, FILENAME, types[i].name);
+	}
+}
+
 static void check_dates (void)
 {
 	E2_OptionSet *type = e2_option_get ("date-string");
@@ -374,6 +403,7 @@ static const struct
 	{"switching to a pane whose directory is gone", check_switch_to_missing_directory},
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
+	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},
 	{"grouped digits of sizes", check_sizes},
 	{"owners and groups", check_owners},

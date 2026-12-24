@@ -1166,7 +1166,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 #endif
 
 		//dirlink check done when info was created
-		if (infoptr->statbuf.st_mode & (S_IFDIR | E2_DIRLNK))
+		if (S_ISDIR (infoptr->statbuf.st_mode) || (infoptr->statbuf.st_mode & E2_DIRLNK))
 		{
 			//directories (and links to dirs) get a trailing separator
 			s = buf[FILENAME];
