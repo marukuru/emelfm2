@@ -165,12 +165,39 @@ void e2_button_set_indexed_text (GtkWidget *button, E2_ButtonText type)
 	}
 }
 /**
+@brief find the icon or the label of @a button
+e2 uses non-standard buttons, containing a h/vbox, the latter with icon (if any)
+packed before label (if any). With gtk2, that box is inside an alignment.
+@param button a button widget created by e2_button_get_full()
+@param type the type of the wanted widget
+@param box store for the box
+
+@return the wanted widget, or NULL if the button doesn't have one
+*/
+static GtkWidget *_e2_button_find_part (GtkWidget *button, GType type, GtkWidget **box)
+{
+	GtkWidget *part = NULL;
+#ifdef USE_GTK2_14
+	*box = gtk_bin_get_child (GTK_BIN (button));
+	if (GTK_IS_BIN (*box))
+		*box = gtk_bin_get_child (GTK_BIN (*box));
+#else
+	*box = GTK_BIN (GTK_BIN (button)->child)->child;
+#endif
+	GList *children = gtk_container_get_children (GTK_CONTAINER (*box));
+	GList *member;
+	for (member = children; member != NULL && part == NULL; member = member->next)
+	{
+		if (G_TYPE_CHECK_INSTANCE_TYPE (member->data, type))
+			part = GTK_WIDGET (member->data);
+	}
+	g_list_free (children);
+	return part;
+}
+/**
 @brief set new label for existing widget @a button
 
-e2 uses non-standard dialog buttons, containing alignment
-containing h/vbox, the latter with label packed after icon (if any)
-
-@param button the button widget to be updated
+@param button the button widget to be updated, created by e2_button_get_full()
 @param label string optionally with mnemonic
 
 @return
@@ -179,34 +206,20 @@ void e2_button_set_label (GtkWidget *button, const gchar *label)
 {
 	if (label != NULL && *label != '\0')
 	{
-		GtkWidget *bbox =
-#ifdef USE_GTK2_14
-			gtk_bin_get_child (GTK_BIN (button));
-		bbox = gtk_bin_get_child (GTK_BIN (bbox));
-		GList *children = gtk_container_get_children (GTK_CONTAINER (bbox));
-		GtkWidget *child = (GtkWidget*) children->data;
-		if (!GTK_IS_LABEL (child))
-			child = (GtkWidget*) children->next->data;
-		gtk_label_set_markup_with_mnemonic (GTK_LABEL (child), label);
-		g_list_free (children);
-#else
-			GTK_BIN (GTK_BIN (button)->child)->child;
-		GtkBoxChild *child = (GtkBoxChild *) GTK_BOX (bbox)->children->data;
-		if (!GTK_IS_LABEL (child->widget))
-			child = (GtkBoxChild *) GTK_BOX (bbox)->children->next->data;
-		gtk_label_set_markup_with_mnemonic (GTK_LABEL (child->widget), label);
-#endif
+		GtkWidget *bbox;
+		GtkWidget *child = _e2_button_find_part (button, GTK_TYPE_LABEL, &bbox);
+		if (child != NULL)
+			gtk_label_set_markup_with_mnemonic (GTK_LABEL (child), label);
 	}
 }
 /**
 @brief set new (or no) icon for existing button @a button
 
-e2 uses non-standard dialog buttons, containing alignment containing h/vbox,
-the latter with image (if any) packed first. @a stock may be a gtk stock name
-or a custom icon filename. The new image is shown immediately, so this func is
-not intended for buttons which are ultimately included in a "show all".
+@a stock may be a gtk stock name or a custom icon filename. The new image is shown
+immediately, so this func is not intended for buttons which are ultimately
+included in a "show all".
 
-@param button the button widget to be updated
+@param button the button widget to be updated, created by e2_button_get_full()
 @param stock string describing icon or NULL to clear the icon
 
 @return
@@ -230,21 +243,10 @@ void e2_button_set_image (GtkWidget *button, gchar *stock)
 			e2_widget_get_icon (stock, GTK_ICON_SIZE_BUTTON) : NULL;
 		if (stock == NULL || image != NULL)
 		{
-			GtkWidget *bbox =
-#ifdef USE_GTK2_14
-				gtk_bin_get_child (GTK_BIN (button));
-			bbox = gtk_bin_get_child (GTK_BIN (bbox));
-			GList *children = gtk_container_get_children (GTK_CONTAINER (bbox));
-			GtkWidget *child1 = (GtkWidget *) children->data;
-			if (GTK_IS_IMAGE (child1))
-				gtk_container_remove (GTK_CONTAINER (bbox), child1);
-			g_list_free (children);
-#else
-				GTK_BIN (GTK_BIN (button)->child)->child;
-			GtkBoxChild *child1 = (GtkBoxChild *) GTK_BOX (bbox)->children->data;
-			if (GTK_IS_IMAGE (child1->widget))
-				gtk_container_remove (GTK_CONTAINER (bbox), child1->widget);
-#endif
+			GtkWidget *bbox;
+			GtkWidget *child = _e2_button_find_part (button, GTK_TYPE_IMAGE, &bbox);
+			if (child != NULL)
+				gtk_container_remove (GTK_CONTAINER (bbox), child);
 			if (image != NULL)
 			{
 				gtk_box_pack_start (GTK_BOX (bbox), image, FALSE, FALSE, 0);
