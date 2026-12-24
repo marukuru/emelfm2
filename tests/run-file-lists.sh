@@ -14,8 +14,9 @@ export E2_FILE_LISTS_TEST="$test_dir"
 LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session -- xvfb-run -a python3 - <<'PY'
 import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_FILE_LISTS_TEST'])
-for name in ('one', 'two', 'one/a.dir', 'one/b', 'one/c.dir'):
+for name in ('one', 'two', 'slow', 'one/a.dir', 'one/b', 'one/c.dir'):
     (root/name).mkdir()
+(root/'slow'/'two.txt').write_text('two.txt')
 for name in ('none', 'one.txt', 'two.txt', 'a.zip'):
     (root/'one'/name).write_text(name)
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'),

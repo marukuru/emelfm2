@@ -3188,9 +3188,11 @@ appropriate, and the view is scrolled to the relevant position
 This is used for cd's, but not for refreshes
 This is not necessarily thread-safe TODO
 Assumes BGL is closed upon arrival here
-Directory whose content we want is named in view->dir (UTF-8)
-Current store content is cleared after successful preliminary things, but before
-new data is added, of course
+The content of @a newdir is wanted if the directory is being changed, otherwise
+a store with the current items is created
+view->dir keeps its value until the new content replaces the current one. The BGL
+is opened while reading, and anything done with the still-displayed items in that
+time must affect those items.
 Active filter(s) are applied, but no sorting.
 Access-reporting by kernel-FAM is turned off while stat()'ing here.
 If relevant, the text-color for selected items is updated here, rather than in
@@ -3198,14 +3200,17 @@ the selection function (too many un-necessary repeats, there)
 NOTE sets view->total_items, and view->row if needed
 
 @param view data structure for the view to which the file list belongs
+@param newdir absolute path, with trailing separator, of the directory to be shown, UTF-8 string
 
-@return TRUE if all was completed
+@return TRUE if all was completed, if not, the view is unchanged
 */
-gboolean e2_fileview_prepare_list (ViewInfo *view)
+gboolean e2_fileview_prepare_list (ViewInfo *view, const gchar *newdir)
 {
 	GtkTreeModel *mdl;
 	GtkTreeSortable *sortable;
 	GList *entries;	//list of item-names, then FileInfo's, created when reading dir
+	struct stat sb;	//for the changed directory
+	gboolean changed = (view->listcontrols.refreshtype == E2_CHANGE);
 
 //	printd (DEBUG, "e2_fileview_prepare_list");
 #ifdef E2_REFRESH_DEBUG
@@ -3214,7 +3219,7 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 	e2_filestore_disable_one_refresh ((view==curr_view)?PANEACTIVE:PANEINACTIVE);
 	//if dir is already monitored, prevent downstream stat()'s causing ACCESS
 	//reports and hence a refresh
-	e2_fs_FAM_less_monitor_dir (view->dir);
+	e2_fs_FAM_less_monitor_dir ((gchar *)newdir);
 
 	e2_window_set_cursor (GDK_WATCH);
 #ifdef E2_VFS
@@ -3223,7 +3228,7 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 #endif
 //	GObject *debug = G_OBJECT (view->model);
 //#ifdef E2_NEWREFRESH
-	if (view->listcontrols.refreshtype == E2_CHANGE)
+	if (changed)
 //#else
 //	if (view->listcontrols.refreshtype == E2_REFRESH || view->listcontrols.refreshtype == E2_CHANGE)
 //#endif
@@ -3231,14 +3236,17 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 //========== EXPERIMENTAL STORE-COPY PROCESS
 #ifdef STORECOPY
 //CHECKME rationalise code; confirm that filtering; refreshing are ok
-		if (!strcmp (curr_view->dir, other_view->dir)
+		ViewInfo *otherview = (view == curr_view) ? other_view:curr_view;
+		if (!strcmp (newdir, otherview->dir)
 			&& curr_view->spacedata == other_view->spacedata)
 		{
-			ViewInfo *otherview = (view == curr_view) ? other_view:curr_view;
 			//match only older refreshes
 //			if (view->refreshtype == E2_CHANGE || otherview->dir_mtime < time (NULL))
 //			{
 				printd (DEBUG, "copy other store");
+				LISTS_LOCK
+				g_strlcpy (view->dir, newdir, sizeof (view->dir));
+				LISTS_UNLOCK
 				GtkListStore *newstore = e2_filestore_copy (otherview->store);
 				g_object_ref (G_OBJECT (view->store));
 				//this has same effect as unref existing filtermodel
@@ -3300,7 +3308,7 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 			printd (DEBUG, "use fresh store");
 #endif //def STORECOPY
 //============
-			gchar *local = D_FILENAME_TO_LOCALE (view->dir); //always dup, to avoid dirchange race
+			gchar *local = D_FILENAME_TO_LOCALE (newdir);
 			//construct relevant items data for store-filler
 			//FIXME if we can, just get relevant items for a refresh
 			//get a fresh set of FileInfo data from source
@@ -3337,8 +3345,7 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 			}
 
 			//even when FAM is working, some things (e.g. treedialog) must poll for
-			//changes, so set times reflecting the completed poll
-			struct stat sb;
+			//changes, so get times reflecting the completed poll
 #ifdef E2_VFS
 			data.path = local;
 			if (e2_fs_stat (&data, &sb E2_ERR_NONE()))	//through links
@@ -3346,15 +3353,11 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 			if (e2_fs_stat (local, &sb E2_ERR_NONE()))	//through links
 #endif
 			{
-				printd (WARN, "Unable to stat directory: %s", view->dir);
+				printd (WARN, "Unable to stat directory: %s", newdir);
 				g_free (local);
 				goto cleanup;
 			}
 			g_free (local);
-			//FIXME update these only after store is populated successfully
-			view->case_sensitive_names = E2FSCASE_UNKNOWN;	//after cd, can be replaced by cached value
-			view->dir_mtime = sb.st_mtime;
-			view->dir_ctime = sb.st_ctime;
 
 /*#ifndef E2_NEWREFRESH
 # ifdef E2_VFSTMP
@@ -3414,6 +3417,15 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 	if (store != NULL)
 	{	//there was a valid store created
 //	printd (DEBUG, "new liststore ready");
+		if (changed)
+		{	//from now on, the view represents the new directory
+			LISTS_LOCK
+			g_strlcpy (view->dir, newdir, sizeof (view->dir));
+			LISTS_UNLOCK
+			view->case_sensitive_names = E2FSCASE_UNKNOWN;	//after cd, can be replaced by cached value
+			view->dir_mtime = sb.st_mtime;
+			view->dir_ctime = sb.st_ctime;
+		}
 		//can't re-assign the filter model to new store, must replace model
 		//make sure the store and base model stay alive after the filtermodel goes
 		g_object_ref (G_OBJECT (view->store));
@@ -3513,7 +3525,7 @@ gboolean e2_fileview_prepare_list (ViewInfo *view)
 	else //liststore creation error
 	{
 //		FIXME warn user
-		printd (WARN, "liststore creation failed for %s", view->dir);
+		printd (WARN, "liststore creation failed for %s", newdir);
 cleanup:
 		if ((gpointer)entries >= GUINT_TO_POINTER (E2DREAD_ELAST))
 			g_list_foreach (entries, (GFunc) e2_filestore_cleaninfo, NULL);
@@ -3528,9 +3540,9 @@ cleanup2:
 	printd (DEBUG, "enable refresh, prepare list");
 #endif
 	//reinstate standard FAM
-	e2_fs_FAM_more_monitor_dir (view->dir);
+	e2_fs_FAM_more_monitor_dir ((gchar *)newdir);
 	e2_filestore_enable_one_refresh ((view==curr_view)?PANEACTIVE:PANEINACTIVE);
-//	printd (DEBUG, "end prepare list for %s", view->dir);
+//	printd (DEBUG, "end prepare list for %s", newdir);
 	return retval;
 }
 /* *
@@ -3876,7 +3888,6 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 	}
 	LISTS_UNLOCK
 */
-	//now update the local path store, with backup in case of error
 #ifdef E2_VFSTMP
 	ddata.path = newpath;	//CHECKME path encoding ?
 	ddata.spacedata = view->spacedata;
@@ -3898,14 +3909,12 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 #endif
 	}
 #endif
-	gchar *oldpath = g_strdup (view->dir);
 //E2_VFSTMPOK
 	LISTS_LOCK
 #ifdef E2_VFS
 	view->vdir = newvdir;
 //	view->spacedata = NO CHANGE;
 #endif
-	g_strlcpy (view->dir, newpath, sizeof (view->dir));
 	cddata->refreshtype = E2_CHANGE;	//signal for list creator
 	LISTS_UNLOCK
 
@@ -3913,8 +3922,8 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 	CLOSEBGL
 #endif
 
-	//get the replacement filelist
-	if (!e2_fileview_prepare_list (view))
+	//get the replacement filelist, view->dir is updated together with that
+	if (!e2_fileview_prepare_list (view, newpath))
 	{
 		OPENBGL
 		printd (WARN, "prepare list failed");
@@ -3922,15 +3931,12 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 		view->vdir = oldvdir;
 //		view->spacedata = NO CHANGE;
 #endif
-		g_strlcpy (view->dir, oldpath, sizeof (view->dir));
-		g_free (oldpath);
 		g_free (newpath);
 //		e2_pane_flag_history (rt, FALSE); //zap any history update request
 	}
 	else //prepare list succeeded
 	{
 //		printd (DEBUG, "prepare list succeeded");
-		g_free (oldpath);
 		//update window title to new directory if wanted
 		e2_window_set_title_path (app.main_window, view);
 		//update dirline to new path (and also dirline history if appropriate)
@@ -4129,7 +4135,7 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 		if (view->spacedata != NULL && view->spacedata->monitored)
 		{
 			LISTS_LOCK
-			oldpath = rt->path;
+			gchar *oldpath = rt->path;
 			rt->path = newpath;	//DON'T FREE ME
 			LISTS_UNLOCK
 			//startup alteration-monitoring for the new dir

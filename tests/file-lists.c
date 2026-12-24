@@ -7,6 +7,7 @@
 #include "e2_option.h"
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
+#include <dirent.h>
 #include <dlfcn.h>
 #include <grp.h>
 #include <langinfo.h>
@@ -63,6 +64,24 @@ char *nl_langinfo (nl_item item)
 	if (next == NULL)
 		next = dlsym (RTLD_NEXT, "nl_langinfo");
 	return (item == THOUSEP && separator != NULL) ? (char *) separator : next (item);
+}
+
+/* Reading of a directory which is as slow as wanted */
+static const gchar *slow_directory;
+static gint reading, blocked;
+
+DIR *opendir (const char *name)
+{
+	static DIR *(*next) (const char *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "opendir");
+	if (slow_directory != NULL && strcmp (name, slow_directory) == 0)
+	{
+		g_atomic_int_set (&reading, 1);
+		while (g_atomic_int_get (&blocked))
+			g_usleep (10000);
+	}
+	return next (name);
 }
 
 /* Current time, instead of the real one */
@@ -341,6 +360,73 @@ static void check_actions_during_refresh (void)
 	expect_selected (view, "none");
 	gtk_tree_selection_unselect_all (view->selection);
 	delete (&app.pane2.view, "none");
+}
+
+static void wait_until_idle (ViewInfo *view)
+{
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	do
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	} while (busy (view));
+}
+
+/* Until the content of another directory is available, the pane represents the
+ * old one, and so do all actions for the listed items. */
+static void check_slow_directory (void)
+{
+	ViewInfo *view = &app.pane1.view;
+	E2_OptionSet *confirm = e2_option_get ("confirm-delete");
+	gboolean old_confirm = confirm->ival;
+	gchar *old = g_strdup (view->dir);
+	gchar *slow = g_strconcat (g_getenv ("E2_FILE_LISTS_TEST"), "/slow/", NULL);
+	gchar *here = g_build_filename (view->dir, "two.txt", NULL);
+	gchar *there = g_build_filename (slow, "two.txt", NULL);
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	g_assert_true (g_file_test (here, G_FILE_TEST_EXISTS));
+	g_assert_true (g_file_test (there, G_FILE_TEST_EXISTS));
+	select_names (view, "two.txt");
+	slow_directory = slow;
+	blocked = 1;
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, slow);
+	CLOSEBGL
+	while (g_atomic_int_get (&reading) == 0)
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	expect_selected (view, "two.txt");
+	g_assert_cmpstr (view->dir, ==, old);
+	confirm->ival = FALSE;
+	run_action ("file.delete");
+	while (g_file_test (here, G_FILE_TEST_EXISTS) && g_file_test (there, G_FILE_TEST_EXISTS))
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	g_assert_true (g_file_test (there, G_FILE_TEST_EXISTS));
+	g_assert_false (g_file_test (here, G_FILE_TEST_EXISTS));
+	confirm->ival = old_confirm;
+
+	g_atomic_int_set (&blocked, 0);
+	wait_until_idle (view);
+	g_assert_cmpstr (view->dir, ==, slow);
+	expect_order ("two.txt");
+	slow_directory = NULL;
+	OPENBGL
+	e2_pane_change_dir (&app.pane1, old);
+	CLOSEBGL
+	do
+		wait_until_idle (view);
+	while (strcmp (view->dir, old) != 0);
+	create (view, "two.txt");
+	refresh_order ("a.dir b c.dir a.zip none one.txt two.txt");
+	g_free (old);
+	g_free (slow);
+	g_free (here);
+	g_free (there);
 }
 
 /* State of modifier keys and mouse buttons at the time of an event */
@@ -757,6 +843,7 @@ static const struct
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"actions during a refresh", check_actions_during_refresh},
+	{"actions while reading another directory", check_slow_directory},
 	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},

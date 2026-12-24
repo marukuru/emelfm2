@@ -262,7 +262,7 @@ gboolean e2_fileview_scroll_to_position (ViewInfo *view, gint leftcol, gint topr
 #ifdef USE_GTK3_14
 void e2_fileview_set_arrow (ViewInfo *view, GtkArrowType arrow);
 #endif
-gboolean e2_fileview_prepare_list (ViewInfo *view);
+gboolean e2_fileview_prepare_list (ViewInfo *view, const gchar *newdir);
 void e2_fileview_scroll_list (GThread *viewthread);
 gboolean e2_fileview_cd_watch (E2_CDwatch *data);
 gboolean e2_fileview_cd_manage (E2_Listman *data);

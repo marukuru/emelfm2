@@ -2171,7 +2171,7 @@ void e2_window_recreate (E2_WindowRuntime *rt)
 //	LISTS_LOCK
 	curr_view->listcontrols.refreshtype = E2_RECREATE;
 //	LISTS_UNLOCK
-	e2_fileview_prepare_list (curr_view);	//apply a rebuilt liststore
+	e2_fileview_prepare_list (curr_view, curr_view->dir);	//apply a rebuilt liststore
 
 	//revert the vert scroll
 	//needs to be scroll-to-position  - maybe treeview is not
@@ -2204,7 +2204,7 @@ void e2_window_recreate (E2_WindowRuntime *rt)
 //	LISTS_LOCK
 	other_view->listcontrols.refreshtype = E2_RECREATE;
 //	LISTS_UNLOCK
-	e2_fileview_prepare_list (other_view);	//apply a rebuilt liststore
+	e2_fileview_prepare_list (other_view, other_view->dir);	//apply a rebuilt liststore
 
 	if (e2_fileview_scroll_to_position (other_view, other_xscroll, other_yscroll))
 	{
