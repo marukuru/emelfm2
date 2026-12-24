@@ -433,10 +433,13 @@ static void check_slow_directory (void)
 
 static void apply_option (const gchar *name, gboolean value)
 {
+	gboolean advanced = e2_option_bool_get ("advanced-config");
+	e2_option_bool_set ("advanced-config", TRUE);	/* show all of them */
 	e2_config_dialog_create (NULL);
 	GtkWidget *widget = e2_option_get (name)->widget;
 	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (widget), value);
 	gtk_dialog_response (GTK_DIALOG (gtk_widget_get_toplevel (widget)), E2_RESPONSE_APPLY);
+	e2_option_bool_set ("advanced-config", advanced);
 	g_assert_cmpint (e2_option_bool_get (name), ==, value);
 }
 
@@ -496,6 +499,27 @@ static void check_changed_option (void)
 	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
 	g_free (here);
 	g_free (there);
+}
+
+/* The configuration file isn't monitored while the program changes that, but
+ * afterwards, regardless of whether the lists are monitored */
+static void check_config_monitoring (void)
+{
+	extern volatile gint cfg_refresh_refcount;
+	const gboolean lists[] = {FALSE, FALSE, TRUE, TRUE};
+	gboolean old_lists = e2_option_bool_get ("auto-refresh");
+	gboolean old_config = e2_option_bool_get ("auto-refresh-config");
+	guint i;
+	apply_option ("auto-refresh-config", TRUE);
+	for (i = 0; i < G_N_ELEMENTS (lists); i++)
+	{
+		apply_option ("auto-refresh", lists[i]);
+		g_assert_cmpint (cfg_refresh_refcount, ==, 0);
+	}
+	apply_option ("auto-refresh", old_lists);
+	apply_option ("auto-refresh-config", old_config);
+	wait_until_idle (&app.pane1.view);
+	wait_until_idle (&app.pane2.view);
 }
 
 /* Get what's printed until there's some expected text */
@@ -1002,6 +1026,7 @@ static const struct
 	{"actions during a refresh", check_actions_during_refresh},
 	{"actions while reading another directory", check_slow_directory},
 	{"changed option for lists", check_changed_option},
+	{"monitoring of the configuration", check_config_monitoring},
 	{"disk usage", check_disk_usage},
 	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},

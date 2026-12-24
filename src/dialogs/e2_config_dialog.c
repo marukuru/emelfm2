@@ -454,8 +454,12 @@ static gboolean _e2_confdlg_apply (gboolean close, E2_ConfigDialogRuntime *rt)
 	E2_OptionSet *set;
 
 	printd (DEBUG, "config dialog callback: %s", (close) ? "commit" : "apply");
-	//prevent interruptions - disable all refreshing
-	e2_filestore_disable_refresh ();
+	//prevent interruptions - disable all refreshing, according to the current options
+	if (rt->refresh_files)
+	{
+		e2_filestore_disable_one_refresh (PANE1);
+		e2_filestore_disable_one_refresh (PANE2);
+	}
 	e2_option_disable_config_checks ();
 
 	buildflags = 0;
@@ -736,7 +740,10 @@ static gboolean _e2_confdlg_apply (gboolean close, E2_ConfigDialogRuntime *rt)
 			rt->refresh_files = TRUE;	//in case we're continuing
 		}
 		else
-			e2_filestore_enable_refresh ();
+		{
+			e2_filestore_enable_one_refresh (PANE1);
+			e2_filestore_enable_one_refresh (PANE2);
+		}
 	}
 	else if (rt->refresh_files)
 	{
