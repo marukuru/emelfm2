@@ -134,7 +134,7 @@ static gint _e2p_upgrade_dialog (const gchar *msg)
 #else
 		STOCK_NAME_DIALOG_INFO,
 #endif
-		DEFAULT_RESPONSE_CB, NULL, msg);
+		DEFAULT_RESPONSE_CB, NULL, "%s", msg);
 	e2_dialog_show (dialog, NULL, 0, &yes_btn, &no_btn, NULL);
 	//can't run the dialog in a local loop, as main-window (for fake event) & options not yet available
 	gint choice = gtk_dialog_run (GTK_DIALOG (dialog));

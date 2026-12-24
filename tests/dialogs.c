@@ -1,4 +1,4 @@
-/* Dialogs can be opened and finished. */
+/* Dialogs which are about an item show its name as it is. */
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
@@ -10,7 +10,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#define NAME "item.txt"
+/* Not a format */
+#define NAME "100%s%n.txt"
 
 extern pthread_mutex_t task_mutex;
 
@@ -230,14 +231,37 @@ static void check_buttons (void)
 	}
 }
 
+/* Prompts in commands of the user */
+static void check_prompts (void)
+{
+	const struct
+	{
+		const gchar *command, *prompt;
+	} commands[] =
+	{
+		{"%{100%s?}", "100%s?"},
+		{"%{(test)@100%s?}", "100%s?"},
+	};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (commands); i++)
+	{
+		guint count = finished + 1;
+		expected = commands[i].prompt;
+		g_timeout_add (50, finish_dialog, NULL);
+		g_assert_true (e2_utils_expand_macros ((gchar *) commands[i].command, NULL) == GINT_TO_POINTER (1));
+		await_dialog (count);
+	}
+}
+
 static const struct
 {
 	const gchar *name;
 	void (*run) (void);
 } checks[] =
 {
-	{"dialogs about items", check_items},
+	{"names in dialogs", check_items},
 	{"buttons in dialogs", check_buttons},
+	{"prompts in commands", check_prompts},
 };
 
 static gboolean tick (gpointer data)

@@ -141,7 +141,8 @@ gint e2_dialog_show (GtkWidget *dialog, GtkWidget *parent, E2_DialogFlags flags,
 gint e2_dialog_run (GtkWidget *dialog, GtkWidget *parent, E2_DialogFlags flags);
 //GtkWidget *get_dialog (GtkWidget *parent, GtkMessageType type, gchar *label_text);
 GtkWidget *e2_dialog_create (const gchar *title, const gchar *stock,
-	void (*callback) (GtkDialog*,gint,gpointer), gpointer callbackdata, const gchar *label_data, ...) G_GNUC_MALLOC;
+	void (*callback) (GtkDialog*,gint,gpointer), gpointer callbackdata, const gchar *label_data, ...)
+	G_GNUC_MALLOC G_GNUC_PRINTF (5, 6);
 GtkWidget *e2_dialog_add_sw (GtkWidget *dialog);
 GtkWidget *e2_dialog_add_defined_button (GtkWidget *dialog, E2_Button *button) G_GNUC_MALLOC;
 GtkWidget *e2_dialog_add_simple_button (GtkWidget *dialog, const gchar *stock,

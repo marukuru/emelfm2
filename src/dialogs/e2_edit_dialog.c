@@ -1555,7 +1555,7 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	findnext_keycode = GDK_g;
 
 	gchar *utf = F_FILENAME_FROM_LOCALE (rt->localpath);
-	rt->dialog = e2_dialog_create (_("editing file"), NULL, (ResponseFunc)_e2_edit_dialog_response_cb, rt, utf);
+	rt->dialog = e2_dialog_create (_("editing file"), NULL, (ResponseFunc)_e2_edit_dialog_response_cb, rt, "%s", utf);
 	F_FREE (utf, rt->localpath);
 	GtkWidget *dialog_vbox =
 #ifdef USE_GTK2_14

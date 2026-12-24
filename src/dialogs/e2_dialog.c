@@ -565,7 +565,7 @@ Expects BGL closed.
   or DEFAULT_RESPONSE_CB (to apply _e2_dialog_response_cb)
   or DUMMY_RESPONSE_CB (to apply no response cb at all)
 @param callbackdata pointer to data to be provided to @a callback
-@param label_data string (possibly a template to be processed varargs) specifying text to be shown near the top of the dialog, or NULL
+@param label_data format string for the text to be shown near the top of the dialog, or NULL. The other arguments are those for the format
 
 @return the dialog widget
 */
@@ -1141,7 +1141,7 @@ void e2_dialog_setup_chooser (GtkWidget *dialog, const gchar *title,
 @brief setup generic "question" dialog for line-input by user
 Assumes BGL closed
 @param window_title window title string
-@param prompt 'simple-format' prompt string
+@param prompt prompt string, which may have pango markup
 @param suggestion suggested answer string
 @param extras button-related flags
 @param select_text TRUE to select the displayed @a suggestion
@@ -1173,7 +1173,7 @@ static GtkWidget *_e2_dialog_setup_line (gchar* window_title, gchar *prompt,
 #ifdef LATESHOW
 		NULL
 #else
-		prompt
+		"%s", prompt	//which may include any item name
 #endif
 		);
 
@@ -1762,14 +1762,14 @@ DialogButtons e2_dialog_ow_check (VPATH *slocal, VPATH *dlocal, OW_ButtonFlags e
 /**
 @brief run warning dialog for confirmation
 Assumes BGL is on/closed
-@param prompt simple-format prompt string
+@param prompt prompt string, which may have pango markup
 @param yes_label translated label to use for yes-button, or NULL for "Commi_t"
 
 @return button code returned by the dialog
 */
 DialogButtons e2_dialog_warning (gchar *prompt, const gchar *yes_label)
 {
-	GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_WARNING, DUMMY_RESPONSE_CB, NULL, prompt);
+	GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_WARNING, DUMMY_RESPONSE_CB, NULL, "%s", prompt);
 
 	E2_Button no_btn;
 	e2_button_derive (&no_btn, &E2_BUTTON_NO, BTN_NO_CANCEL);

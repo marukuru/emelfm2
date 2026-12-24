@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dialogs.
+# Dialogs, and names in them.
 set -eu
 cd "$(dirname "$0")/.."
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/emelfm2-dialogs.XXXXXX")
@@ -17,7 +17,7 @@ import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_DIALOGS_TEST'])
 for name in ('one', 'two'):
     (root/name).mkdir()
-(root/'one'/'item.txt').write_text('text')
+(root/'one'/'100%s%n.txt').write_text('text')
 # Overwrite freed memory, to detect use of that also in the libraries
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), G_SLICE='always-malloc', MALLOC_PERTURB_='165',
     E2_PLUGINS_DIR=os.path.abspath('objs/plugins'))

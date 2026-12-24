@@ -4168,7 +4168,7 @@ void e2_output_update_style (void)
 		gtk_text_view_set_right_margin (tvw,
 			e2_option_int_get ("output-right-margin"));
 #ifdef USE_GTK3_16
-		e2_widget_override_style (GTK_WIDGET (tvw), cssdata);
+		e2_widget_override_style (GTK_WIDGET (tvw), "%s", cssdata);
 #elif defined (USE_GTK3_0)
 		gtk_widget_override_font (GTK_WIDGET (tvw), font_desc);
 #else

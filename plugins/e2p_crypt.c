@@ -841,7 +841,7 @@ static DialogButtons _e2pcr_ow_check (VPATH *localpath, gboolean multisrc)
 }
 /**
 @brief run warning dialog for confirmation
-@param prompt simple prompt string (no formatting)
+@param prompt prompt string, which may have pango markup
 @param multi this is part of a multi-file task
 @return button code returned by the dialog
 */
@@ -849,7 +849,7 @@ static DialogButtons _e2pcr_dialog_warning (gchar *prompt, gboolean multi)
 {
 	DialogButtons retval;
 	CLOSEBGL
-	GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_WARNING, DUMMY_RESPONSE_CB, NULL, prompt);
+	GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_WARNING, DUMMY_RESPONSE_CB, NULL, "%s", prompt);
 	OPENBGL
 
 	E2_Button no_btn;
