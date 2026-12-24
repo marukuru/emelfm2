@@ -329,9 +329,7 @@ when clicked
 void e2_date_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view)
 {
 	GtkWidget *hbox;
-	gchar date_string[16];
 	gchar *utf;
-	struct tm *tm_ptr;
 	gint index;
 	E2_Button no_btn;
 	E2_DtFltDlgData *rt = ALLOCATE (E2_DtFltDlgData);
@@ -383,9 +381,7 @@ void e2_date_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view)
 	if (rt->date_index > 5)
 		rt->date_index = 0;	//out of range, use default format (should never happen)
 
-	tm_ptr = localtime (&(view->date_filter.time));
-	strftime (date_string, sizeof (date_string), date_format[rt->date_index], tm_ptr);
-	utf = e2_utf8_from_locale (date_string);
+	utf = e2_utils_get_time_string (date_format[rt->date_index], view->date_filter.time);
 	rt->date_entry = e2_widget_add_entry (hbox, utf, FALSE, FALSE);
 	g_free (utf);
 	gtk_widget_set_size_request (rt->date_entry, 120, 30);

@@ -497,14 +497,12 @@ filesystem's) local time.
 */
 static void _e2_task_trash_info (const GString *src, const GString *dest)
 {
-	gchar time_buf[30];
-	time_t now = time (NULL);
-	struct tm *tm_ptr = localtime (&now);
-	strftime (time_buf, sizeof(time_buf), "%Y-%m-%dT%H:%M:%S", tm_ptr);
+	gchar *when = e2_utils_get_time_string ("%Y-%m-%dT%H:%M:%S", time (NULL));
 
 	gchar *s = g_strescape (src->str, NULL);
-	g_string_printf ((GString *)src, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", s, time_buf);
+	g_string_printf ((GString *)src, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", s, when);
 	g_free (s);
+	g_free (when);
 	gchar *dir = g_path_get_dirname (dest->str);	//...Trash/files
 	s = strrchr (dir, G_DIR_SEPARATOR);
 	if (s != NULL && s > dir)

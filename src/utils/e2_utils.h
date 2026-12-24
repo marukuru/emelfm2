@@ -114,6 +114,7 @@ void e2_utils_rowstr_split (gchar *line, gint columns, gchar *parts[]);
 gchar *e2_utils_str_stretch (gchar *string) G_GNUC_MALLOC;
 gchar *e2_utils_str_shorten (gchar *string, gint limit, E2_DotMode position) G_GNUC_MALLOC;
 gchar *e2_utils_str_to_lower (gchar *string) G_GNUC_MALLOC;
+gchar *e2_utils_get_time_string (const gchar *format, time_t when) G_GNUC_MALLOC;
 gint e2_utils_get_byte_position (const gchar *utf8_string, gint charoffset);
 gchar *e2_utils_dircat (ViewInfo *view, const gchar *string, gboolean localised) G_GNUC_MALLOC;
 gchar *e2_utils_strcat (const gchar *string1, const gchar *string2) G_GNUC_MALLOC;

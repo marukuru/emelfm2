@@ -747,8 +747,6 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	GtkWidget *hbox;
 	GtkWidget *table;
 	struct stat statbuf;
-	struct tm *tm_ptr;
-	gchar date_string[32];
 	E2_TimesDlgRuntime rt;
 
 	gchar *local = e2_utils_strcat (local_dir, info->filename);
@@ -828,19 +826,13 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	e2_widget_add_mid_label_to_table (table, _("Content Modified"), 0.0, 0,1,2,3);
 	e2_widget_add_mid_label_to_table (table, _("Inode Changed"),    0.0, 0,1,3,4);
 
-	tm_ptr = localtime (&statbuf.st_atime);
-	strftime (date_string, sizeof (date_string), "%x %X", tm_ptr);
-	utf = e2_utf8_from_locale (date_string);
+	utf = e2_utils_get_time_string ("%x %X", statbuf.st_atime);
 	rt.acurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,1,2);
 	g_free (utf);
-	tm_ptr = localtime (&statbuf.st_mtime);
-	strftime (date_string, sizeof (date_string), "%x %X", tm_ptr);
-	utf = e2_utf8_from_locale (date_string);
+	utf = e2_utils_get_time_string ("%x %X", statbuf.st_mtime);
 	rt.mcurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,2,3);
 	g_free (utf);
-	tm_ptr = localtime (&statbuf.st_ctime);
-	strftime (date_string, sizeof (date_string), "%x %X", tm_ptr);
-	utf = e2_utf8_from_locale (date_string);
+	utf = e2_utils_get_time_string ("%x %X", statbuf.st_ctime);
 	rt.ccurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,3,4);
 	g_free (utf);
 	rt.adate_combo = _e2p_times_create_combo (adate_history);

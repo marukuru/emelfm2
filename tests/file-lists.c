@@ -3,6 +3,7 @@
 #include "e2_action.h"
 #include "e2_cl_option.h"
 #include "e2_filestore.h"
+#include "e2_option.h"
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
 #include <dlfcn.h>
@@ -232,6 +233,58 @@ static void check_sort_during_refresh (void)
 	g_free (path);
 }
 
+/* Get the content of one column for an item with the specified properties */
+static gchar *described (const struct stat *statbuf, gint column)
+{
+	FileInfo *info = ALLOCATE0 (FileInfo);
+	g_strlcpy (info->filename, "item", sizeof (info->filename));
+	info->statbuf = *statbuf;
+	GList *entries = g_list_append (NULL, info);
+	GtkListStore *store = e2_filestore_fill (entries, &app.pane1.view);
+	g_assert_nonnull (store);
+	GtkTreeIter iter;
+	gchar *text;
+	g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+	gtk_tree_model_get (GTK_TREE_MODEL (store), &iter, column, &text, -1);
+	e2_filestore_queue_old_store (store);	/* this clears the info too */
+	g_list_free (entries);
+	return text;
+}
+
+static void expect_description (const struct stat *statbuf, gint column, const gchar *expected)
+{
+	gchar *text = described (statbuf, column);
+	g_assert_cmpstr (text, ==, expected);
+	g_free (text);
+}
+
+static void check_dates (void)
+{
+	E2_OptionSet *type = e2_option_get ("date-string");
+	E2_OptionSet *custom = e2_option_get ("custom-date-format");
+	gint old_type = type->ival;
+	gchar *old_format = custom->sval;
+	struct stat statbuf;
+	memset (&statbuf, 0, sizeof (statbuf));
+	statbuf.st_mode = S_IFREG | 0644;
+	statbuf.st_mtime = 86400;	/* 1970 everywhere */
+	statbuf.st_atime = G_MAXLONG;	/* the year is out of range */
+
+	type->ival = 5;	/* use the custom format */
+	custom->sval = "a custom format with a lot of text and the year %Y";
+	expect_description (&statbuf, MODIFIED, "a custom format with a lot of text and the year 1970");
+	gchar *number = g_strdup_printf ("%ld", G_MAXLONG);
+	expect_description (&statbuf, ACCESSED, number);
+	g_free (number);
+	/* much longer than any sensible date */
+	custom->sval = g_strnfill (1000, 'x');
+	expect_description (&statbuf, MODIFIED, "");
+	g_free (custom->sval);
+
+	type->ival = old_type;
+	custom->sval = old_format;
+}
+
 static const struct
 {
 	const gchar *name;
@@ -241,6 +294,7 @@ static const struct
 	{"switching to a pane whose directory is gone", check_switch_to_missing_directory},
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
+	{"long and invalid dates", check_dates},
 };
 
 static gboolean tick (gpointer data)

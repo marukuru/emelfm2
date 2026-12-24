@@ -616,7 +616,6 @@ static gboolean _e2p_glob (gpointer from, E2_ActionRuntime *art)
 		date_choices);
 	gtk_combo_box_set_active (GTK_COMBO_BOX (data.datop_combo), MODIFIED_SINCE);
 
-	gchar date_string[16];
 	if (info != NULL)
 	{
 		//get & set which date format to use
@@ -624,9 +623,7 @@ static gboolean _e2p_glob (gpointer from, E2_ActionRuntime *art)
 		if (date_index > 5)
 			date_index = 0;	//out of range, use default format (should never happen)
 
-		struct tm *tm_ptr = localtime (&(info->statbuf.st_mtime));
-		strftime (date_string, sizeof (date_string), date_format[date_index], tm_ptr);
-		utf = e2_utf8_from_locale (date_string);
+		utf = e2_utils_get_time_string (date_format[date_index], info->statbuf.st_mtime);
 	}
 	else
 		utf = "";

@@ -2134,10 +2134,8 @@ void e2_toolbar_toggle_filter_button (ViewInfo *view)
 			if (date_index > 5)
 				date_index = 0;	//out of range, use default format (should never happen)
 			extern gchar *date_format [6];
-			gchar date_buf[25];
-			struct tm *tm_ptr = localtime (&(view->date_filter.time));
-			strftime (date_buf, sizeof(date_buf), date_format[date_index], tm_ptr);
-			gchar *utf = e2_utf8_from_locale (date_buf);
+			gchar *utf = e2_utils_get_time_string (date_format[date_index],
+				view->date_filter.time);
 			filters = g_string_append (filters, utf);
 			g_free (utf);
 		}

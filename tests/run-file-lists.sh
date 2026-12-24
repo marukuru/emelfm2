@@ -24,7 +24,7 @@ result = subprocess.run(['./emelfm2', '-c', str(root/'config'), '-1', str(root/'
     '-s', 'single-instance=false', '-s', 'session-end-warning=false'],
     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
 log = result.stdout.decode(errors='replace')
-assert result.returncode == 0 and 'CRITICAL' not in log, log
+assert result.returncode == 0 and 'CRITICAL' not in log, 'exit code %d\n%s' % (result.returncode, log)
 assert 'file list checks passed' in log, log
 print(log, end='')
 PY

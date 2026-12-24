@@ -1019,13 +1019,9 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 	GList *tmp;
 	FileInfo *infoptr;
 	GtkTreeIter iter;
-	struct tm *tm_ptr;
 	struct passwd *pwd_buf;
 	struct group *grp_buf;
 	gchar size_buf[32];	//uint64: 20 digits + 6 separators + terminating zero
-	gchar modified_buf[25];
-	gchar accessed_buf[25];
-	gchar changed_buf[25];
 //	gchar perm_buf[11];
 	gchar uid_buf[20];
 	gchar gid_buf[20];
@@ -1060,6 +1056,7 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 			strf_string = "%b %d %H:%M";
 			break;
 	}
+	tzset ();	//the time zone may have changed
 	//get format for size display
 	gchar *comma;
 	switch	(e2_option_int_get ("size-string"))
@@ -1272,17 +1269,9 @@ GtkListStore *e2_filestore_fill (GList *entries, ViewInfo *view)
 		{
 		  buf[GROUP] = e2_utf8_from_locale_fast (grp_buf->gr_name);
 		}
-		tm_ptr = localtime (&(infoptr->statbuf.st_mtime));
-		strftime (modified_buf, sizeof(modified_buf), strf_string, tm_ptr);
-		buf[MODIFIED] = e2_utf8_from_locale_fast (modified_buf);
-
-		tm_ptr = localtime (&(infoptr->statbuf.st_atime));
-		strftime (accessed_buf, sizeof(accessed_buf), strf_string, tm_ptr);
-		buf[ACCESSED] = e2_utf8_from_locale_fast (accessed_buf);
-
-		tm_ptr = localtime(&(infoptr->statbuf.st_ctime));
-		strftime (changed_buf, sizeof(changed_buf), strf_string, tm_ptr);
-		buf[CHANGED] = e2_utf8_from_locale_fast (changed_buf);
+		buf[MODIFIED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_mtime);
+		buf[ACCESSED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_atime);
+		buf[CHANGED] = e2_utils_get_time_string (strf_string, infoptr->statbuf.st_ctime);
 
 		GDKCOLOR *foreground;
 		switch (infoptr->statbuf.st_mode & S_IFMT)

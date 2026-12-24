@@ -492,9 +492,7 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	GString *label_text = g_string_sized_new (NAME_MAX + 32);  //this is plenty big for all uses here
 	gchar *s1, *s2;
 	gchar *mime;
-	gchar date_string[48];
     struct stat statbuf;
-	struct tm *tm_ptr;
 	struct passwd *pw_buf;
 	struct group *grp_buf;
 	E2_FileInfoRuntime rt;
@@ -899,27 +897,21 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 	gtk_table_attach_defaults (GTK_TABLE (table), sep, 0,2,6,7);
 #endif
 	s1 = e2_option_str_get ("info-date-format");
-	tm_ptr = localtime (&statbuf.st_atime);
-	strftime (date_string, sizeof (date_string), s1, tm_ptr);
-	s2 = e2_utf8_from_locale (date_string);
+	s2 = e2_utils_get_time_string (s1, statbuf.st_atime);
 	e2_widget_add_mid_label_to_table (table, _("Accessed:"), 0.0, 0,1,7,8);
 	rt.accessdate =
 	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,7,8);
 	e2_widget_set_safetip (rt.accessdate, _("Item was last opened, run, read etc"));
 	g_free (s2);
 
-	tm_ptr = localtime (&statbuf.st_mtime);
-	strftime (date_string, sizeof (date_string), s1, tm_ptr);
-	s2 = e2_utf8_from_locale (date_string);
+	s2 = e2_utils_get_time_string (s1, statbuf.st_mtime);
 	e2_widget_add_mid_label_to_table (table, _("Content modified:"), 0.0, 0,1,8,9);
 	rt.moddate =
 	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,8,9);
 	e2_widget_set_safetip (rt.moddate, _("Item content was last changed"));
 	g_free (s2);
 
-	tm_ptr = localtime (&statbuf.st_ctime);
-	strftime (date_string, sizeof (date_string), s1, tm_ptr);
-	s2 = e2_utf8_from_locale (date_string);
+	s2 = e2_utils_get_time_string (s1, statbuf.st_ctime);
 	e2_widget_add_mid_label_to_table (table, _("Property changed:"), 0.0, 0,1,9,10);
 	rt.changedate =
 	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,9,10);

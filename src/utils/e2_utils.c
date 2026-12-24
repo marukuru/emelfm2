@@ -21,6 +21,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include "emelfm2.h"
 #include <string.h>
 #include <signal.h>
+#include <time.h>
 #include <pwd.h>
 #ifdef E2_MAGIC
 # include <dlfcn.h>
@@ -313,6 +314,28 @@ gchar *e2_utils_str_shorten (gchar *string, gint limit, E2_DotMode position)
 		}
 	}
 	return g_strdup (string);
+}
+
+/**
+@brief create a string describing the local time @a when
+This is thread-safe. A change of the time zone during the session is noticed only
+if the caller does tzset() beforehand.
+@param format format string for strftime()
+@param when the time to be described
+
+@return newly-allocated UTF-8 string, empty if the description is too long
+*/
+gchar *e2_utils_get_time_string (const gchar *format, time_t when)
+{
+	struct tm parts;
+	gchar buffer[256];	//some locales have long forms, and the format can be custom
+
+	if (localtime_r (&when, &parts) == NULL)
+		//broken timestamp, with a year that can't be represented
+		return g_strdup_printf ("%" G_GINT64_FORMAT, (gint64) when);
+	if (strftime (buffer, sizeof (buffer), format, &parts) == 0)
+		*buffer = '\0';	//without enough space, the content is undefined
+	return e2_utf8_from_locale (buffer);
 }
 
 /**
