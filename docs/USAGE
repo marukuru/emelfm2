@@ -489,7 +489,7 @@ NOTE the action-name for this plugin is (in english) file.foreach. If this actio
 
 [glob plugin]
 
-Selects items whose name matches specified pattern(s). The selection criteria are the same as filelist filtering criteria.
+Selects items whose name matches specified pattern(s), and/or which have a specified size and date. The selection criteria are the same as filelist filtering criteria, so an item must meet all of the enabled criteria. The items selected before are un-selected, unless <Control> is pressed when applying the criteria.
 
 [names copy plugin]
 

@@ -13,6 +13,7 @@
 #include <pwd.h>
 #include <string.h>
 #include <unistd.h>
+#include <utime.h>
 
 static gboolean busy (ViewInfo *view)
 {
@@ -342,6 +343,155 @@ static void check_actions_during_refresh (void)
 	delete (&app.pane2.view, "none");
 }
 
+/* State of modifier keys and mouse buttons at the time of an event */
+static GdkModifierType pressed;
+
+gboolean gtk_get_current_event_state (GdkModifierType *state)
+{
+	static gboolean (*next) (GdkModifierType *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "gtk_get_current_event_state");
+	if (pressed == 0)
+		return next (state);
+	*state = pressed;
+	return TRUE;
+}
+
+static void collect (GtkWidget *widget, gpointer found)
+{
+	g_ptr_array_add ((GPtrArray *) found, widget);
+	if (GTK_IS_CONTAINER (widget))
+		gtk_container_foreach (GTK_CONTAINER (widget), collect, found);
+}
+
+/* Get the nth descendant of the specified type */
+static GtkWidget *descendant (GtkWidget *parent, GType type, guint n)
+{
+	GPtrArray *found = g_ptr_array_new ();
+	GtkWidget *widget = NULL;
+	guint i;
+	collect (parent, found);
+	for (i = 0; i < found->len && widget == NULL; i++)
+		if (G_TYPE_CHECK_INSTANCE_TYPE (g_ptr_array_index (found, i), type) && n-- == 0)
+			widget = g_ptr_array_index (found, i);
+	g_ptr_array_free (found, TRUE);
+	g_assert_nonnull (widget);
+	return widget;
+}
+
+static const struct
+{
+	const gchar *name, *size, *date;	/* NULL if not used */
+	gboolean invert, any_case;
+	gint size_choice, date_choice;
+	GdkModifierType state;
+	const gchar *selected;
+} criteria[] =
+{
+	{"*.txt", NULL, NULL, FALSE, FALSE, 0, 0, 0, "one.txt two.txt"},
+	/* the mouse button is pressed until after a click */
+	{"*.zip,", NULL, NULL, FALSE, FALSE, 0, 0, GDK_BUTTON1_MASK, "a.zip"},
+	{"t*", NULL, NULL, FALSE, FALSE, 0, 0, GDK_BUTTON1_MASK | GDK_CONTROL_MASK, "a.zip two.txt"},
+	{"O*,A*.DIR", NULL, NULL, FALSE, FALSE, 0, 0, 0, ""},
+	{"O*,A*.DIR", NULL, NULL, FALSE, TRUE, 0, 0, 0, "a.dir one.txt"},
+	{"*.*, !*.dir", NULL, NULL, FALSE, FALSE, 0, 0, 0, "a.zip one.txt two.txt"},
+	{"*.txt", NULL, NULL, TRUE, FALSE, 0, 0, 0, "a.dir b c.dir a.zip none"},
+	{"*n*", "4", NULL, FALSE, FALSE, 1, 0, 0, "none"},
+	{"*n*", "4", NULL, FALSE, FALSE, 2, 0, 0, "one.txt"},
+	{"*.*", NULL, "15/06/2020", FALSE, FALSE, 0, 0, 0, "a.dir c.dir a.zip two.txt"},	/* since */
+	{NULL, NULL, "15/06/2020", FALSE, FALSE, 0, 1, 0, "one.txt"},	/* before */
+	{"*.txt", NULL, "15/06/2020 11:00", FALSE, FALSE, 0, 3, 0, "one.txt"},	/* accessed before */
+	{NULL, NULL, "wrong", FALSE, FALSE, 0, 0, 0, "one.txt"},	/* not changed */
+};
+
+static gboolean use_glob_dialog (gpointer data)
+{
+	static guint done;
+	GtkWidget *dialog = NULL;
+	GList *windows, *window;
+	CLOSEBGL
+	windows = gtk_window_list_toplevels ();
+	for (window = windows; window != NULL; window = window->next)
+		if (GTK_IS_DIALOG (window->data) && gtk_widget_get_visible (window->data))
+			dialog = window->data;
+	g_list_free (windows);
+	if (dialog != NULL && done == G_N_ELEMENTS (criteria))
+	{
+		pressed = 0;
+		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CANCEL);
+		OPENBGL
+		return FALSE;
+	}
+	if (dialog != NULL)
+	{
+		const gint checks[] = {0, 3, 4};	/* others are for inversion and case */
+		const gchar *texts[] = {criteria[done].name, criteria[done].size, criteria[done].date};
+		guint i;
+		for (i = 0; i < 3; i++)
+		{
+			gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (descendant (dialog,
+				GTK_TYPE_CHECK_BUTTON, checks[i])), texts[i] != NULL);
+			if (texts[i] != NULL)
+				gtk_entry_set_text (GTK_ENTRY (descendant (dialog, GTK_TYPE_ENTRY, i)), texts[i]);
+		}
+		gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (descendant (dialog,
+			GTK_TYPE_CHECK_BUTTON, 1)), criteria[done].invert);
+		gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (descendant (dialog,
+			GTK_TYPE_CHECK_BUTTON, 2)), !criteria[done].any_case);
+		gtk_combo_box_set_active (GTK_COMBO_BOX (descendant (dialog, GTK_TYPE_COMBO_BOX, 0)),
+			criteria[done].size_choice);
+		gtk_combo_box_set_active (GTK_COMBO_BOX (descendant (dialog, GTK_TYPE_COMBO_BOX, 1)), 0);	/* bytes */
+		gtk_combo_box_set_active (GTK_COMBO_BOX (descendant (dialog, GTK_TYPE_COMBO_BOX, 2)),
+			criteria[done].date_choice);
+		pressed = criteria[done].state;
+		if (g_strcmp0 (criteria[done].date, "wrong") != 0)
+		{
+			GThread *thread = start_work (&app.pane1.view);
+			gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_APPLY);
+			expect_no_work (&app.pane1.view, thread);
+		}
+		else
+			gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_APPLY);
+		g_print ("criteria %u\n", done);
+		expect_selected (&app.pane1.view, criteria[done].selected);
+		done++;
+	}
+	OPENBGL
+	return TRUE;
+}
+
+/* The glob plugin selects items which meet all of the enabled criteria, in the
+ * wanted pane, and replaces the selection unless Ctrl is pressed. */
+static void check_glob (void)
+{
+	E2_OptionSet *type = e2_option_get ("date-string");
+	gint old_type = type->ival;
+	gchar *path = g_build_filename (app.pane1.view.dir, "one.txt", NULL);
+	struct utimbuf times = {1592125200, 1592125200};	/* 14/06/2020 09:00 UTC */
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	FileInfo *info;
+	g_assert_cmpint (g_utime (path, &times), ==, 0);
+	g_free (path);
+	run_action ("panes.refresh");
+	do
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+		select_names (&app.pane1.view, "one.txt");
+		info = e2_fileview_get_selected_first_local (&app.pane1.view, FALSE);
+	} while (busy (&app.pane1.view) || info->statbuf.st_mtime != times.modtime);
+	load_plugin ("glob");
+	type->ival = 1;
+	run_action ("panes.switch");
+	select_names (&app.pane1.view, "b");
+	g_timeout_add (50, use_glob_dialog, NULL);
+	OPENBGL
+	e2_action_run_simple_from ("filelist.glob", g_strdup ("1"), app.main_window);
+	CLOSEBGL
+	run_action ("panes.switch");
+	type->ival = old_type;
+}
+
 static void sort_by_size (void)
 {
 	g_assert_true (e2_fileview_sort_column (SIZE, &app.pane1.view));
@@ -607,6 +757,7 @@ static const struct
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
 	{"actions during a refresh", check_actions_during_refresh},
+	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},
 	{"dates and periods for filters", check_filter_dates},

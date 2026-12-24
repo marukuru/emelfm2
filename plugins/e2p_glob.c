@@ -37,6 +37,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 //various dialog widgets ...
 typedef struct _E2_FltDlgRuntime
 {
+	ViewInfo *view;	//the file list in which items are to be selected
 	GtkWidget *usename_check;
 	GtkWidget *name_label;
 	GtkWidget *pattern_entry;
@@ -58,7 +59,7 @@ typedef struct _E2_FltDlgData
 	struct
 	{
 		gboolean use;	//TRUE when name filtering is invoked
-		const gchar *pattern;
+		gchar *pattern;	//lower-case unless case_sensitive, temporarily modified when matching
 		gboolean case_sensitive;
 		gboolean invert_mask;
 	} name_filter;
@@ -77,9 +78,9 @@ typedef struct _E2_FltDlgData
 	} date_filter;
 } E2_FltDlgData;
 
-//the order here needs to be consistent with the timetypes enum and operator enum
-//in e2_fileview.h, and matched by the combo entries
-//enum/2 = MTIME, ATIME, CTIME and enum%2 = GT, LT
+//the order here needs to be consistent with the timetypes enum in e2_fileview.h,
+//and matched by the combo entries
+//enum/2 = MTIME, ATIME, CTIME and enum%2 = 0 for since, 1 for before
 enum
 {
 	MODIFIED_SINCE,
@@ -125,7 +126,7 @@ static gboolean _e2p_glob_match_name (FileInfo *info, E2_FltDlgData *data)
 	gchar save;
 	gboolean negated, matched, positive_check = FALSE, result = FALSE;
 
-	p = (gchar *) data->name_filter.pattern;
+	p = data->name_filter.pattern;
 	utf = F_FILENAME_FROM_LOCALE (info->filename);
 	//maybe several patterns, separated by commas
 	while ((s = strchr (p, ',')) != NULL)	//if always ascii ',', don't need g_utf8_strchr()
@@ -174,7 +175,10 @@ static gboolean _e2p_glob_match_name (FileInfo *info, E2_FltDlgData *data)
 	while (p[0] == ' ')
 		p++;
 	if (p[0] == '\0')
+	{
+		F_FREE (utf, info->filename);
 		return result;
+	}
 	if (p[0] == '!')
 	{
 		negated = !data->name_filter.invert_mask;
@@ -329,10 +333,6 @@ static void _e2p_glob_toggle_cb (GtkToggleButton *togglebutton,
 @brief callback for all glob-dialog responses
 
 Only an OK response does anything.
-This now works by borrowing some data slots from the *curr_view
-data struct and then using the same filtering process as applies
-to name filtering for filelists. Yeah, a hack, but that's been
-debugged ...
 
 @param dialog the dialog where the response was initiated, UNUSED
 @param response the number assigned to the widget which triggered the response
@@ -373,7 +373,6 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 					if (previous_pattern != NULL)
 						g_free (previous_pattern);
 					previous_pattern = g_strdup (s);
-					choices.name_filter.pattern = s;
 					choices.name_filter.invert_mask =
 #ifdef USE_GTK2_14
 						gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (data->invert_check));
@@ -386,6 +385,8 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 #else
 						GTK_TOGGLE_BUTTON (data->case_sensitive_check)->active;
 #endif
+					choices.name_filter.pattern = (choices.name_filter.case_sensitive) ?
+						g_strdup (s) : g_utf8_strdown (s, -1);
 				}
 			}
 			choices.size_filter.use =
@@ -424,7 +425,7 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 					gint index = gtk_combo_box_get_active (GTK_COMBO_BOX (data->datop_combo));
 					//these are tricks consequent on the order of combo entries
 					choices.date_filter.time_type = index / 2;
-					choices.date_filter.op = index % 2;
+					choices.date_filter.op = (index % 2 == 0) ? GT : LT;
 				}
 				else
 				{
@@ -438,37 +439,32 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 				GtkTreeIter iter;
 				GtkTreeModel *model;
 				GdkModifierType state;
-
-				if (gtk_get_current_event_state (&state))
-					state &= ~GDK_CONTROL_MASK;
-				else
-					state = 0;
+				//<Control> extends the current selection
+				gboolean extend = gtk_get_current_event_state (&state)
+					&& (state & GDK_CONTROL_MASK);
 
 				e2_filestore_disable_refresh ();
 				//wait until any current re-creation is finished
-				WAIT_FOR_REFRESH(curr_view)
+				WAIT_FOR_REFRESH(data->view)
 
-				model = curr_view->model;
+				model = data->view->model;
 				if (gtk_tree_model_get_iter_first (model, &iter))
 				{	//it's not empty
 					FileInfo *info;
 					e2_window_set_cursor (GDK_WATCH);
 
-					GtkTreeSelection *sel = curr_view->selection;
-					if (state == 0)
+					GtkTreeSelection *sel = data->view->selection;
+					if (!extend)
 						gtk_tree_selection_unselect_all (sel);	//start with clean slate
 
 					do
 					{
 						gtk_tree_model_get (model, &iter, FINFO, &info, -1);
-					//note that the pattern string may be altered, but is supposed to be constant ?
-						gboolean selectme = FALSE;
-						if (choices.name_filter.use)
-							selectme = selectme || _e2p_glob_match_name (info, &choices);
-						if (choices.size_filter.use)
-							selectme = selectme || _e2p_glob_match_size (info, &choices);
-						if (choices.date_filter.use)
-							selectme = selectme || _e2p_glob_match_date (info, &choices);
+						//like for filters, all of the enabled criteria need to be met
+						gboolean selectme =
+							(!choices.name_filter.use || _e2p_glob_match_name (info, &choices))
+						 && (!choices.size_filter.use || _e2p_glob_match_size (info, &choices))
+						 && (!choices.date_filter.use || _e2p_glob_match_date (info, &choices));
 						if (selectme)
 							gtk_tree_selection_select_iter (sel, &iter);
 					} while (gtk_tree_model_iter_next (model, &iter));
@@ -476,6 +472,7 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 					e2_window_set_cursor (GDK_LEFT_PTR);
 				}
 				e2_filestore_enable_refresh ();
+				g_free (choices.name_filter.pattern);
 			}
 			NEEDOPENBGL
 		}
@@ -501,6 +498,7 @@ static gboolean _e2p_glob (gpointer from, E2_ActionRuntime *art)
 	gchar *utf;
 
 	E2_PaneRuntime *rt = e2_pane_get_runtime (from, art->data, NULL);
+	data.view = &rt->view;
 	//we check for selected item here, so prevent disruption
 	e2_filestore_disable_one_refresh ((rt==curr_pane)?PANEACTIVE:PANEINACTIVE);
 
@@ -620,15 +618,12 @@ static gboolean _e2p_glob (gpointer from, E2_ActionRuntime *art)
 		date_choices);
 	gtk_combo_box_set_active (GTK_COMBO_BOX (data.datop_combo), MODIFIED_SINCE);
 
+	//get & set which date format to use
+	date_index = e2_option_int_get ("date-string");
+	if (date_index > 5)
+		date_index = 0;	//out of range, use default format (should never happen)
 	if (info != NULL)
-	{
-		//get & set which date format to use
-		date_index = e2_option_int_get ("date-string");
-		if (date_index > 5)
-			date_index = 0;	//out of range, use default format (should never happen)
-
 		utf = e2_utils_get_time_string (date_format[date_index], info->statbuf.st_mtime);
-	}
 	else
 		utf = "";
 
@@ -688,6 +683,9 @@ gboolean clean_plugin (Plugin *p)
 {
 	PLUGIN_CLEAR_ACTIONS (p)
 	if (previous_pattern != NULL)
+	{
 		g_free (previous_pattern);
+		previous_pattern = NULL;
+	}
 	return ret;
 }
