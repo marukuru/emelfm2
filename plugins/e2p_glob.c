@@ -436,21 +436,23 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 			if (choices.name_filter.use || choices.size_filter.use || choices.date_filter.use)
 			{
 				GtkTreeIter iter;
-				GtkTreeModel *model = curr_view->model;
+				GtkTreeModel *model;
+				GdkModifierType state;
+
+				if (gtk_get_current_event_state (&state))
+					state &= ~GDK_CONTROL_MASK;
+				else
+					state = 0;
+
+				e2_filestore_disable_refresh ();
+				//wait until any current re-creation is finished
+				WAIT_FOR_REFRESH(curr_view)
+
+				model = curr_view->model;
 				if (gtk_tree_model_get_iter_first (model, &iter))
 				{	//it's not empty
 					FileInfo *info;
-					GdkModifierType state;
-
-					if (gtk_get_current_event_state (&state))
-						state &= ~GDK_CONTROL_MASK;
-					else
-						state = 0;
-
-					e2_filestore_disable_refresh ();
 					e2_window_set_cursor (GDK_WATCH);
-					//wait until any current re-creation is finished
-					WAIT_FOR_REFRESH(curr_view)
 
 					GtkTreeSelection *sel = curr_view->selection;
 					if (state == 0)
@@ -472,8 +474,8 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 					} while (gtk_tree_model_iter_next (model, &iter));
 
 					e2_window_set_cursor (GDK_LEFT_PTR);
-					e2_filestore_enable_refresh ();
 				}
+				e2_filestore_enable_refresh ();
 			}
 			NEEDOPENBGL
 		}

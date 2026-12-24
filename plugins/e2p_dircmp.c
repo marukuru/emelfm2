@@ -768,9 +768,8 @@ static gpointer _e2p_diff_all (gpointer thread_data)
 		e2_filestore_disable_refresh ();
 		CLOSEBGL //prevent thread-related hang!
 		e2_window_set_cursor (GDK_WATCH);
-		OPENBGL
-
 		WAIT_FOR_REFRESH(curr_view)
+		OPENBGL
 
 		gchar *curr_local, *other_local, *currpath;
 		FileInfo *info;

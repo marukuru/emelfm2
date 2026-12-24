@@ -206,15 +206,17 @@ typedef struct _E2_SelectPattern
 	gboolean negated;
 } E2_SelectPattern;
 
+//wait until any current change of the list in a view is finished
+//BGL must be closed when this is used, it's opened while waiting because the
+//thread which updates the list needs it
+//so iters, models and item-data that were found before this are not valid after it
 #define WAIT_FOR_REFRESH(view) \
-	while (TRUE) \
+	while (g_atomic_int_get (&(view)->listcontrols.refresh_working) \
+		|| g_atomic_int_get (&(view)->listcontrols.cd_working)) \
 	{ \
-		gboolean __busy; \
-		__busy = g_atomic_int_get (&view->listcontrols.refresh_working) \
-			  || g_atomic_int_get (&view->listcontrols.cd_working); \
-		if (!__busy) \
-			break; \
-		usleep (100000); \
+		OPENBGL \
+		usleep (20000); \
+		CLOSEBGL \
 	}
 
 gint e2_fileview_ext_sort (GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b,

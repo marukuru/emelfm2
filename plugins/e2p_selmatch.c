@@ -48,17 +48,20 @@ static void _e2p_selsame_reselect (GtkTreePath *tp, GtkTreeSelection *sel)
 static gboolean _e2p_select_same (gpointer from, E2_ActionRuntime *art)
 {
 	E2_PaneRuntime *rt;
-	ViewInfo *selview;
+	ViewInfo *selview, *othview;
 	GtkTreeModel *models;
 	GtkTreeIter iters;
 
 	rt = e2_pane_get_runtime (from, art->data, NULL);
 	selview = (ViewInfo *)rt;
+	othview = (rt == curr_pane) ? &other_pane->view : &curr_pane->view;
+	//both lists must remain as they are, when finished waiting
+	e2_filestore_disable_refresh ();
 	WAIT_FOR_REFRESH(selview)
+	WAIT_FOR_REFRESH(othview)
 	models = selview->model;
 	if (gtk_tree_model_get_iter_first (models, &iters))
 	{	//it's not empty
-		ViewInfo *othview;
 		GtkTreeModel *modelo;
 		GtkTreeSelection *sel;
 		GList *selpaths, *rowpath;
@@ -67,10 +70,6 @@ static gboolean _e2p_select_same (gpointer from, E2_ActionRuntime *art)
 		gboolean fullmatch, forward;
 		const gchar *seps;
 
-		e2_filestore_disable_refresh ();
-
-		othview = (rt == curr_pane) ? &other_pane->view : &curr_pane->view;
-		WAIT_FOR_REFRESH(othview)
 		selpaths = gtk_tree_selection_get_selected_rows (othview->selection, &modelo);
 		if (selpaths == NULL)
 		{
@@ -221,6 +220,7 @@ static gboolean _e2p_select_same (gpointer from, E2_ActionRuntime *art)
 
 		return TRUE;
 	}
+	e2_filestore_enable_refresh ();
 	return FALSE;
 }
 

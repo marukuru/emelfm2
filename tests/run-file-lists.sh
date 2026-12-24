@@ -19,7 +19,7 @@ for name in ('one', 'two', 'one/a.dir', 'one/b', 'one/c.dir'):
 for name in ('none', 'one.txt', 'two.txt', 'a.zip'):
     (root/'one'/name).write_text(name)
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'),
-    E2_EXTSORT_PLUGIN=os.path.abspath('objs/plugins/e2p_extsort.so'))
+    E2_PLUGINS_DIR=os.path.abspath('objs/plugins'))
 result = subprocess.run(['./emelfm2', '-c', str(root/'config'), '-1', str(root/'one'), '-2', str(root/'two'),
     '-s', 'single-instance=false', '-s', 'session-end-warning=false'],
     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)

@@ -92,6 +92,15 @@ static void run_action (const gchar *name)
 	CLOSEBGL
 }
 
+static void load_plugin (const gchar *name)
+{
+	E2P_InitData data;
+	gchar *path = g_strdup_printf ("%s/e2p_%s.so", g_getenv ("E2_PLUGINS_DIR"), name);
+	g_assert_true (e2_plugins_open_module (path, &data));
+	g_assert_nonnull (data.init (E2P_SETUP));
+	g_free (path);
+}
+
 static void check_pane (E2_PaneRuntime *active)
 {
 	g_assert_true (curr_pane == active);
@@ -208,9 +217,7 @@ static void check_extension_sort (void)
 	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
 
 	/* the plugin does the same as the pane action, also from another column */
-	E2P_InitData data;
-	g_assert_true (e2_plugins_open_module ((gchar *) g_getenv ("E2_EXTSORT_PLUGIN"), &data));
-	g_assert_nonnull (data.init (E2P_SETUP));
+	load_plugin ("extsort");
 	run_action ("filelist.sort_by_ext");
 	expect_order (ascending);
 	run_action ("filelist.sortsize");
@@ -223,6 +230,116 @@ static void check_extension_sort (void)
 	run_action ("filelist.sortname");
 	run_action ("filelist.sortname");
 	expect_order ("a.dir b c.dir a.zip none one.txt two.txt");
+}
+
+/* Select the items whose names are among the space-separated ones */
+static void select_names (ViewInfo *view, const gchar *names)
+{
+	gchar **wanted = g_strsplit (names, " ", -1);
+	GtkTreeIter iter;
+	gtk_tree_selection_unselect_all (view->selection);
+	g_assert_true (gtk_tree_model_get_iter_first (view->model, &iter));
+	do
+	{
+		FileInfo *info;
+		gchar **name;
+		gtk_tree_model_get (view->model, &iter, FINFO, &info, -1);
+		for (name = wanted; *name != NULL; name++)
+			if (strcmp (*name, info->filename) == 0)
+				gtk_tree_selection_select_iter (view->selection, &iter);
+	} while (gtk_tree_model_iter_next (view->model, &iter));
+	g_strfreev (wanted);
+}
+
+static void expect_selected (ViewInfo *view, const gchar *expected)
+{
+	GString *names = g_string_new (NULL);
+	GtkTreeModel *model;
+	GList *rows = gtk_tree_selection_get_selected_rows (view->selection, &model), *row;
+	for (row = rows; row != NULL; row = row->next)
+	{
+		GtkTreeIter iter;
+		FileInfo *info;
+		g_assert_true (gtk_tree_model_get_iter (model, &iter, row->data));
+		gtk_tree_model_get (model, &iter, FINFO, &info, -1);
+		g_string_append_printf (names, "%s%s", (names->len > 0) ? " " : "", info->filename);
+		gtk_tree_path_free (row->data);
+	}
+	g_list_free (rows);
+	g_assert_cmpstr (names->str, ==, expected);
+	g_string_free (names, TRUE);
+}
+
+/* A thread which works on a list needs the display lock before it's finished */
+static gpointer finish_work (gpointer working)
+{
+	g_usleep (100000);
+	CLOSEBGL
+	g_atomic_int_set ((gint *) working, 0);
+	OPENBGL
+	return NULL;
+}
+
+static GThread *start_work (ViewInfo *view)
+{
+	gint *working = (gint *) &view->listcontrols.refresh_working;
+	alarm (10);	/* don't wait forever */
+	while (!g_atomic_int_compare_and_exchange (working, 0, 1))
+		pump ();
+	return g_thread_new ("work", finish_work, working);
+}
+
+static void expect_no_work (ViewInfo *view, GThread *thread)
+{
+	g_assert_cmpint (g_atomic_int_get (&view->listcontrols.refresh_working), ==, 0);
+	g_thread_join (thread);
+	alarm (0);
+}
+
+/* Actions which handle whole lists wait until a refresh is finished */
+static void check_actions_during_refresh (void)
+{
+	ViewInfo *view = &app.pane1.view;
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	GThread *thread;
+	select_names (view, "one.txt");
+	thread = start_work (view);
+	run_action ("filelist.select_type");
+	expect_no_work (view, thread);
+	expect_selected (view, "one.txt two.txt");
+
+	load_plugin ("tag");
+	select_names (view, "b two.txt");
+	thread = start_work (view);
+	run_action ("file.tag");
+	expect_no_work (view, thread);
+	select_names (view, "one.txt");
+	thread = start_work (view);
+	run_action ("filelist.retag");
+	expect_no_work (view, thread);
+	expect_selected (view, "b two.txt");
+
+	load_plugin ("selmatch");
+	create (&app.pane2.view, "none");
+	run_action ("panes.refresh");
+	do
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+		select_names (&app.pane2.view, "none");
+	} while (busy (&app.pane2.view)
+		|| gtk_tree_selection_count_selected_rows (app.pane2.view.selection) == 0);
+	thread = start_work (view);
+	run_action ("filelist.selmatch");
+	expect_no_work (view, thread);
+	expect_selected (view, "none");
+	select_names (view, "b");
+	thread = start_work (&app.pane2.view);
+	run_action ("filelist.selmatch");
+	expect_no_work (&app.pane2.view, thread);
+	expect_selected (view, "none");
+	gtk_tree_selection_unselect_all (view->selection);
+	delete (&app.pane2.view, "none");
 }
 
 static void sort_by_size (void)
@@ -489,6 +606,7 @@ static const struct
 	{"switching to a pane whose directory is gone", check_switch_to_missing_directory},
 	{"sorting by extension", check_extension_sort},
 	{"sorting during a refresh", check_sort_during_refresh},
+	{"actions during a refresh", check_actions_during_refresh},
 	{"names of all types of items", check_item_types},
 	{"long and invalid dates", check_dates},
 	{"dates and periods for filters", check_filter_dates},

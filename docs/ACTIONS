@@ -151,14 +151,14 @@ file.foreach			N	run an entered command on each selecte item
 file.mvbar				N	move selected items with a progress bar and stop/pause potential
 file.copy_name			N	copy names, or (with <Shift>) paths, of selected items to clipboard (with <Control> with a newline between each); arguments bash or bash-lines copy Bash-quoted full paths separated by spaces or newlines
 file.pack				N	create an archive including the selected items
-file.retag				N	re-select any previously-logged item(s) now in active pane
-file.tag				N	log selected item(s) in active pane
+file.tag				O	log selected item(s) in a pane Arg may be 1 or 2 or missing
 file.timeset			N	change atime, mtime or (if root user) ctime of selected items
 file.shred				N	overwrite/obfuscate, then delete, selected item(s) from active pane
 file.unpack				N	unpack an archive into a temporary directory
 file.view_with_plugin	N	open first selected item with internal viewer (same as internal action)
-fllelist.glob			O	select (with <Control> extra) items using rules similar to filepane filters Arg may be 1 or 2 or missing
+filelist.glob			O	select (with <Control> extra) items using rules similar to filepane filters Arg may be 1 or 2 or missing
 filelist.sort_by_ext	O	sort filelist by filename extension Arg may be 1 or 2 or missing
+filelist.retag			O	re-select any previously-logged item(s) now in a pane Arg may be 1 or 2 or missing
 filelist.selmatch       O   select items already selected in the other pane Arg may be 1 or 2 or missing
 filelist.thumbs			O	open thumbnails dialog for a pane Arg may be 1 or 2 or missing
 panes.compare			N	select items in active pane which are matched in inactive pane
