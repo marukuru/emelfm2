@@ -945,13 +945,21 @@ void e2_dialog_resize (GtkWidget *dialog, gfloat factor)
 /**
 @brief set dialog window cursor to @a type
 Expects BGL on/active
-@param dialog the affected dialog widget
+@param dialog the affected dialog widget, nothing is done if that has no window (yet)
 @param type enumerator of desired cursor type
 
 @return
 */
 void e2_dialog_set_cursor (GtkWidget *dialog, GdkCursorType type)
 {
+#ifdef USE_GTK2_14
+	GdkWindow *window = gtk_widget_get_window (dialog);
+#else
+	GdkWindow *window = dialog->window;
+#endif
+	if (window == NULL)
+		return;
+
 	GdkCursor *cursor;
 #ifdef USE_GTK3_16
 	GdkDisplay *display = gdk_display_get_default ();
@@ -959,13 +967,7 @@ void e2_dialog_set_cursor (GtkWidget *dialog, GdkCursorType type)
 #else
 	cursor = gdk_cursor_new (type);
 #endif
-	gdk_window_set_cursor (
-#ifdef USE_GTK2_14
-		gtk_widget_get_window (dialog),
-#else
-		dialog->window,
-#endif
-		cursor);
+	gdk_window_set_cursor (window, cursor);
 #ifdef USE_GTK3_0
 	g_object_unref (G_OBJECT (cursor));
 #else

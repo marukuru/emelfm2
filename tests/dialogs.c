@@ -1,4 +1,5 @@
 /* Dialogs which are about an item show its name as it is. */
+#define _GNU_SOURCE
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
@@ -9,6 +10,8 @@
 #include "e2_option.h"
 #include "e2_plugins.h"
 #include "e2_task.h"
+#include <dirent.h>
+#include <dlfcn.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -20,6 +23,17 @@ extern pthread_mutex_t task_mutex;
 /* What the next dialog is expected to show */
 static const gchar *expected;
 static guint finished;
+
+/* Microseconds, for each directory of the test */
+static gint read_delay;
+
+DIR *opendir (const char *path)
+{
+	DIR *(*original) (const char *) = dlsym (RTLD_NEXT, "opendir");
+	if (strstr (path, "emelfm2-dialogs") != NULL)
+		g_usleep (g_atomic_int_get (&read_delay));
+	return original (path);
+}
 
 /* Expects BGL closed, like all functions here */
 static void pump (void)
@@ -87,6 +101,26 @@ static GtkWidget *current_dialog (void)
 	return dialog;
 }
 
+/* Also those which aren't shown (any more) */
+static guint count_dialogs (void)
+{
+	guint count = 0;
+	GList *windows = gtk_window_list_toplevels (), *window;
+	for (window = windows; window != NULL; window = window->next)
+		if (GTK_IS_DIALOG (window->data))
+			count++;
+	g_list_free (windows);
+	return count;
+}
+
+static void send_event (GtkWidget *window, GdkEventType type)
+{
+	GdkEvent *event = gdk_event_new (type);
+	event->any.window = g_object_ref (gtk_widget_get_window (window));
+	gtk_main_do_event (event);
+	gdk_event_free (event);
+}
+
 /* The dialogs may have a main loop of their own, or belong to another thread */
 static gboolean finish_dialog (gpointer unused)
 {
@@ -118,8 +152,12 @@ static gboolean toggle_hidden (gpointer unused)
 	CLOSEBGL
 	if (clicks < 2)
 	{
-		gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
-		clicks++;
+		GtkWidget *button = find_button (dialog, "Hidden");
+		if (gtk_widget_is_sensitive (button))
+		{
+			gtk_button_clicked (GTK_BUTTON (button));
+			clicks++;
+		}
 	}
 	else
 		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
@@ -233,6 +271,98 @@ static void check_buttons (void)
 	}
 }
 
+static GtkTreeView *find_tree (GtkWidget *widget)
+{
+	GtkTreeView *tree = NULL;
+	if (GTK_IS_TREE_VIEW (widget))
+		tree = GTK_TREE_VIEW (widget);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && tree == NULL; child = child->next)
+			tree = find_tree (child->data);
+		g_list_free (children);
+	}
+	return tree;
+}
+
+static gboolean match_name (GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer data)
+{
+	const gchar **wanted = data;
+	gchar *name;
+	gtk_tree_model_get (model, iter, 0, &name, -1);
+	if (g_strcmp0 (name, *wanted) == 0)
+		*wanted = NULL;
+	g_free (name);
+	return *wanted == NULL;
+}
+
+static gboolean has_row (GtkTreeView *tree, const gchar *name)
+{
+	gtk_tree_model_foreach (gtk_tree_view_get_model (tree), match_name, &name);
+	return name == NULL;
+}
+
+static GtkWidget *open_tree (void)
+{
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	OPENBGL
+	g_assert_true (e2_action_run_simple_from ("pane.tree", NULL, app.main_window));
+	CLOSEBGL
+	GtkWidget *dialog;
+	while ((dialog = current_dialog ()) == NULL)
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	return dialog;
+}
+
+/* The directory tree can be used while another thread reads the directories */
+static void check_tree (void)
+{
+	guint i, count = count_dialogs ();
+	GtkWidget *dialog;
+	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
+	g_atomic_int_set (&read_delay, 50000);
+	for (i = 0; i < 3; i++)
+	{
+		dialog = open_tree ();
+		if (i == 0)
+			gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
+		if (i == 1)
+			send_event (dialog, GDK_DELETE);
+		else
+			gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+		while (count_dialogs () > count)
+		{
+			g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+			pump ();
+		}
+	}
+	g_atomic_int_set (&read_delay, 0);
+
+	dialog = open_tree ();
+	GtkTreeView *tree = find_tree (dialog);
+	GtkTreeSelection *selection = gtk_tree_view_get_selection (tree);
+	while (!gtk_tree_selection_get_selected (selection, NULL, NULL))
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	g_assert_true (has_row (tree, "one"));
+	g_assert_false (has_row (tree, ".hidden"));
+	for (i = 0; i < 2; i++)
+	{
+		gtk_tree_selection_unselect_all (selection);
+		gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
+		g_assert_true (has_row (tree, "one"));
+		g_assert_true (has_row (tree, ".hidden") == (i == 0));
+	}
+	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+	g_assert_cmpuint (count_dialogs (), ==, count);
+}
+
 /* Prompts in commands of the user */
 static void check_prompts (void)
 {
@@ -296,6 +426,7 @@ static const struct
 {
 	{"names in dialogs", check_items},
 	{"buttons in dialogs", check_buttons},
+	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
 	{"labels from the user", check_labels},
 };

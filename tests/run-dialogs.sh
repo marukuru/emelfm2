@@ -9,7 +9,7 @@ ${CC:-cc} -shared -fPIC -Wno-deprecated-declarations -fcommon -D_FILE_OFFSET_BIT
     -Isrc -Isrc/actions -Isrc/build -Isrc/command -Isrc/command/complete \
     -Isrc/config -Isrc/dialogs -Isrc/filesystem -Isrc/utils \
     $(pkg-config --cflags "$gtk_package") tests/dialogs.c \
-    $(pkg-config --libs "$gtk_package") -o "$test_dir/test.so"
+    $(pkg-config --libs "$gtk_package") -ldl -o "$test_dir/test.so"
 export E2_DIALOGS_TEST="$test_dir"
 LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_MODULE_DIR="$test_dir" GSETTINGS_BACKEND=memory \
     dbus-run-session -- xvfb-run -a python3 - <<'PY'
@@ -17,6 +17,7 @@ import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_DIALOGS_TEST'])
 for name in ('one', 'two'):
     (root/name).mkdir()
+(root/'one'/'.hidden').mkdir()
 (root/'one'/'100%s & <b>%n.txt').write_text('text')
 # Overwrite freed memory, to detect use of that also in the libraries
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), G_SLICE='always-malloc', MALLOC_PERTURB_='165',

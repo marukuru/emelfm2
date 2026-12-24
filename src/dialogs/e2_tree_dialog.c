@@ -81,8 +81,10 @@ typedef struct _E2_TreeDialogRuntime
 #endif
 	GHashTable *dirhash;	//for contructing dependencies when store is filled
 	ViewInfo *view;			//data for displayed file pane
-	gchar *opendir;			//path of dir from which to shallow-scan
-	pthread_t threadID;		//ID of cancellable thread doing a treewalk
+	GtkWidget *filelist;	//treeview of that pane, or NULL after it's been destroyed
+	//these are accessed only when BGL is closed
+	gboolean filling;		//TRUE while a thread creates the dialog's initial content
+	gboolean closed;		//TRUE if the dialog was closed meanwhile, that thread will clean up
 //	inodata *itable[256];	//NULL-terminated circular array of data structs, for preventing symlink circularity
 } E2_TreeDialogRuntime;
 
@@ -588,26 +590,22 @@ static GtkTreePath *_e2_treedlg_infill (GtkTreeStore *store,
 	return tp;
 }
 /**
-@brief callback function for recursive directory scanning
-This is called for each directory and non-hanging link to a directory in the
-filesystem tree.
+@brief process a directory which was found by the treewalker
 Any hidden dir will be shown despite the flag for showing hidden items, if
 such dir has non-hidden descendant(s).
-The treewalk has been setup for breadth-first, dirs only operation
-@param dirpath localised string, absolute path of discovered directory, no trailer
-@param statptr pointer to struct stat with info about @a dirpath
-@param status one of the treewalker-function status codes
+Expects BGL closed
+@param dirpath writable utf-8 string, absolute path of discovered directory, no trailer
+@param status one of the treewalker-function status codes, E2TW_DNR for each unreadable directory
 @param rt pointer to data struct for the dialog
 
 @return E2TW_CONTINUE on success, others as appropriate
 */
-static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
-	const struct stat *statptr, E2_TwStatus status, E2_TreeDialogRuntime *rt)
+static E2_TwResult _e2_treedlg_process_dir (gchar *dirpath, E2_TwStatus status,
+	E2_TreeDialogRuntime *rt)
 {
 	E2_TwResult retval;
 	gboolean colored;
 	GDKCOLOR *foreground;
-	E2_ERR_DECLARE
 
 	retval = E2TW_CONTINUE;	//default to ok result
 
@@ -618,26 +616,14 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 #ifndef ENABLE_FULL_TREE
 		case E2TW_DL:	//directory, not opened due to tree-depth limit (=2)
 #endif
-			if (!e2_fs_access (dirpath, R_OK E2_ERR_PTR()))	//want X_OK too ?
-			{
-				//add normal item to treestore, if needed
-				colored = FALSE;
-				foreground = NULL;	//default_color;
-				break;
-			}
-#ifdef E2_VFS
-			else
-			{
-#ifdef E2_VFSTMP
-				//FIXME handle error
-#endif
-				E2_ERR_CLEAR
-			}
-#endif
+			//add normal item to treestore, if needed
+			colored = FALSE;
+			foreground = NULL;	//default_color;
+			break;
 #ifdef ENABLE_FULL_TREE
 		case E2TW_DL:	//directory, not opened due to tree-depth limit
 #endif
-		case E2TW_DNR:	//unreadable directory has been handled when it's 1st reported, so color is correct
+		case E2TW_DNR:	//unreadable directory
 		case E2TW_DM:	//directory, not opened due to different file system
 		case E2TW_NS:	//un-statable item (for which, error is reported upstream)
 						//Can usefully return only CONTINUE or STOP to the treewalker in this case
@@ -699,7 +685,7 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 		if (!strcmp (dirpath, G_DIR_SEPARATOR_S))
 			return retval;
 
-		gchar *lastseg = strrchr (VPSTR (dirpath), G_DIR_SEPARATOR);
+		gchar *lastseg = strrchr (dirpath, G_DIR_SEPARATOR);
 		if (lastseg != NULL)	//should always succeed
 		{
 #ifdef STRICT_HIDE
@@ -736,7 +722,7 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 				}
 #endif
 				const gchar *parentpath;
-				if (lastseg == VPSTR (dirpath))
+				if (lastseg == dirpath)
 				{
 #ifdef E2_VFSTMP
 //FIXME alternate tree roots ?
@@ -746,12 +732,12 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 				else
 				{
 					*lastseg = '\0';
-					parentpath = VPCSTR (dirpath);
+					parentpath = dirpath;
 				}
 				//confirm that parent path is already in treestore
-				if ((ref = g_hash_table_lookup (rt->dirhash, parentpath)) != NULL)
-					tp = gtk_tree_row_reference_get_path (ref);
-				else
+				ref = g_hash_table_lookup (rt->dirhash, parentpath);
+				tp = (ref != NULL) ? gtk_tree_row_reference_get_path (ref) : NULL;
+				if (tp == NULL)
 					//initial entry, or probably hidden and not sofar displayed
 					//due to FALSE show-hidden flag
 					//add a node corresponding to parentpath
@@ -760,16 +746,17 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 				*lastseg = G_DIR_SEPARATOR;	//reinstate possibly-clobbered separator
 
 				GtkTreeModel *model = GTK_TREE_MODEL (rt->store);
-				if (gtk_tree_model_get_iter (model, &parent, tp))
+				gboolean found = gtk_tree_model_get_iter (model, &parent, tp);
+				gtk_tree_path_free (tp);
+				if (found)
 				{
-					gchar *local, *utf, *key;
+					gchar *name, *key;
 					//store data for the item
-					local = lastseg + sizeof(gchar);
-					utf = F_FILENAME_FROM_LOCALE (local);
+					name = lastseg + sizeof(gchar);
 #ifdef USE_GTK2_8
-					key = g_utf8_collate_key_for_filename (utf, -1);
+					key = g_utf8_collate_key_for_filename (name, -1);
 #else
-					key = g_utf8_collate_key (utf, -1);
+					key = g_utf8_collate_key (name, -1);
 #endif
 					//append new segment to parent's children
 #ifdef USE_GTK2_10
@@ -779,7 +766,7 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 					//populate it
 					gtk_tree_store_set (rt->store, &iter,
 #endif
-						DIRNAME, utf,
+						DIRNAME, name,
 						DIRKEY, key,
 						TXTSET, colored,
 						TXTCOLOR, foreground,
@@ -788,13 +775,12 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 #endif
 						-1);
 
-					F_FREE (utf, local);
 					g_free (key);
 
 					//remember this new addition
 					tp = gtk_tree_model_get_path (model, &iter);
 					ref = gtk_tree_row_reference_new (model, tp);
-					g_hash_table_insert (rt->dirhash, g_strdup (VPSTR(dirpath)), ref);
+					g_hash_table_insert (rt->dirhash, g_strdup (dirpath), ref);
 					gtk_tree_path_free (tp);
 				}
 				else
@@ -807,7 +793,7 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 				//get parent iter
 				GtkTreeIter parent;
 				const gchar *parentpath;
-				if (lastseg == VPSTR (dirpath))
+				if (lastseg == dirpath)
 				{
 #ifdef E2_VFSTMP
 //FIXME alternate tree roots ?
@@ -817,14 +803,14 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 				else
 				{
 					*lastseg = '\0';
-					parentpath = VPCSTR (dirpath);
+					parentpath = dirpath;
 				}
 				//confirm that parent path is already in treestore
 				GtkTreePath	*tp;
 				GtkTreeRowReference *ref;
-				if ((ref = g_hash_table_lookup (rt->dirhash, parentpath)) != NULL)
-					tp = gtk_tree_row_reference_get_path (ref);
-				else
+				ref = g_hash_table_lookup (rt->dirhash, parentpath);
+				tp = (ref != NULL) ? gtk_tree_row_reference_get_path (ref) : NULL;
+				if (tp == NULL)
 					//initial entry, or probably hidden and not sofar displayed
 					//due to FALSE show-hidden flag
 					//add a node corresponding to parentpath
@@ -858,67 +844,74 @@ static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
 	return retval;  //must report (some/all?) errors, else it keeps trying & hangs
 }
 
-#ifdef ENABLE_FULL_TREE
 /**
-@brief thread-function to initiate a full treewalk
-@param rt pointer to dialog data
-@return pointerised TRUE/FALSE reflecting the result of the treewalk
-*/
-static gpointer _e2_treedlg_do_full_scan (E2_TreeDialogRuntime *rt)
-{
-	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
-	pthread_setcanceltype (PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-#ifdef E2_VFS
-	VPATH ddata = { G_DIR_SEPARATOR_S, NULL };
-#endif
-	gboolean success =
-#ifdef E2_VFS
-		e2_fs_tw (&ddata, _e2_treedlg_twcb_scan, rt, -1,
-#else
-		e2_fs_tw (G_DIR_SEPARATOR_S, _e2_treedlg_twcb_scan, rt, -1,
-#endif
-#ifdef WARNBADS
-			E2TW_QT |
-#else
-			E2TW_XQT |
-#endif
-			E2TW_ONLYDIR E2_ERR_NONE());
-	return GINT_TO_POINTER (success);
-}
-#endif
-/**
-@brief thread-function to initiate a shallow (2-level) treewalk
-@param rt pointer to dialog data
-@return pointerised TRUE/FALSE reflecting the result of the treewalk
-*/
-static gpointer _e2_treedlg_do_shallow_scan (E2_TreeDialogRuntime *rt)
-{
-	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
-	pthread_setcanceltype (PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-#ifdef E2_VFS
-	VPATH ddata = { rt->opendir, rt->view->spacedata };
-#endif
-	gboolean success =
-#ifdef E2_VFS
-		e2_fs_tw (&ddata, _e2_treedlg_twcb_scan, rt, 2,
-#else
-		e2_fs_tw (rt->opendir, _e2_treedlg_twcb_scan, rt, 2,
-#endif
-#ifdef WARNBADS
-			E2TW_QT |
-#else
-			E2TW_XQT |
-#endif
-			E2TW_ONLYDIR E2_ERR_NONE());
+@brief callback function for recursive directory scanning
+This is called for each directory and non-hanging link to a directory in the
+filesystem tree. The treewalk has been setup for breadth-first, dirs only operation
+Expects BGL open
+@param dirpath localised string, absolute path of discovered directory, no trailer
+@param statptr pointer to struct stat with info about @a dirpath
+@param status one of the treewalker-function status codes
+@param rt pointer to data struct for the dialog
 
-	return GINT_TO_POINTER (success);
+@return E2TW_CONTINUE on success, others as appropriate
+*/
+static E2_TwResult _e2_treedlg_twcb_scan (VPATH *dirpath,
+	const struct stat *statptr, E2_TwStatus status, E2_TreeDialogRuntime *rt)
+{
+	if ((status == E2TW_DRR || status == E2TW_D || status == E2TW_DL)
+		&& e2_fs_access (dirpath, R_OK E2_ERR_NONE()))	//want X_OK too ?
+			status = E2TW_DNR;
+
+	gchar *utf = F_FILENAME_FROM_LOCALE (VPSTR (dirpath));
+	//the store may be connected to the treeview
+	CLOSEBGL
+	E2_TwResult retval = (rt->closed) ? E2TW_STOP :
+		_e2_treedlg_process_dir (utf, status, rt);
+	OPENBGL
+	F_FREE (utf, VPSTR (dirpath));
+	return retval;
+}
+/**
+@brief add directories in @a dirpath to the store
+BGL is opened while the filesystem is read, as that may be slow
+Expects BGL closed
+@param dirpath absolute utf-8 path-string
+@param depth no. of levels to scan, or -1
+@param rt pointer to data struct for the dialog
+
+@return
+*/
+static void _e2_treedlg_scan (gchar *dirpath, gint depth, E2_TreeDialogRuntime *rt)
+{
+	gchar *local = F_FILENAME_TO_LOCALE (dirpath);
+#ifdef E2_VFS
+	VPATH ddata = { local, rt->view->spacedata };
+#endif
+	OPENBGL
+	if (!e2_fs_tw (
+#ifdef E2_VFS
+		&ddata,
+#else
+		local,
+#endif
+		_e2_treedlg_twcb_scan, rt, depth,
+#ifdef WARNBADS
+		E2TW_QT |
+#else
+		E2TW_XQT |
+#endif
+		E2TW_ONLYDIR E2_ERR_NONE()))
+			printd (WARN, "Error in tree-scan process");
+	CLOSEBGL
+	F_FREE (local, dirpath);
 }
 
 /**
 @brief populate empty treestore for directories-tree dialog
 Directories data are obtained and stored for all dirs in @a startpath
-This expects BGL to be closed/on
-@param startpath absolute utf-8 path-string, or NULL to use displayed dir in the pane
+This expects BGL to be closed/on, it's opened temporarily
+@param startpath absolute utf-8 path-string
 @param rt pointer to data struct for the dialog
 
 @return
@@ -946,25 +939,7 @@ static void	_e2_treedlg_fill_store (gchar *startpath, E2_TreeDialogRuntime *rt)
 # ifdef E2_VFSTMP
 	//FIXME vfs, and other namespaces
 # endif
-	gpointer result;
-	OPENBGL
-	if (pthread_create (&rt->threadID, NULL, _e2_treedlg_do_full_scan, rt) == 0)
-	{
-		pthread_join (thisID, &result);
-		rt->threadID = 0;
-		if (result == NULL)
-			printd (WARN, "Error in tree-scan process");
-	}
-	else
-	{
-		result = NULL;
-		printd (WARN, "Failed to create tree-scan thread");
-	}
-	CLOSEBGL
-	if (result == NULL)
-	{
-		//FIXME do what ?
-	}
+	_e2_treedlg_scan (G_DIR_SEPARATOR_S, -1, rt);
 #else
 # ifndef STRICT_HIDE
 	//when doing this expansion, we don't want to cleanup each level individually
@@ -985,14 +960,14 @@ static void	_e2_treedlg_fill_store (gchar *startpath, E2_TreeDialogRuntime *rt)
 	NEEDOPENBGL
 	_e2_treedlg_row_expanded_cb (GTK_TREE_VIEW (rt->treeview), &iter, tp, rt);
 	NEEDCLOSEBGL
+	gtk_tree_path_free (tp);
 
-	gchar *showpath = (startpath == NULL) ? rt->view->dir : startpath;
-	gchar **split = g_strsplit (showpath, G_DIR_SEPARATOR_S, -1);
+	gchar **split = g_strsplit (startpath, G_DIR_SEPARATOR_S, -1);
 	guint i, count = g_strv_length (split);
 	if (count > 1)	//should always pass for a valid startpath string
 	{
 		gchar *madepath = g_strdup ("");
-		for (i = 1; i < count; i++)
+		for (i = 1; i < count && !rt->closed; i++)
 		{
 			if (*split[i] != '\0')
 			{
@@ -1139,27 +1114,31 @@ static void _e2_treedlg_refresh_cb (GtkMenuItem *widget, E2_TreeDialogRuntime *r
 	//FIXME use filter-model and just re-filter ?
 	GtkTreeModel *model;
 	GtkTreeIter iter;
+	gchar *pathstr = NULL;	//utf-8
+	gboolean exp = TRUE;
 	NEEDCLOSEBGL
 	GtkTreeSelection *sel = gtk_tree_view_get_selection (GTK_TREE_VIEW (rt->treeview));
 	if (gtk_tree_selection_get_selected (sel, &model, &iter))
 	{
 		GtkTreePath *tp = gtk_tree_model_get_path (model, &iter);
-		gchar *pathstr = _e2_treedlg_make_path (model, tp);	//pathstr = utf-8
-		gboolean exp = gtk_tree_view_row_expanded (GTK_TREE_VIEW (rt->treeview), tp);
-#ifndef ENABLE_FULL_TREE
-		g_hash_table_destroy (rt->dirhash);
-#endif
-		//disconnect view from model to minimise visual disruption and speedup
-		g_object_ref (G_OBJECT (rt->store));
-		gtk_tree_view_set_model (GTK_TREE_VIEW (rt->treeview), NULL);
-		gtk_tree_store_clear (rt->store);
-		_e2_treedlg_fill_store (pathstr, rt);	//re-attaches model
-		//expand to former position
-		_e2_treedlg_show_path (pathstr, exp, rt);
-		g_object_unref (G_OBJECT (rt->store));
+		pathstr = _e2_treedlg_make_path (model, tp);
+		exp = gtk_tree_view_row_expanded (GTK_TREE_VIEW (rt->treeview), tp);
 		gtk_tree_path_free (tp);
-		g_free (pathstr);
 	}
+	if (pathstr == NULL)
+		pathstr = g_strdup (rt->view->dir);
+#ifndef ENABLE_FULL_TREE
+	g_hash_table_destroy (rt->dirhash);
+#endif
+	//disconnect view from model to minimise visual disruption and speedup
+	g_object_ref (G_OBJECT (rt->store));
+	gtk_tree_view_set_model (GTK_TREE_VIEW (rt->treeview), NULL);
+	gtk_tree_store_clear (rt->store);
+	_e2_treedlg_fill_store (pathstr, rt);	//re-attaches model
+	//expand to former position
+	_e2_treedlg_show_path (pathstr, exp, rt);
+	g_object_unref (G_OBJECT (rt->store));
+	g_free (pathstr);
 	NEEDOPENBGL
 }
 #ifndef STRICT_HIDE
@@ -1192,6 +1171,8 @@ static void _e2_treedlg_toggle_strict_cb (GtkMenuItem *menuitem, E2_TreeDialogRu
 static void _e2_treedlg_show_context_menu (GtkWidget *treeview,
 	guint event_button, gint event_time, E2_TreeDialogRuntime *rt)
 {
+	if (rt->filling)
+		return;	//there's no content yet
 	GtkTreeView *tvw = GTK_TREE_VIEW (treeview);
 	GtkTreeSelection *sel = gtk_tree_view_get_selection (tvw);
 	GtkWidget *menu = e2_menu_get ();
@@ -1338,7 +1319,7 @@ static void _e2_treedlg_row_activated_cb (
 If the expanded row is not 'ready', check each child dir there. Any child not
 'scanned', will be scanned and marked as such.
 Downstream code expects @a treeview to be connected to a treemodel
-This expects BGL to be closed, and the dialog window must exist
+This expects BGL to be closed, it's opened temporarily
 @param treeview the object on which the signal was emitted
 @param iter the tree iter of the expanded row
 @param path tree path that points to the row
@@ -1355,12 +1336,7 @@ static void _e2_treedlg_row_expanded_cb (GtkTreeView *treeview, GtkTreeIter *ite
 	if (!(iterflags & E2_TRDLG_GRANDSCANNED))
 	{	//expanded row is not 'ready' to be expanded
 		NEEDCLOSEBGL
-//#ifdef USE_GTK2_14
-//		if (gtk_widget_get_window (rt->dialog) != NULL)
-//#else
-//		if (GDK_IS_WINDOW (rt->dialog->window)) if window created after view, at opening
-//#endif
-			e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
+		e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
 		//almost certainly ok without reference, as any addtions are later in the store, but ...
 		GtkTreeRowReference *ref = gtk_tree_row_reference_new (model, path);
 #ifdef DEBUG_MESSAGES
@@ -1387,27 +1363,7 @@ static void _e2_treedlg_row_expanded_cb (GtkTreeView *treeview, GtkTreeIter *ite
 		if (wasnot_hidden)
 			rt->show_hidden = TRUE;
 #endif
-		rt->opendir = thisdir;
-		gpointer result;
-		OPENBGL
-		if (pthread_create (&rt->threadID, NULL,
-			(void*(*)(void*))_e2_treedlg_do_shallow_scan, rt) == 0)
-		{
-			pthread_join (rt->threadID, &result);
-			rt->threadID = 0;
-			if (result == NULL)
-				printd (WARN, "Error in tree-scan process");
-		}
-		else
-		{
-			result = NULL;
-			printd (WARN, "Failed to create tree-scan thread");
-		}
-		CLOSEBGL
-		if (result == NULL)
-		{
-			//FIXME do what ?
-		}
+		_e2_treedlg_scan (thisdir, 2, rt);
 
 		if (G_LIKELY(ref != NULL))
 		{
@@ -1448,12 +1404,7 @@ static void _e2_treedlg_row_expanded_cb (GtkTreeView *treeview, GtkTreeIter *ite
 //	gtk_tree_view_set_model (GTK_TREE_VIEW (rt->treeview), model);
 //	g_object_unref (G_OBJECT (rt->store)); //see above
 
-//#ifdef USE_GTK2_14
-//		if (gtk_widget_get_window (rt->dialog) != NULL)
-//#else
-//		if (GDK_IS_WINDOW (rt->dialog->window))
-//#endif
-			e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
+		e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
 
 		NEEDOPENBGL
 	}
@@ -1473,11 +1424,44 @@ static void _e2_treedlg_destroy_cb (
 #endif
 	E2_TreeDialogRuntime *rt)
 {
-	g_signal_handlers_disconnect_by_func ((gpointer)rt->dialog,
-		_e2_treedlg_response_cb, rt); //no double-handling
+	rt->filelist = NULL;	//no disconnection
 	NEEDOPENBGL
 	_e2_treedlg_response_cb (GTK_DIALOG (rt->dialog), 0, rt);
 	NEEDCLOSEBGL
+}
+/**
+@brief remember settings of a directory-tree dialog, then destroy it and its data
+Expects BGL closed
+@param rt pointer to data struct for the dialog, freed here
+
+@return
+*/
+static void _e2_treedlg_cleanup (E2_TreeDialogRuntime *rt)
+{
+#ifndef ENABLE_FULL_TREE
+	if (rt->dirhash != NULL)
+		g_hash_table_destroy (rt->dirhash);
+#endif
+	show_hidden = rt->show_hidden;	//backups for later used this session
+#ifndef STRICT_HIDE
+	strict_hide = rt->strict_hide;
+#endif
+#ifdef USE_GTK2_18
+	GtkAllocation alloc;
+	gtk_widget_get_allocation (rt->dialog, &alloc);
+	window_width = alloc.width;
+	window_height = alloc.height;
+#else
+	window_width = rt->dialog->allocation.width;
+	window_height = rt->dialog->allocation.height;
+#endif
+	//FIXME use relevant container box
+	if (rt->filelist != NULL)
+		g_signal_handlers_disconnect_by_func ((gpointer)rt->filelist,
+			_e2_treedlg_destroy_cb, rt);
+	gtk_widget_destroy (rt->dialog);
+
+	DEALLOCATE (E2_TreeDialogRuntime, rt);
 }
 /**
 @brief handle button click, window-close etc for directory-tree dialog
@@ -1495,6 +1479,8 @@ static void _e2_treedlg_response_cb (GtkDialog *dialog, gint response,
 	switch (response)
 	{
 		case E2_RESPONSE_USER1: //toggle display of hidden items
+			if (rt->filling)
+				break;
 			rt->show_hidden = !rt->show_hidden;
 			NEEDOPENBGL
 			_e2_treedlg_refresh_cb (NULL, rt);	//do the content before changing button
@@ -1504,35 +1490,10 @@ static void _e2_treedlg_response_cb (GtkDialog *dialog, gint response,
 			break;
 		default:
 			gtk_widget_hide (rt->dialog);
-			if (rt->threadID != 0)
-			{
-				pthread_cancel (rt->threadID);
-				usleep (20000);
-			}
-
-#ifndef ENABLE_FULL_TREE
-			if (rt->dirhash != NULL)
-				g_hash_table_destroy (rt->dirhash);
-#endif
-			show_hidden = rt->show_hidden;	//backups for later used this session
-#ifndef STRICT_HIDE
-			strict_hide = rt->strict_hide;
-#endif
-#ifdef USE_GTK2_18
-			GtkAllocation alloc;
-			gtk_widget_get_allocation (rt->dialog, &alloc);
-			window_width = alloc.width;
-			window_height = alloc.height;
-#else
-			window_width = rt->dialog->allocation.width;
-			window_height = rt->dialog->allocation.height;
-#endif
-			//FIXME use relevant container box
-			g_signal_handlers_disconnect_by_func ((gpointer)rt->view->treeview,
-				_e2_treedlg_destroy_cb, rt);
-			gtk_widget_destroy (rt->dialog);
-
-			DEALLOCATE (E2_TreeDialogRuntime, rt);
+			if (rt->filling)
+				rt->closed = TRUE;	//the thread which does that still needs the data
+			else
+				_e2_treedlg_cleanup (rt);
 			break;
 	}
 	NEEDOPENBGL
@@ -1547,10 +1508,15 @@ This is a thread function
 */
 static gpointer _e2_tree_dialog_run (ViewInfo *view)
 {
+	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
 	printd (DEBUG, "create tree dialog");
-	E2_TreeDialogRuntime *rt = ALLOCATE (E2_TreeDialogRuntime);
+	E2_TreeDialogRuntime *rt = ALLOCATE0 (E2_TreeDialogRuntime);
 	CHECKALLOCATEDWARN (rt, return NULL;);
 
+	CLOSEBGL
+	//the pane may be changed while the dialog is filled
+	gchar *startpath = g_strdup (view->dir);
+	rt->filling = TRUE;
 	rt->show_hidden = show_hidden;	//before dialog is filled CHECKME use view->show_hidden ?
 #ifndef STRICT_HIDE
 	rt->strict_hide = strict_hide;
@@ -1558,9 +1524,10 @@ static gpointer _e2_tree_dialog_run (ViewInfo *view)
 //	memset (rt->itable, 0, sizeof(rt->itable));
 
 	gchar *title = (view == &app.pane1.view) ? _("pane 1 navigator") : _("pane 2 navigator") ;
-	CLOSEBGL
 	rt->dialog = e2_dialog_create (title, NULL, (ResponseFunc)_e2_treedlg_response_cb, rt, NULL);
-	OPENBGL
+	//when the window is closed, only the response callback may destroy the dialog
+	g_signal_connect (G_OBJECT (rt->dialog), "delete-event",
+		G_CALLBACK (gtk_widget_hide_on_delete), NULL);
 	//scrolled window for the treeview
 	GtkWidget *sw = e2_widget_add_sw (
 #ifdef USE_GTK2_14
@@ -1662,11 +1629,12 @@ static gpointer _e2_tree_dialog_run (ViewInfo *view)
 		G_CALLBACK (_e2_treedlg_row_expanded_cb), rt);
 #endif
 	//dialog depends on valid ViewInfo* data
+	rt->filelist = view->treeview;
 	g_signal_connect (
 #ifdef USE_GTK3_0
-	G_OBJECT (view->treeview), //FIXME use relevant container box
+	G_OBJECT (rt->filelist), //FIXME use relevant container box
 #else
-	GTK_OBJECT (view->treeview),
+	GTK_OBJECT (rt->filelist),
 #endif
 		"destroy", G_CALLBACK(_e2_treedlg_destroy_cb), rt);
 
@@ -1675,16 +1643,24 @@ static gpointer _e2_tree_dialog_run (ViewInfo *view)
 		_("_Hidden"),
 		(rt->show_hidden) ? "hidden_noshow"E2ICONTB : "hidden_show"E2ICONTB,
 		_("Toggle display of hidden directories"), NULL, NULL);
+	gtk_widget_set_sensitive (rt->hiddenbtn, FALSE);	//not usable before the 1st fill is completed
 	E2_BUTTON_CLOSE.showflags |= E2_BTN_DEFAULT; //set default button
 
-	CLOSEBGL
 	e2_dialog_show (rt->dialog, app.main_window, 0,	&E2_BUTTON_CLOSE, NULL);
 
 	//get the dir names
-	_e2_treedlg_fill_store (NULL, rt);
-	//show and select the startup row corresponding to displayed dir
-	_e2_treedlg_show_path (rt->view->dir, TRUE, rt);
+	_e2_treedlg_fill_store (startpath, rt);
+	rt->filling = FALSE;
+	if (rt->closed)
+		_e2_treedlg_cleanup (rt);
+	else
+	{
+		gtk_widget_set_sensitive (rt->hiddenbtn, TRUE);
+		//show and select the startup row corresponding to displayed dir
+		_e2_treedlg_show_path (startpath, TRUE, rt);
+	}
 	OPENBGL
+	g_free (startpath);
 
 	return NULL;
 }
