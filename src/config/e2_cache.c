@@ -243,6 +243,31 @@ void e2_cache_int_register (gchar *name, gint *value, gint def)
 	cache_list = g_list_append (cache_list, cache);
 }
 /**
+@brief set 64-bit integer parameter from cache or default
+This is for sizes of files, which can be too large for a gint
+@param name identifier string used in cache list
+@param value pointer to store for cached value, if any, or @a def
+@param def default value to use if none found in cache
+@return
+*/
+void e2_cache_int64_register (gchar *name, gint64 *value, gint64 def)
+{
+	E2_Cache *cache;
+	gchar *str;
+	GList *found = g_list_find_custom (cache_list, name,
+		(GCompareFunc) _e2_cache_str_compare);
+	if (found != NULL)
+	{
+		printd (DEBUG, "re-register 64-bit int cache '%s'", name);
+		return;
+	}
+	//first-time processing
+	str = (gchar *) _e2_cache_new (&cache, name, E2_CACHE_TYPE_LONG);
+	*value = _e2_cache_parse_integer (name, str, def);
+	cache->data = (gpointer) value;
+	cache_list = g_list_append (cache_list, cache);
+}
+/**
 @brief set time parameter from cache or default
 This function needed as we cannot determine at compile-time
 how big a time_t is
@@ -494,6 +519,10 @@ void e2_cache_unregister (gchar *name)
 		case E2_CACHE_TYPE_INT:
 			cache->data = (gpointer) g_strdup_printf ("%d", *((gint *)cache->data));
 			break;
+		case E2_CACHE_TYPE_LONG:
+			cache->data = (gpointer) g_strdup_printf ("%" G_GINT64_FORMAT,
+				*((gint64 *)cache->data));
+			break;
 		case E2_CACHE_TYPE_TIME:
 			//time_t may be int or long int
 			cache->data = (gpointer) g_strdup_printf ("%" G_GINT64_FORMAT,
@@ -644,6 +673,11 @@ extern gint real_height;
 						if (e2_fs_file_write (f, "%s=%d\n", cache->name, *((gint *)cache->data)) < 0)
 							goto error_handler;
 						break;
+					case E2_CACHE_TYPE_LONG:
+						if (e2_fs_file_write (f, "%s=%" G_GINT64_FORMAT "\n", cache->name,
+							*((gint64 *)cache->data)) < 0)
+							goto error_handler;
+						break;
 					case E2_CACHE_TYPE_TIME:
 						//time_t may be int or long int
 						if (e2_fs_file_write (f, "%s=%" G_GINT64_FORMAT "\n", cache->name,
@@ -734,6 +768,7 @@ extern gint real_height;
 			{
 				case E2_CACHE_TYPE_BOOL:
 				case E2_CACHE_TYPE_INT:
+				case E2_CACHE_TYPE_LONG:
 				case E2_CACHE_TYPE_TIME:
 				case E2_CACHE_TYPE_DOUBLE:
 				case E2_CACHE_TYPE_STR:

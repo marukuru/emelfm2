@@ -166,6 +166,7 @@ void e2_dialog_options_register (void);
 //dialog setup functions from other files
 void e2_name_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
 void e2_size_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
+gint64 e2_size_filter_dialog_get_size (const gchar *text, gint units);
 void e2_date_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view);
 //units of periods which are described to, or chosen by, the user
 typedef enum

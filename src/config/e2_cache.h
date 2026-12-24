@@ -28,7 +28,7 @@ typedef enum
 	//simple types
 	E2_CACHE_TYPE_BOOL,
 	E2_CACHE_TYPE_INT,
-	E2_CACHE_TYPE_LONG,
+	E2_CACHE_TYPE_LONG,	//always 64 bits
 	E2_CACHE_TYPE_TIME,	//could be int or long
 	E2_CACHE_TYPE_FLOAT,
 	E2_CACHE_TYPE_DOUBLE,
@@ -56,6 +56,7 @@ gboolean e2_cache_check (gchar *name);
 #define e2_cache_bool_register(name, val, def) e2_cache_int_register (name, val, def)
 void e2_cache_int_register (gchar *name, gint *value, gint def);
 gint e2_cache_ROint_register (gchar *name, gint *value, gint def);  //#w = gint **intwatch,  for debugging
+void e2_cache_int64_register (gchar *name, gint64 *value, gint64 def);
 void e2_cache_time_register (gchar *name, time_t *value, time_t def);
 void e2_cache_double_register (gchar *name, gdouble *value, gdouble def);
 void e2_cache_str_register (gchar *name, gchar **str, gchar *def);

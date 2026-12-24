@@ -18,7 +18,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 */
 
 #include "emelfm2.h"
-#include <math.h>
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 
@@ -48,17 +47,34 @@ static void _e2_size_filter_dialog_response_cb (GtkDialog *dialog,
 	g_signal_handler_unblock (menu_item, handler);
 }
 */
+/**
+@brief get number of bytes corresponding to a string entered by the user
+@param text the string
+@param units 0 for bytes, 1 for kbytes, 2 for Mbytes
+
+@return the size, 0 if @a text is not a valid number
+*/
+gint64 e2_size_filter_dialog_get_size (const gchar *text, gint units)
+{
+	gdouble size = g_strtod (text, NULL);
+	while (units-- > 0)
+		size *= 1024;
+	if (!(size > 0))	//also if it's not a number
+		return 0;
+	return (size < (gdouble) G_MAXINT64) ? (gint64) size : G_MAXINT64;
+}
+/**
+@brief start filtering in accord with the current contents of the dialog
+@param rt pointer to dialog data struct
+
+@return
+*/
 static void _e2_size_filter_dialog_ok (E2_SzFltDlgData *rt)
 {
-	gint index = gtk_combo_box_get_active (GTK_COMBO_BOX (rt->operation_combo));
-	rt->view->size_filter.op = index;
-
-	const gchar *s = gtk_entry_get_text (GTK_ENTRY (rt->size_entry));
-	gdouble dsize = atof (s);
-	index = gtk_combo_box_get_active (GTK_COMBO_BOX (rt->units_combo));
-	if (index == 1 || index == 2)	//kb or Mb respectively
-	  dsize *= pow (1024, index);
-	rt->view->size_filter.size = (size_t)dsize;
+	rt->view->size_filter.op = gtk_combo_box_get_active (GTK_COMBO_BOX (rt->operation_combo));
+	rt->view->size_filter.size = e2_size_filter_dialog_get_size (
+		gtk_entry_get_text (GTK_ENTRY (rt->size_entry)),
+		gtk_combo_box_get_active (GTK_COMBO_BOX (rt->units_combo)));
 	rt->view->size_filter.active = TRUE;
 	//show the results
 	e2_toolbar_toggle_filter_button (rt->view);
@@ -198,8 +214,8 @@ void e2_size_filter_dialog_create_cb (GtkCheckMenuItem *item, ViewInfo *view)
 
 	if (view->size_filter.size < (1 << 10))
 	{
-		g_snprintf (size_string, sizeof (size_string), "%ld",
-			(gulong) view->size_filter.size);
+		g_snprintf (size_string, sizeof (size_string), "%d",
+			(gint) view->size_filter.size);
 		index = 0; 	//0=1st combo entry index
 	}
 	else if (view->size_filter.size < (1 << 20))

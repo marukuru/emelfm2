@@ -26,7 +26,6 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include "emelfm2.h"
 #include <string.h>
 #include <time.h>
-#include <math.h>
 #include "e2_plugins.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
@@ -67,7 +66,7 @@ typedef struct _E2_FltDlgData
 	{
 		gboolean use;
 		Operator op;
-		size_t size;
+		gint64 size;
 	} size_filter;
 	struct
 	{
@@ -398,11 +397,8 @@ static void _e2p_glob_response_cb (GtkDialog *dialog, gint response,
 			if (choices.size_filter.use)
 			{
 				s = gtk_entry_get_text (GTK_ENTRY (data->size_entry));
-				gdouble dsize = atof (s);
-				gint index = gtk_combo_box_get_active (GTK_COMBO_BOX (data->units_combo));
-				if (index == 1 || index == 2)
-					dsize *= pow (1024, index);
-				choices.size_filter.size = (size_t) dsize;
+				choices.size_filter.size = e2_size_filter_dialog_get_size (s,
+					gtk_combo_box_get_active (GTK_COMBO_BOX (data->units_combo)));
 				choices.size_filter.op = gtk_combo_box_get_active
 					(GTK_COMBO_BOX (data->sizop_combo));	//0=1st entry index, =
 			}
@@ -567,8 +563,8 @@ static gboolean _e2p_glob (gpointer from, E2_ActionRuntime *art)
 	{
 		if (info->statbuf.st_size < (1 << 10))
 		{
-			g_snprintf (size_string, sizeof (size_string), "%ld",
-				(gulong) info->statbuf.st_size);
+			g_snprintf (size_string, sizeof (size_string), "%d",
+				(gint) info->statbuf.st_size);
 			index = 0; 	//0=1st combo entry index, bytes
 		}
 		else if (info->statbuf.st_size < (1 << 20))

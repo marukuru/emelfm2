@@ -121,7 +121,7 @@ typedef struct _E2_ViewInfo
 	GtkWidget *check_size;
 	struct
 	{
-		size_t size;
+		gint64 size;	//like the size of a file, may be larger than size_t
 		Operator op;
 		gboolean active;
 	} size_filter;

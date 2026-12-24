@@ -1783,7 +1783,7 @@ void e2_window_create (E2_WindowRuntime *rt)
 	e2_cache_int_register ("pane1-filter-datetype", (gint *)&app.pane1.view.date_filter.time_type, MTIME);
 
 	e2_cache_bool_register ("pane1-filter-sizes", &app.pane1.view.size_filter.active, FALSE);
-	e2_cache_int_register ("pane1-filter-sizebase", (gint *) &app.pane1.view.size_filter.size, 0);	//size_t=guint
+	e2_cache_int64_register ("pane1-filter-sizebase", &app.pane1.view.size_filter.size, 0);
 	e2_cache_int_register ("pane1-filter-sizerel", (gint *) &app.pane1.view.size_filter.op, GT);
 
 	e2_cache_bool_register ("pane1-filter-dirs", &app.pane1.view.filter_directories, FALSE);
@@ -1803,7 +1803,7 @@ void e2_window_create (E2_WindowRuntime *rt)
 	e2_cache_int_register ("pane2-filter-datetype", (gint *) &app.pane2.view.date_filter.time_type, MTIME);
 
 	e2_cache_bool_register ("pane2-filter-sizes", &app.pane2.view.size_filter.active, FALSE);
-	e2_cache_int_register ("pane2-filter-sizebase", (gint *) &app.pane2.view.size_filter.size, 0);
+	e2_cache_int64_register ("pane2-filter-sizebase", &app.pane2.view.size_filter.size, 0);
 	e2_cache_int_register ("pane2-filter-sizerel", (gint *) &app.pane2.view.size_filter.op, GT);
 
 	e2_cache_bool_register ("pane2-filter-dirs", &app.pane2.view.filter_directories, FALSE);

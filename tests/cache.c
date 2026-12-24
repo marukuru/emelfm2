@@ -15,6 +15,7 @@ static const gchar *items[] =
 static GList *list, *unterminated, *not_a_list;
 static gchar *string;
 static gint number, not_a_number;
+static gint64 size;
 
 static void check_items (GList *found)
 {
@@ -40,8 +41,11 @@ static void write_items (void)
 	e2_cache_int_register ("test-number", &number, 5);
 	g_assert_cmpint (number, ==, 5);
 	number = -6;
+	e2_cache_int64_register ("test-size", &size, 0);
+	size = G_GINT64_CONSTANT (6442450944);
 	/* the name of a directory in the history looks like the content of the file */
 	g_assert_nonnull (strstr (app.pane1.view.dir, "\n>\ninjected=<\n"));
+	app.pane1.view.size_filter.size = size;
 }
 
 static void read_items (void)
@@ -60,6 +64,9 @@ static void read_items (void)
 	g_assert_cmpstr (string, ==, "first line");
 	e2_cache_int_register ("test-number", &number, 5);
 	g_assert_cmpint (number, ==, -6);
+	e2_cache_int64_register ("test-size", &size, 0);
+	g_assert_cmpint (size, ==, G_GINT64_CONSTANT (6442450944));
+	g_assert_cmpint (app.pane1.view.size_filter.size, ==, size);
 	g_assert_false (e2_cache_check ("injected"));
 }
 
