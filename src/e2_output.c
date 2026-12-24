@@ -3551,7 +3551,7 @@ void e2_output_register_pointerbindings (GtkWidget *textview)
 */
 void e2_output_print_end (E2_OutputTabRuntime *tab, gboolean beep)
 {
-	e2_output_print (tab, _("-- end-of-output --"), NULL, TRUE, "small", "grey", NULL);
+	e2_output_print (tab, _("-- end-of-output --"), NULL, TRUE, "small", "unimp", NULL);
 	if (beep)
 		e2_utils_beep ();
 }
