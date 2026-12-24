@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -341,20 +342,28 @@ static GtkWidget *open_dialog (const gchar *action)
 	return dialog;
 }
 
-static void collect_entries (GtkWidget *widget, gpointer entries)
-{
-	if (GTK_IS_ENTRY (widget))
-		*(GList **) entries = g_list_prepend (*(GList **) entries, widget);
-	else if (GTK_IS_CONTAINER (widget))
-		gtk_container_foreach (GTK_CONTAINER (widget), collect_entries, entries);
-}
-
-static gint compare_rows (gconstpointer a, gconstpointer b)
+static gint compare_positions (gconstpointer a, gconstpointer b)
 {
 	GtkAllocation first, second;
 	gtk_widget_get_allocation ((GtkWidget *) a, &first);
 	gtk_widget_get_allocation ((GtkWidget *) b, &second);
-	return first.y - second.y;
+	return (first.y != second.y) ? first.y - second.y : first.x - second.x;
+}
+
+/* From top to bottom, and from left to right in a row */
+static GList *find_widgets (GtkWidget *widget, GType type)
+{
+	GList *found = NULL;
+	if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type))
+		found = g_list_prepend (NULL, widget);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL; child = child->next)
+			found = g_list_concat (found, find_widgets (child->data, type));
+		g_list_free (children);
+	}
+	return g_list_sort (found, compare_positions);
 }
 
 static gboolean is_printed (const gchar *message)
@@ -367,14 +376,25 @@ static gboolean is_printed (const gchar *message)
 	return found;
 }
 
+static void press (GtkWidget *dialog, const gchar *label)
+{
+	GtkWidget *button = find_button (dialog, label);
+	g_assert_nonnull (button);
+	gtk_button_clicked (GTK_BUTTON (button));
+}
+
+static void await_end (void)
+{
+	while (current_dialog () != NULL || task_active ())
+		pump ();
+}
+
 /* The entries are those for the user and the group */
 static GtkWidget *open_owners (GtkEntry *entries[2])
 {
-	GList *found = NULL;
 	select_item ();
 	GtkWidget *dialog = open_dialog ("file.owners");
-	collect_entries (dialog, &found);
-	found = g_list_sort (found, compare_rows);
+	GList *found = find_widgets (dialog, GTK_TYPE_ENTRY);
 	g_assert_cmpuint (g_list_length (found), ==, 2);
 	entries[0] = found->data;
 	entries[1] = found->next->data;
@@ -414,12 +434,85 @@ static void check_owners (void)
 			}
 			gtk_entry_set_text (entries[i], text);
 			gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_APPLY);
-			while (current_dialog () != NULL || task_active ())
-				pump ();
+			await_end ();
 			g_assert_cmpuint (g_atomic_int_get (&owner_changes), ==, changes + 1);
 		}
 		g_free (text);
 	}
+}
+
+/* A date which isn't valid can be corrected, and the change can be cancelled */
+static void check_times (void)
+{
+	const struct
+	{
+		const gchar *date, *time;
+		gint changed[6];
+	} times[] =
+	{
+		{"02/03/04", "05:06:07", {2004, 2, 3, 5, 6, 7}},
+		{"", "10:11:12", {2004, 2, 3, 10, 11, 12}},
+		{"08/09/05", "", {2005, 8, 9, 10, 11, 12}},
+	};
+	guint i;
+	struct stat original, current;
+	gchar *path = g_build_filename (curr_view->dir, NAME, NULL);
+	if (e2_action_get ("file.timeset") == NULL)
+		return;
+	g_assert_cmpint (stat (path, &original), ==, 0);
+	for (i = 0; i <= G_N_ELEMENTS (times); i++)
+	{
+		select_item ();
+		GtkWidget *dialog = open_dialog ("file.timeset");
+		GList *buttons = find_widgets (dialog, GTK_TYPE_CHECK_BUTTON);
+		GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
+		/* one row for each time, with entries for the date and the time of day */
+		g_assert_cmpuint (g_list_length (buttons), ==, 3);
+		g_assert_cmpuint (g_list_length (entries), ==, 6);
+		GtkEntry *date = g_list_nth_data (entries, 2), *time = g_list_nth_data (entries, 3);
+		gtk_toggle_button_set_active (g_list_nth_data (buttons, 1), TRUE);
+		gchar *invalid = g_strdup_printf ("invalid %u", i);
+		gtk_entry_set_text (date, invalid);
+		press (dialog, "Commit");
+		while (!is_printed (invalid))
+			pump ();
+		g_assert_true (current_dialog () == dialog);
+		if (i < G_N_ELEMENTS (times))
+		{
+			gtk_entry_set_text (date, times[i].date);
+			gtk_entry_set_text (time, times[i].time);
+			press (dialog, "Commit");
+		}
+		/* the other thread may not yet be ready for this */
+		else while (current_dialog () == dialog)
+		{
+			gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
+			pump ();
+		}
+		await_end ();
+		if (i < G_N_ELEMENTS (times))
+		{
+			const gint *changed = times[i].changed;
+			GDateTime *expected = g_date_time_new_local (changed[0], changed[1], changed[2],
+				changed[3], changed[4], changed[5]);
+			original.st_mtime = g_date_time_to_unix (expected);
+			g_date_time_unref (expected);
+		}
+		g_assert_cmpint (stat (path, &current), ==, 0);
+		g_assert_cmpint (current.st_mtime, ==, original.st_mtime);
+		g_assert_cmpint (current.st_atime, ==, original.st_atime);
+		g_free (invalid);
+		g_list_free (buttons);
+		g_list_free (entries);
+	}
+
+	/* nothing can be changed then */
+	g_assert_cmpint (chmod (path, 0444), ==, 0);
+	select_item ();
+	gtk_dialog_response (GTK_DIALOG (open_dialog ("file.timeset")), GTK_RESPONSE_NO);
+	await_end ();
+	g_assert_cmpint (chmod (path, 0644), ==, 0);
+	g_free (path);
 }
 
 /* The icon of a button changes */
@@ -437,21 +530,6 @@ static void check_buttons (void)
 		CLOSEBGL
 		await_dialog (count);
 	}
-}
-
-static GtkTreeView *find_tree (GtkWidget *widget)
-{
-	GtkTreeView *tree = NULL;
-	if (GTK_IS_TREE_VIEW (widget))
-		tree = GTK_TREE_VIEW (widget);
-	else if (GTK_IS_CONTAINER (widget))
-	{
-		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
-		for (child = children; child != NULL && tree == NULL; child = child->next)
-			tree = find_tree (child->data);
-		g_list_free (children);
-	}
-	return tree;
 }
 
 static gboolean match_name (GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer data)
@@ -481,7 +559,7 @@ static void check_tree (void)
 	{
 		dialog = open_dialog ("pane.tree");
 		if (i == 0)
-			gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
+			press (dialog, "Hidden");
 		if (i == 1)
 			send_event (dialog, GDK_DELETE);
 		else
@@ -492,7 +570,9 @@ static void check_tree (void)
 	g_atomic_int_set (&read_delay, 0);
 
 	dialog = open_dialog ("pane.tree");
-	GtkTreeView *tree = find_tree (dialog);
+	GList *trees = find_widgets (dialog, GTK_TYPE_TREE_VIEW);
+	GtkTreeView *tree = trees->data;
+	g_list_free (trees);
 	GtkTreeSelection *selection = gtk_tree_view_get_selection (tree);
 	while (!gtk_tree_selection_get_selected (selection, NULL, NULL))
 		pump ();
@@ -501,7 +581,7 @@ static void check_tree (void)
 	for (i = 0; i < 2; i++)
 	{
 		gtk_tree_selection_unselect_all (selection);
-		gtk_button_clicked (GTK_BUTTON (find_button (dialog, "Hidden")));
+		press (dialog, "Hidden");
 		g_assert_true (has_row (tree, "one"));
 		g_assert_true (has_row (tree, ".hidden") == (i == 0));
 	}
@@ -575,6 +655,7 @@ static const struct
 	{"cancelled dialogs", check_escape},
 	{"closed dialogs", check_close},
 	{"owners of items", check_owners},
+	{"times of items", check_times},
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},

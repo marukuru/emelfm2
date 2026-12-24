@@ -47,9 +47,7 @@ typedef struct _E2_TouchData
 
 typedef struct _E2_TimesDlgRuntime
 {
-	GtkWidget *mcurrent;
-	GtkWidget *acurrent;
-	GtkWidget *ccurrent;
+	const struct stat *current;	//data of the item, before any change
 	GtkWidget *mdate_combo;
 	GtkWidget *adate_combo;
 	GtkWidget *cdate_combo;
@@ -395,14 +393,14 @@ static gboolean _e2p_touch (VPATH *localpath, E2_TouchData *data, gboolean recur
 /**
 @brief convert strings in @a date_combo and/or @a time_combo to corresponding time variable
 This is called only from within callback, BGL closed
-@param current label containing string form of item's current date-time
+@param current the item's current date-time
 @param date_combo widget with string for new date
 @param time_combo widget with string for new time
 @param newdt store for new timevalue (set to -1 if problem occurs)
 
 @return TRUE if new time_t is determined successfully
 */
-static gboolean _e2p_times_parse_time (GtkWidget *current, GtkWidget *date_combo,
+static gboolean _e2p_times_parse_time (time_t current, GtkWidget *date_combo,
 	GtkWidget *time_combo, time_t *newdt)
 {
 	struct tm tm;
@@ -422,27 +420,13 @@ static gboolean _e2p_times_parse_time (GtkWidget *current, GtkWidget *date_combo
 		GTK_ENTRY (GTK_BIN (time_combo)->child)
 #endif
 	);
-	const gchar *currdate = gtk_label_get_text (GTK_LABEL (current));
-	const gchar *currtime = strchr (currdate, ' ') + 1;	//ascii scanning for space char
 	const gchar *cp;
-	gchar *newvalue;
-	if (*date != '\0')
-	{
-		if (*time != '\0')
-			newvalue = g_strconcat (date, " ", time, NULL);
-		else
-			newvalue = g_strconcat (date, " ", currtime, NULL);
-	}
-	else if (*time != '\0')
-	{
-		gchar *freeme = g_strndup (currdate, currtime - currdate - 1);
-		newvalue = g_strconcat (freeme, " ", time, NULL);
-		g_free (freeme);
-	}
-	else
-	{
-		newvalue = g_strdup (currdate);
-	}
+	//anything not entered is unchanged, both parts may have spaces in them
+	gchar *newdate = (*date != '\0') ? g_strdup (date) : e2_utils_get_time_string ("%x", current);
+	gchar *newtime = (*time != '\0') ? g_strdup (time) : e2_utils_get_time_string ("%X", current);
+	gchar *newvalue = g_strconcat (newdate, " ", newtime, NULL);
+	g_free (newdate);
+	g_free (newtime);
 
 	cp = strptime (newvalue, "%x %X", &tm);
 	if (cp != NULL && *cp == '\0')	//all of the string was processed
@@ -490,7 +474,7 @@ static void _e2p_times_apply_cb (GtkWidget *widget, E2_TimesDlgRuntime *rt)
 #endif
 		)
 		{
-			success = _e2p_times_parse_time (rt->mcurrent, rt->mdate_combo,
+			success = _e2p_times_parse_time (rt->current->st_mtime, rt->mdate_combo,
 				rt->mtime_combo, &rt->data->mtime);
 			if (success)
 			{
@@ -548,7 +532,7 @@ static void _e2p_times_apply_cb (GtkWidget *widget, E2_TimesDlgRuntime *rt)
 #endif
 		)
 		{
-			success = _e2p_times_parse_time (rt->acurrent, rt->adate_combo,
+			success = _e2p_times_parse_time (rt->current->st_atime, rt->adate_combo,
 				rt->atime_combo, &rt->data->atime);
 			if (success)
 			{
@@ -605,7 +589,7 @@ static void _e2p_times_apply_cb (GtkWidget *widget, E2_TimesDlgRuntime *rt)
 #endif
 		)
 		{
-			success = _e2p_times_parse_time (rt->ccurrent, rt->cdate_combo,
+			success = _e2p_times_parse_time (rt->current->st_ctime, rt->cdate_combo,
 				rt->ctime_combo, &rt->data->ctime);
 			if (success)
 			{	//warn about system clock changes
@@ -779,6 +763,7 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	//copy pointers
 	rt.data = data;
 	rt.recurse = recurse_ret;
+	rt.current = &statbuf;
 
 	CLOSEBGL
 	times_dialog = e2_dialog_create (_("times"), NULL, DUMMY_RESPONSE_CB, NULL, NULL);
@@ -826,13 +811,13 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	e2_widget_add_mid_label_to_table (table, _("Inode Changed"),    0.0, 0,1,3,4);
 
 	utf = e2_utils_get_time_string ("%x %X", statbuf.st_atime);
-	rt.acurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,1,2);
+	e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,1,2);
 	g_free (utf);
 	utf = e2_utils_get_time_string ("%x %X", statbuf.st_mtime);
-	rt.mcurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,2,3);
+	e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,2,3);
 	g_free (utf);
 	utf = e2_utils_get_time_string ("%x %X", statbuf.st_ctime);
-	rt.ccurrent = e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,3,4);
+	e2_widget_add_mid_label_to_table (table, utf, 0.0, 1,2,3,4);
 	g_free (utf);
 	rt.adate_combo = _e2p_times_create_combo (adate_history);
 	rt.mdate_combo = _e2p_times_create_combo (mdate_history);
@@ -880,7 +865,8 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 		gtk_widget_set_sensitive (rt.set_mtime_button, FALSE);
 		gtk_widget_set_sensitive (rt.set_atime_button, FALSE);
 		gtk_widget_set_sensitive (rt.set_ctime_button, FALSE);
-		gtk_widget_set_sensitive (rt.recurse_button, FALSE);
+		if (rt.recurse_button != NULL)
+			gtk_widget_set_sensitive (rt.recurse_button, FALSE);
 
 		e2_dialog_setup_auth (dialog_vbox);
 	}
@@ -924,6 +910,7 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	e2_dialog_setup (times_dialog, app.main_window);
 	do
 	{
+		rt.real_choice = OK;	//there may be no apply-callback before the next choice
 		choice = e2_dialog_run (times_dialog, NULL, flags);
 	} while (rt.real_choice == NO); //after date/time parse error, keep trying
 /*as dialog is destroyed each iteration, no gain in deferring this from the
