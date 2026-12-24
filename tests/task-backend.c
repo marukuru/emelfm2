@@ -6,10 +6,55 @@
 #include "e2_option.h"
 #include "e2_task.h"
 #include <glib/gstdio.h>
+#include <dlfcn.h>
+#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 
 static gchar *root;	/* directory for the items of one check */
+
+/* Names of items which can't be deleted, can't be renamed, or whose name can't
+ * be used for any other item */
+static const gchar *undeletable, *unrenamable, *irreplaceable;
+
+static gboolean refuse (const char *name, const gchar *refused)
+{
+	const char *base = strrchr (name, G_DIR_SEPARATOR);
+	if (refused == NULL || strcmp ((base == NULL) ? name : base + 1, refused) != 0)
+		return FALSE;
+	errno = EPERM;
+	return TRUE;
+}
+
+int unlink (const char *name)
+{
+	static int (*next) (const char *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "unlink");
+	return refuse (name, undeletable) ? -1 : next (name);
+}
+
+int remove (const char *name)
+{
+	static int (*next) (const char *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "remove");
+	return refuse (name, undeletable) ? -1 : next (name);
+}
+
+int rename (const char *from, const char *to)
+{
+	static int (*next) (const char *, const char *);
+	static char aside[PATH_MAX];	/* where the irreplaceable item is now */
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "rename");
+	if (refuse (from, unrenamable) || (strcmp (from, aside) && refuse (to, irreplaceable)))
+		return -1;
+	int result = next (from, to);
+	if (result == 0 && irreplaceable != NULL && refuse (from, irreplaceable))
+		g_strlcpy (aside, to, sizeof (aside));
+	return result;
+}
 
 static gchar *path (const gchar *name)
 {
@@ -201,6 +246,133 @@ static void check_relative_links (void)
 	expect_link ("one/bin/link3", "->../lib/file");
 }
 
+/* Existing items of all kinds are replaced, nothing else remains */
+static void check_replacing (void)
+{
+	const Operation operations[] = {COPY, MOVE, LINK, RENAME};
+	const gchar *items[] = {"text", "->nowhere", "*"};
+	guint i, j, k;
+	for (i = 0; i < G_N_ELEMENTS (operations); i++)
+	for (j = 0; j < G_N_ELEMENTS (items); j++)
+	for (k = 0; k < G_N_ELEMENTS (items); k++)
+	{
+		gchar *dir = g_strdup_printf ("%u%u%u", i, j, k);
+		gchar *from = g_build_filename (dir, "from", NULL);
+		gchar *to = g_build_filename (dir, "to", NULL);
+		create (from, items[j]);
+		create (to, items[k]);
+		if (*items[k] == '*')
+		{
+			gchar *inner = g_build_filename (to, "inner", NULL);
+			create (inner, "text");
+			g_free (inner);
+		}
+		g_assert_true (perform (operations[i], from, to));
+		if (operations[i] == LINK)
+			expect (to, "->from");
+		else
+		{
+			expect (to, items[j]);
+			if (*items[j] == '*')
+				expect_count (to, 0);
+		}
+		if (operations[i] == COPY || operations[i] == LINK)
+			expect (from, items[j]);
+		expect_count (dir, (operations[i] == COPY || operations[i] == LINK) ? 2 : 1);
+		g_free (dir);
+		g_free (from);
+		g_free (to);
+	}
+}
+
+/* The system does nothing at all if a file is renamed to another of its names */
+static void check_same_file (void)
+{
+	const Operation operations[] = {MOVE, RENAME};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (operations); i++)
+	{
+		gchar *dir = g_strdup_printf ("%u", i);
+		gchar *from = g_build_filename (dir, "from", NULL);
+		gchar *to = g_build_filename (dir, "to", NULL);
+		create (from, "text");
+		gchar *one = path (from), *two = path (to);
+		g_assert_cmpint (link (one, two), ==, 0);
+		g_assert_true (perform (operations[i], from, to));
+		expect (from, NULL);
+		expect (to, "text");
+		expect_count (dir, 1);
+		g_free (one);
+		g_free (two);
+		g_free (dir);
+		g_free (from);
+		g_free (to);
+	}
+}
+
+/* If an existing item can't be replaced, everything is as before */
+static void check_impossible_replacing (void)
+{
+	const Operation operations[] = {COPY, MOVE, LINK, RENAME};
+	const gchar *items[] = {"new", "*"};
+	guint i, j, k;
+	for (i = 0; i < G_N_ELEMENTS (operations); i++)
+	for (j = 0; j < G_N_ELEMENTS (items); j++)
+	for (k = 0; k < 2; k++)
+	{
+		gchar *dir = g_strdup_printf ("%u%u%u", i, j, k);
+		gchar *from = g_build_filename (dir, "from", NULL);
+		gchar *to = g_build_filename (dir, "to", NULL);
+		create (from, items[j]);
+		create (to, "old");
+		irreplaceable = "to";
+		unrenamable = (k == 0) ? NULL : "to";
+		if (perform (operations[i], from, to))
+			g_error ("operation %u claims to have succeeded", operations[i]);
+		unrenamable = irreplaceable = NULL;
+		expect (from, items[j]);
+		expect (to, "old");
+		expect_count (dir, 2);
+		g_free (dir);
+		g_free (from);
+		g_free (to);
+	}
+}
+
+/* An existing directory is replaced even if something in there can't be
+ * deleted, only that remains, with another name */
+static void check_remaining_items (void)
+{
+	const Operation operations[] = {COPY, MOVE, LINK, RENAME};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (operations); i++)
+	{
+		gchar *dir = g_strdup_printf ("%u", i);
+		gchar *from = g_build_filename (dir, "from", NULL);
+		gchar *to = g_build_filename (dir, "to", NULL);
+		gchar *inner = g_build_filename (dir, "to", "inner", NULL);
+		gchar *other = g_build_filename (dir, "to", "other", NULL);
+		create (from, "new");
+		create (inner, "old");
+		create (other, "old");
+		undeletable = "inner";
+		g_assert_true (perform (operations[i], from, to));
+		undeletable = NULL;
+		expect (to, (operations[i] == LINK) ? "->from" : "new");
+		gboolean moved = (operations[i] == MOVE || operations[i] == RENAME);
+		expect (from, moved ? NULL : "new");
+		expect_count (dir, moved ? 2 : 3);
+		g_free (inner);
+		inner = g_build_filename (dir, "to.tmp~1", NULL);
+		expect_count (inner, 1);
+		g_free (dir);
+		g_free (from);
+		g_free (to);
+		g_free (inner);
+		g_free (other);
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -209,6 +381,10 @@ static const struct
 {
 	{"replacing an item with a long name", check_long_names},
 	{"too long name", check_too_long_names},
+	{"replacing items", check_replacing},
+	{"replacing another name of the same file", check_same_file},
+	{"impossible replacement", check_impossible_replacing},
+	{"undeletable items in a directory", check_remaining_items},
 	{"targets of copied links", check_link_targets},
 	{"relative links", check_relative_links},
 };

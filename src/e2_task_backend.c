@@ -559,29 +559,84 @@ static gboolean _e2_task_backend_delete (VPATH *localpath E2_ERR_ARG())
 		return (!e2_fs_unlink (localpath E2_ERR_SAMEARG()));
 }
 /**
-@brief replace @a replace with @a dest, with error message if not possible
-@param dest localised path of item to be deleted
-@param replace localised path of item to be replaced by @a dest
+@brief show message about failure to rename an item
+@param src localised path of the item
+@param dest localised path which the item should have got
+@return
+*/
+static void _e2_task_backend_rename_error (VPATH *src, VPATH *dest E2_ERR_ARG())
+{
+	gint err = errno;	//conversions may change it
+	gchar *utf = F_DISPLAYNAME_FROM_LOCALE (VPSTR(src));
+	gchar *utf2 = F_DISPLAYNAME_FROM_LOCALE (VPSTR(dest));
+	gchar *msg = g_strdup_printf (_("Cannot rename %s to %s"), utf, utf2);
+	errno = err;
+	e2_fs_error (msg E2_ERR_MSGC());
+	F_FREE (utf, VPSTR(src));
+	F_FREE (utf2, VPSTR(dest));
+	g_free (msg);
+}
+/**
+@brief replace existing item @a dest by @a replace, with error message if not possible
+The existing item is not deleted before the other one is in its place, so if this
+fails, both items are as they were before.
+Assumes BGL is open
+@param dest localised path of item to be replaced
+@param replace localised path of the item to be put there, in the same directory
 @return TRUE if the replacement was completed
 */
 static gboolean _e2_task_backend_overwrite (VPATH *dest, VPATH *replace)
 {
 	E2_ERR_DECLARE
-	if (!_e2_task_backend_delete (dest E2_ERR_PTR()))
+	if (!e2_fs_rename (replace, dest E2_ERR_PTR()))
 	{
-/*		gchar *msg = (e2_fs_is_dir3 (dest E2_ERR_NONE())) ?
-		_("Cannot delete part or all of existing %s"):
-		_("Cannot delete existing %s");
-		e2_fs_error_local (msg, dest E2_ERR_MSGL());
-*/
-		e2_fs_error_local (_("Cannot delete existing %s"), dest E2_ERR_MSGL());
-		E2_ERR_CLEAR
-		return FALSE;
+		//nothing was done if both are names of the same file
+		struct stat sb, sb2;
+		if (!e2_fs_lstat (replace, &sb E2_ERR_NONE())
+			&& !e2_fs_lstat (dest, &sb2 E2_ERR_NONE())
+			&& sb.st_ino == sb2.st_ino && sb.st_dev == sb2.st_dev)
+				e2_fs_unlink (replace E2_ERR_NONE());
+		return TRUE;
+	}
+	E2_ERR_CLEAR
+
+	//the above isn't possible if any directory is involved, and with some
+	//filesystems, so put the existing item aside, until it's not needed any more
+	gboolean retval = FALSE;
+	gchar *aside = e2_utils_get_tempname (VPSTR(dest));
+#ifdef E2_VFS
+	VPATH adata = { aside, dest->spacedata };
+	if (e2_fs_rename (dest, &adata E2_ERR_PTR()))
+		_e2_task_backend_rename_error (dest, &adata E2_ERR_PTR());
+	else if (e2_fs_rename (replace, dest E2_ERR_PTR()))
+	{
+		_e2_task_backend_rename_error (replace, dest E2_ERR_PTR());
+		e2_fs_rename (&adata, dest E2_ERR_NONE());
 	}
 	else
-		e2_fs_rename (replace, dest E2_ERR_NONE());
-
-	return TRUE;
+	{
+		retval = TRUE;
+		if (!_e2_task_backend_delete (&adata E2_ERR_PTR()))
+			e2_fs_error_local (_("Cannot delete existing %s"), &adata E2_ERR_MSGL());
+	}
+#else
+	if (e2_fs_rename (dest, aside))
+		_e2_task_backend_rename_error (dest, aside);
+	else if (e2_fs_rename (replace, dest))
+	{
+		_e2_task_backend_rename_error (replace, dest);
+		e2_fs_rename (aside, dest);
+	}
+	else
+	{
+		retval = TRUE;
+		if (!_e2_task_backend_delete (aside))
+			e2_fs_error_local (_("Cannot delete existing %s"), aside);
+	}
+#endif
+	E2_ERR_CLEAR
+	g_free (aside);
+	return retval;
 }
 /**
 @brief copy the regular file|fifo|socket|device @a src to @a dest
@@ -660,6 +715,11 @@ static gboolean _e2_task_backend_filecopy (VPATH *src, VPATH *dest,
 	if (temp != dest && !_e2_task_backend_overwrite ((gchar *)dest, temp))
 #endif
 	{
+#ifdef E2_VFS
+		_e2_task_backend_delete (&tdata E2_ERR_NONE());
+#else
+		_e2_task_backend_delete (temp);
+#endif
 		g_free (temp);
 		return FALSE;
 	}
@@ -864,8 +924,12 @@ static gboolean _e2_task_backend_linkcopy1 (VPATH *src, VPATH *dest, gint depth)
 			{
 #ifdef E2_VFS
 				retval = _e2_task_backend_overwrite (dest, &tdata);
+				if (!retval)
+					_e2_task_backend_delete (&tdata E2_ERR_NONE());
 #else
 				retval = _e2_task_backend_overwrite (dest, temp);
+				if (!retval)
+					_e2_task_backend_delete (temp);
 #endif
 				g_free (temp);
 			}
@@ -1494,11 +1558,17 @@ gboolean e2_task_backend_copy (VPATH *src, VPATH *dest, E2_FileTaskMode mode)
 				else
 */
 				if (!(mode & E2_FTM_MERGE))
+				{
 #ifdef E2_VFS
 					retval = _e2_task_backend_overwrite (dest, &tdata);
+					if (!retval)
+						_e2_task_backend_delete (&tdata E2_ERR_NONE());
 #else
 					retval = _e2_task_backend_overwrite (dest, data.newroot);
+					if (!retval)
+						_e2_task_backend_delete (data.newroot);
 #endif
+				}
 			}
 		}
 		else //!retval
@@ -1566,7 +1636,12 @@ gboolean e2_task_backend_move (VPATH *src, VPATH *dest)
 #else
 	else if (temp != dest && !_e2_task_backend_overwrite (dest, temp))
 #endif
-	{
+	{	//back to where it was
+#ifdef E2_VFS
+		e2_fs_rename (&tdata, src E2_ERR_NONE());
+#else
+		e2_fs_rename (temp, src);
+#endif
 		g_free (temp);
 		return FALSE;
 	}
@@ -1682,6 +1757,11 @@ gboolean e2_task_backend_link (VPATH *target, VPATH *name)
 	else if (temp != name && !_e2_task_backend_overwrite (name, temp))
 #endif
 	{
+#ifdef E2_VFS
+		e2_fs_unlink (&tdata E2_ERR_NONE());
+#else
+		e2_fs_unlink (temp);
+#endif
 		g_free (temp);
 		if (freeme != NULL)
 			g_free (freeme);
@@ -1714,33 +1794,24 @@ gboolean e2_task_backend_rename (VPATH *oldsrc, VPATH *newsrc)
 	if (e2_fs_rename (oldsrc, temp E2_ERR_PTR()))
 #endif
 	{
-		gchar *utf = F_DISPLAYNAME_FROM_LOCALE (VPSTR(oldsrc));
-		gchar *utf2 = F_DISPLAYNAME_FROM_LOCALE (VPSTR(newsrc));
-		gchar *msg = g_strdup_printf (_("Cannot rename %s to %s"), utf, utf2);
-		e2_fs_error (msg E2_ERR_MSGL());
+		_e2_task_backend_rename_error (oldsrc, newsrc E2_ERR_PTR());
 		E2_ERR_CLEAR
-		F_FREE (utf, VPSTR(oldsrc));
-		F_FREE (utf2, VPSTR(newsrc));
-		g_free (msg);
 		if (temp != VPSTR(newsrc))
 			g_free (temp);
-		return FALSE;
-	}
-	else if (temp != VPSTR(newsrc) && !_e2_task_backend_delete (newsrc E2_ERR_PTR()))
-	{
-		e2_fs_error_local (_("Cannot delete existing %s"), newsrc E2_ERR_MSGL());
-		g_free (temp);
-		E2_ERR_CLEAR
 		return FALSE;
 	}
 #ifdef E2_VFS
-	if (e2_fs_rename (&tdata, newsrc E2_ERR_NONE()))
+	else if (temp != VPSTR(newsrc) && !_e2_task_backend_overwrite (newsrc, &tdata))
 #else
-	if (e2_fs_rename (temp, newsrc E2_ERR_NONE()))
+	else if (temp != newsrc && !_e2_task_backend_overwrite (newsrc, temp))
 #endif
-	{
-		if (temp != VPSTR(newsrc))
-			g_free (temp);
+	{	//back to the former name
+#ifdef E2_VFS
+		e2_fs_rename (&tdata, oldsrc E2_ERR_NONE());
+#else
+		e2_fs_rename (temp, oldsrc);
+#endif
+		g_free (temp);
 		return FALSE;
 	}
 	if (temp != VPSTR(newsrc))
