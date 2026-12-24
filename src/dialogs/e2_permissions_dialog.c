@@ -322,7 +322,9 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 #endif
 	gchar *label = (thisis_dir) ? _("Directory name") : _("Filename") ;
 	gchar *name = g_filename_display_basename (VPSTR (localpath));
-	g_string_printf (label_text, "%s: <b>%s</b>", label, name);
+	gchar *public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: <b>%s</b>", label, public);
+	g_free (public);
 	g_free (name);
 
 #ifdef USE_GTK3_0
@@ -335,7 +337,9 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 
 	label = _("User");
 	name = e2_fs_get_user_name (statbuf.st_uid);
-	g_string_printf (label_text, "%s: %s", label, name);
+	public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: %s", label, public);
+	g_free (public);
 	g_free (name);
 
 #ifdef USE_GTK3_0
@@ -348,7 +352,9 @@ DialogButtons e2_permissions_dialog_run (VPATH *localpath,
 
 	label = _("Group");
 	name = e2_fs_get_group_name (statbuf.st_gid);
-	g_string_printf (label_text, "%s: %s", label, name);
+	public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: %s", label, public);
+	g_free (public);
 	g_free (name);
 
 #ifdef USE_GTK3_0

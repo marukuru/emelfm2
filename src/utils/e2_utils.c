@@ -193,6 +193,18 @@ gchar *e2_utils_color2str (GDKCOLOR *color)
 #endif
 }
 /**
+@brief get pango markup for text which was written by the user, or by others
+Such text may have markup. If that's not valid, for example because there's just
+a '&' in the text, it's to be shown as it is
+@param text UTF-8 string, which may have pango markup
+@return newly allocated string with valid markup
+*/
+gchar *e2_utils_get_markup (const gchar *text)
+{
+	return (pango_parse_markup (text, -1, 0, NULL, NULL, NULL, NULL)) ?
+		g_strdup (text) : g_markup_escape_text (text, -1);
+}
+/**
 @brief replace all occurrences of @a old in @a str with @a new
 This uses strsplit and strjoinv. No utf8 consideration.
 @param str the 'haystack' string in which to search for @a old
@@ -1683,23 +1695,25 @@ reswitch:
 						cleaned = e2_utils_str_replace (command_copy, "\\@", "@");
 					else
 						cleaned = e2_utils_str_replace (sep+1, "\\@", "@");
+					gchar *prompt = e2_utils_get_markup (cleaned);
+					g_free (cleaned);
 /*tag PASSWORDINPUT
 					if (hidden)
-						result = e2_dialog_password_input (NULL, cleaned, &user_input);
+						result = e2_dialog_password_input (NULL, prompt, &user_input);
 
 					else
 */						if (has_history)
 					{
 						e2_cache_list_register (command_copy, &thishistory);
-						result = e2_dialog_combo_input (NULL, cleaned, NULL, 0,
+						result = e2_dialog_combo_input (NULL, prompt, NULL, 0,
 							&thishistory, &user_input);
 						e2_cache_unregister (command_copy);	//backup the history list
 						e2_list_free_with_data (&thishistory);
 					}
 					else	//default
-						result = e2_dialog_line_input (NULL, cleaned, "", 0,
+						result = e2_dialog_line_input (NULL, prompt, "", 0,
 							FALSE, &user_input);
-					g_free (cleaned);
+					g_free (prompt);
 
 					command_copy = s+1;
 					if (result == OK)

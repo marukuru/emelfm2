@@ -1915,9 +1915,11 @@ void e2_window_create (E2_WindowRuntime *rt)
 		if (e2_cl_options.session_user)
 		{
 			markup = TRUE;
+			gchar *public = g_markup_escape_text (pw_buf->pw_name, -1);
 			g_string_append_printf (who_where,
 			"<span foreground=\"%s\" weight=\"bold\">%s</span>",
-				e2_option_str_get ("color-negative"), pw_buf->pw_name);
+				e2_option_str_get ("color-negative"), public);
+			g_free (public);
 		}
 		else
 		{
@@ -1929,7 +1931,7 @@ void e2_window_create (E2_WindowRuntime *rt)
 	{
 		markup = TRUE;
 		g_string_append_printf (who_where,
-		"<span foreground=\"%s\" weight=\"bold\"><?%s?></span>",
+		"<span foreground=\"%s\" weight=\"bold\">&lt;?%s?&gt;</span>",
 			e2_option_str_get ("color-negative"), _("WhoAmI"));
 	}
 	endpwent ();

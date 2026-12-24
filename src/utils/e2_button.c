@@ -209,7 +209,11 @@ void e2_button_set_label (GtkWidget *button, const gchar *label)
 		GtkWidget *bbox;
 		GtkWidget *child = _e2_button_find_part (button, GTK_TYPE_LABEL, &bbox);
 		if (child != NULL)
-			gtk_label_set_markup_with_mnemonic (GTK_LABEL (child), label);
+		{
+			gchar *markup = e2_utils_get_markup (label);
+			gtk_label_set_markup_with_mnemonic (GTK_LABEL (child), markup);
+			g_free (markup);
+		}
 	}
 }
 /**
@@ -326,7 +330,9 @@ GtkWidget *e2_button_get_full (const gchar *label, const gchar *stock, GtkIconSi
 	if ((label != NULL) && (*label != '\0'))
 	{
 		GtkWidget *wlab = gtk_label_new ("");
-		gtk_label_set_markup_with_mnemonic (GTK_LABEL (wlab), label);
+		gchar *markup = e2_utils_get_markup (label);
+		gtk_label_set_markup_with_mnemonic (GTK_LABEL (wlab), markup);
+		g_free (markup);
 		gtk_label_set_mnemonic_widget ((GtkLabel*)wlab, button); //NEEDED? label not a child of button
 		gtk_box_pack_start (GTK_BOX (bbox), wlab, TRUE, TRUE, 0);
 		need_align = TRUE;

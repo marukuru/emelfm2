@@ -4,14 +4,16 @@
 #include "e2_cl_option.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
+#include "e2_icons.h"
+#include "e2_menu.h"
 #include "e2_option.h"
 #include "e2_plugins.h"
 #include "e2_task.h"
 #include <string.h>
 #include <unistd.h>
 
-/* Not a format */
-#define NAME "100%s%n.txt"
+/* Neither a format nor markup */
+#define NAME "100%s & <b>%n.txt"
 
 extern pthread_mutex_t task_mutex;
 
@@ -239,8 +241,9 @@ static void check_prompts (void)
 		const gchar *command, *prompt;
 	} commands[] =
 	{
-		{"%{100%s?}", "100%s?"},
-		{"%{(test)@100%s?}", "100%s?"},
+		{"%{100%s & <more>?}", "100%s & <more>?"},
+		{"%{(test)@100%s & <more>?}", "100%s & <more>?"},
+		{"%{<b>100%s &amp; more</b>?}", "100%s & more?"},	/* valid markup */
 	};
 	guint i;
 	for (i = 0; i < G_N_ELEMENTS (commands); i++)
@@ -253,6 +256,38 @@ static void check_prompts (void)
 	}
 }
 
+/* Labels from the user may have markup, but that isn't always valid */
+static void check_labels (void)
+{
+	const struct
+	{
+		const gchar *label, *text;
+	} labels[] =
+	{
+		{"R&D", "R&D"},
+		{"1 < _2", "1 < 2"},
+		{"<b>R</b> &amp; _D", "R & D"},
+	};
+	const gchar *icons[] = {NULL, STOCK_NAME_DIRECTORY};
+	guint i, j;
+	GtkWidget *menu = gtk_menu_new ();
+	for (i = 0; i < G_N_ELEMENTS (labels); i++)
+		for (j = 0; j < G_N_ELEMENTS (icons); j++)
+		{
+			const gchar *label = labels[i].label, *text = labels[i].text;
+			g_assert_true (shows (e2_menu_add (menu, label, icons[j], NULL, NULL, NULL), text));
+			GtkWidget *button = g_object_ref_sink (e2_button_get ("other", icons[j], NULL, NULL, NULL));
+			g_assert_true (shows (button, "other"));
+			e2_button_set_label (button, label);
+			g_assert_true (shows (button, text));
+			g_object_unref (button);
+			button = g_object_ref_sink (e2_button_get (label, icons[j], NULL, NULL, NULL));
+			g_assert_true (shows (button, text));
+			g_object_unref (button);
+		}
+	gtk_widget_destroy (menu);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -262,6 +297,7 @@ static const struct
 	{"names in dialogs", check_items},
 	{"buttons in dialogs", check_buttons},
 	{"prompts in commands", check_prompts},
+	{"labels from the user", check_labels},
 };
 
 static gboolean tick (gpointer data)

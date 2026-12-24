@@ -799,7 +799,7 @@ static DialogButtons _e2p_times_dialog_run (gchar *local_dir,
 	gtk_box_pack_start (GTK_BOX (dialog_vbox), hbox, TRUE, TRUE, E2_PADDING); //top, bottom padding
 	gchar *labeltype = (thisis_dir) ? _("Directory name") : _("Filename") ;
 	gchar *utf = F_DISPLAYNAME_FROM_LOCALE (info->filename);
-	gchar *label_text = g_strdup_printf ("%s: <b>%s</b>", labeltype, utf);
+	gchar *label_text = g_markup_printf_escaped ("%s: <b>%s</b>", labeltype, utf);
 	e2_widget_add_mid_label (hbox, label_text, 0, TRUE, E2_PADDING); //L, R padding
 	F_FREE (utf, info->filename);
 	g_free (label_text);

@@ -79,7 +79,9 @@ static gboolean _e2p_cloneQ (E2_ActionTaskData *qed)
 	{
 		//".." entries filtered when names compiled
 		converted = F_FILENAME_FROM_LOCALE ((*iterator)->filename);
-		g_string_printf (prompt, "%s: <b>%s</b>", _("Enter new name for"), converted);
+		gchar *public = g_markup_escape_text (converted, -1);
+		g_string_printf (prompt, "%s: <b>%s</b>", _("Enter new name for"), public);
+		g_free (public);
 		DialogButtons result = 0;
 		e2_filestore_enable_refresh ();  //allow updates while we wait
 		CLOSEBGL

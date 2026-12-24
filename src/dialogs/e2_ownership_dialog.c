@@ -325,7 +325,9 @@ DialogButtons e2_ownership_dialog_run (VPATH *localpath,
 
 	gchar *label = (thisis_dir) ? _("Directory name") : _("Filename") ;
 	gchar *name = g_filename_display_basename (VPSTR (localpath));
-	g_string_printf (label_text, "%s: <b>%s</b>", label, name);
+	gchar *public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: <b>%s</b>", label, public);
+	g_free (public);
 	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);

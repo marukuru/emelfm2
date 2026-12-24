@@ -3762,7 +3762,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 #endif
 	label = (rt.thisis_dir) ? _("Directory name") : _("Filename") ;
 	name = g_filename_display_basename (VPSTR(localpath));
-	g_string_printf (label_text, "%s: <b>%s</b>", label, name);
+	gchar *public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: <b>%s</b>", label, public);
+	g_free (public);
 	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -3774,7 +3776,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 
 	label = _("User");
 	name = e2_fs_get_user_name (statbuf.st_uid);
-	g_string_printf (label_text, "%s: %s", label, name);
+	public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: %s", label, public);
+	g_free (public);
 	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -3786,7 +3790,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 
 	label = _("Group");
 	name = e2_fs_get_group_name (statbuf.st_gid);
-	g_string_printf (label_text, "%s: %s", label, name);
+	public = g_markup_escape_text (name, -1);
+	g_string_printf (label_text, "%s: %s", label, public);
+	g_free (public);
 	g_free (name);
 #ifdef USE_GTK3_0
 	hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -3817,7 +3823,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 		label = errstr;
 		freelabel = FALSE;
 	}
-	g_string_printf (label_text, "%s: %s", name, label);
+	public = g_markup_escape_text (label, -1);	//there may be names of users in it
+	g_string_printf (label_text, "%s: %s", name, public);
+	g_free (public);
 	if (freelabel)
 		g_free (label);
 
@@ -3849,7 +3857,9 @@ static DialogButtons _e2p_acl_dialog_run (VPATH *localpath, GPtrArray **axs_ret,
 			label = errstr;
 			freelabel = FALSE;
 		}
-		g_string_printf (label_text, "%s: %s", name, label);
+		public = g_markup_escape_text (label, -1);
+		g_string_printf (label_text, "%s: %s", name, public);
+		g_free (public);
 		if (freelabel)
 			g_free (label);
 

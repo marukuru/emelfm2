@@ -267,6 +267,7 @@ GtkWidget *e2_menu_add (GtkWidget *menu, const gchar *labeltext, const gchar *ic
 	const gchar *tip, void (*activate_cb)(), gpointer data)
 {
 	GtkWidget *menu_item;
+	gchar *markup = (labeltext != NULL) ? e2_utils_get_markup (labeltext) : NULL;
 	gint choice;
 	if (icon == NULL)
 		choice = 2;	//no icon
@@ -300,11 +301,11 @@ GtkWidget *e2_menu_add (GtkWidget *menu, const gchar *labeltext, const gchar *ic
 			printd (DEBUG, "Create imaged menu item using icon %s and label %s", icon, labeltext);
 #ifdef USE_GTK3_10
 			menu_item = gtk_menu_item_new ();
-			if (labeltext)
+			if (markup != NULL)
 			{
 				GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
 				GtkWidget *label = gtk_label_new (NULL);
-				gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), labeltext);
+				gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), markup);
 				gtk_container_add (GTK_CONTAINER (box), image);
 				gtk_container_add (GTK_CONTAINER (box), label);
 				gtk_container_add (GTK_CONTAINER (menu_item), box);
@@ -316,7 +317,7 @@ GtkWidget *e2_menu_add (GtkWidget *menu, const gchar *labeltext, const gchar *ic
 			gtk_widget_show_all (menu_item);
 #else
 			menu_item = gtk_image_menu_item_new_with_mnemonic
-				(labeltext != NULL ? labeltext : "");
+				(markup != NULL ? markup : "");
 			gtk_image_menu_item_set_image (GTK_IMAGE_MENU_ITEM (menu_item), image);
 #endif
 		}
@@ -324,14 +325,15 @@ GtkWidget *e2_menu_add (GtkWidget *menu, const gchar *labeltext, const gchar *ic
 		{
 			printd (DEBUG, "No icon '%s', fall back to labelled menu item %s", icon, labeltext);
 			menu_item = gtk_menu_item_new_with_mnemonic
-				(labeltext != NULL ? labeltext : _("Missing _image"));
+				(markup != NULL ? markup : _("Missing _image"));
 		}
 	}
 	else
 	{
 		printd (DEBUG, "Icon not wanted or N/A, create labelled menu item %s", labeltext);
-		menu_item = gtk_menu_item_new_with_mnemonic (labeltext);
+		menu_item = gtk_menu_item_new_with_mnemonic (markup);
 	}
+	g_free (markup);
 
 	//turn on markup for the label
 	GList *member, *children = gtk_container_get_children (GTK_CONTAINER (menu_item));

@@ -671,16 +671,13 @@ static void _e2_option_tree_keychange_check (E2_KeyChangeData *data)
 				 || srch_iter.user_data3 != iter.user_data3
 					))
 			{
-				gchar *prompt, *fmt = _("%s is assigned to '%s'");
-				if (*action != '\0' && *arg != '\0')
-				{
-					gchar *fmt2 = g_strdup_printf (fmt, keyname, "%s %s"); //show arg too
-					prompt = g_markup_printf_escaped (fmt2, action, arg);
-					g_free (fmt2);
-				}
-				else
-					prompt = g_markup_printf_escaped (fmt, keyname, action);
-
+				//show arg too
+				gchar *assigned = (*action != '\0' && *arg != '\0') ?
+					g_strconcat (action, " ", arg, NULL) : g_strdup (action);
+				//the name of a key may be like <Control>a
+				gchar *prompt = g_markup_printf_escaped (_("%s is assigned to '%s'"),
+					keyname, assigned);
+				g_free (assigned);
 //in cb			CLOSEBGL
 				result = e2_dialog_warning (prompt, NULL);
 //				OPENBGL

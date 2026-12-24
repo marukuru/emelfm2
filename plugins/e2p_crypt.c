@@ -3169,7 +3169,7 @@ static DialogButtons _e2pcr_crypt1 (VPATH *localpath, E2P_CryptOpts *options)
 					{
 						//ask user what to do
 						gchar *utf = F_FILENAME_FROM_LOCALE (VPSTR (localpath));
-						s = g_strdup_printf (
+						s = g_markup_printf_escaped (
 							_("%s does not end with \"%s\".\nProcess this file anyway?"),
 							utf, options->de_suffix);
 						retval = _e2pcr_dialog_warning (s, options->multisrc);
@@ -4049,14 +4049,18 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 	}
 	gchar *name = g_path_get_basename (localpath);
 	gchar *utf = F_FILENAME_FROM_LOCALE (name);	//needed for naming
-	g_string_printf (label_text, "%s: <b>%s</b>", type, utf);
+	gchar *public = g_markup_escape_text (utf, -1);
+	g_string_printf (label_text, "%s: <b>%s</b>", type, public);
+	g_free (public);
 	if (S_ISLNK (sp->st_mode))
 	{
 		gchar *target = g_strdup (localpath);
 		if (e2_fs_walk_link (&target E2_ERR_NONE()))
 		{
 			gchar *utfname = F_DISPLAYNAME_FROM_LOCALE (target);
-			g_string_append_printf (label_text, _(" to %s"), utfname);
+			public = g_markup_escape_text (utfname, -1);
+			g_string_append_printf (label_text, _(" to %s"), public);
+			g_free (public);
 			F_FREE (utfname, target);
 		}
 		g_free (target);

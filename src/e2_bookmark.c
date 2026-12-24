@@ -434,13 +434,15 @@ static void _e2_bookmark_delete_cb (GtkMenuItem *widget, GtkTreePath *path)
 			GtkWidget *dialog;
 			gchar *name;
 			gtk_tree_model_get (bookmarks_set->ex.tree.model, &iter, 0, &name, -1);
+			gchar *markup = e2_utils_get_markup (name);
+			g_free (name);
 			gpointer data = gtk_tree_row_reference_new (bookmarks_set->ex.tree.model, path);
 
 			gchar *prompt = _("Are you sure that you want to delete the bookmark");
 			if (children > 0)
-				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' %s <b>%d %s</b> ?", prompt, name, _("and"), children, (children == 1) ? _("child") : _("children"));
+				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' %s <b>%d %s</b> ?", prompt, markup, _("and"), children, (children == 1) ? _("child") : _("children"));
 			else
-				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' ?", prompt, name);
+				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' ?", prompt, markup);
 			e2_dialog_set_negative_response (dialog, GTK_RESPONSE_NO);
 
 			E2_Button no_btn;
@@ -450,7 +452,7 @@ static void _e2_bookmark_delete_cb (GtkMenuItem *widget, GtkTreePath *path)
 			e2_button_derive (&yes_btn, &E2_BUTTON_YES, BTN_YES_DELETE);
 
 			e2_dialog_show (dialog, app.main_window, 0, &no_btn, &yes_btn, NULL);
-			g_free (name);
+			g_free (markup);
 		}
 		else	//no confirmation
 			_e2_bookmark_delete_mark (&iter); //changes active pane and focus-widget

@@ -505,7 +505,11 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 			if (_e2_file_info_dialog_get_file_type (localpath, &readable, &mime)
 				&& readable != NULL	//pipe open may succeed with bad option
 				&& *readable != '\0')
-					s2 = e2_utf8_from_locale (readable);	//freeme later
+			{
+				s1 = e2_utf8_from_locale (readable);
+				s2 = g_markup_escape_text (s1, -1);	//freeme later
+				g_free (s1);
+			}
 			else
 			{
 				if (readable != NULL)	//ensure s2 etc not freed later
@@ -575,7 +579,6 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 			GtkWidget *hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE,
 				FALSE, E2_PADDING_LARGE);
 			gtk_box_pack_start (GTK_BOX (hbox), image, FALSE, FALSE, 0);
-			//CHECKME escape label ?
 			rt.description =
 			e2_widget_add_mid_label (hbox, s2, 0, TRUE, 0);
 			g_object_unref (G_OBJECT (pixbuf));
@@ -583,7 +586,6 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 		else
 		{
 			g_string_printf (label_text, "%s %s", _("Type:"), s2);
-			//CHECKME escape label ?
 			rt.description = e2_widget_add_mid_label (dialog_vbox,
 				label_text->str, 0, TRUE, 0);
 		}
@@ -622,7 +624,6 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 			GtkWidget *hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE,
 				FALSE, E2_PADDING_LARGE);
 			gtk_box_pack_start (GTK_BOX (hbox), image, FALSE, FALSE, 0);
-			//CHECKME escape label ?
 			rt.description =
 			e2_widget_add_mid_label (hbox, s2, 0, TRUE, 0);
 		}
@@ -742,8 +743,10 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 #endif
 						g_free (s1);
 						s1 = F_FILENAME_FROM_LOCALE (s2);
+						gchar *public = g_markup_escape_text (s1, -1);
 						label_text = g_string_append (label_text, "\n ");
-						g_string_append_printf (label_text, _("and ultimately to %s"), s1);
+						g_string_append_printf (label_text, _("and ultimately to %s"), public);
+						g_free (public);
 						F_FREE (s1, s2);
 						g_free (s2);
 					}
@@ -825,15 +828,19 @@ DialogButtons e2_file_info_dialog_run (VPATH *localpath, gboolean multi)
 #endif
 	e2_widget_add_mid_label_to_table (table, _("User:"), 0.0, 0,1,3,4);
 	s1 = e2_fs_get_user_name (statbuf.st_uid);
+	s2 = g_markup_escape_text (s1, -1);
 	rt.user =
-	e2_widget_add_mid_label_to_table (table, s1, 0.0, 1,2,3,4);
+	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,3,4);
 	g_free (s1);
+	g_free (s2);
 
 	e2_widget_add_mid_label_to_table (table, _("Group:"), 0.0, 0,1,4,5);
 	s1 = e2_fs_get_group_name (statbuf.st_gid);
+	s2 = g_markup_escape_text (s1, -1);
 	rt.group =
-	e2_widget_add_mid_label_to_table (table, s1, 0.0, 1,2,4,5);
+	e2_widget_add_mid_label_to_table (table, s2, 0.0, 1,2,4,5);
 	g_free (s1);
+	g_free (s2);
 	gchar *perm_string = e2_fs_get_perm_string (statbuf.st_mode);
 	label_text = g_string_assign (label_text, g_utf8_next_char (perm_string));	//skip the "type code" in 1st byte of string
 	g_free (perm_string);

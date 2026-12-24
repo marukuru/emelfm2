@@ -729,7 +729,9 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 #endif
 					gtk_container_set_border_width (GTK_CONTAINER (dialog_vbox), E2_PADDING);
 					gchar *utfpath = F_DISPLAYNAME_FROM_LOCALE (localpath);
-					e2_widget_add_mid_label (dialog_vbox, utfpath, 0.5, TRUE, 0);
+					gchar *public = g_markup_escape_text (utfpath, -1);
+					e2_widget_add_mid_label (dialog_vbox, public, 0.5, TRUE, 0);
+					g_free (public);
 					F_FREE (utfpath, localpath);
 					//label which shows prompt, later the result of any test
 					drt.msg_label = e2_widget_add_mid_label (dialog_vbox,

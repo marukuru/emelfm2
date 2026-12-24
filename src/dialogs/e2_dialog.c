@@ -649,6 +649,7 @@ GtkWidget *e2_dialog_create (const gchar *title, const gchar *stock,
 			GtkWidget *label = e2_widget_add_mid_label (hbox, label_text, xalign, FALSE,
 				(img != NULL) ? 2 : E2_PADDING);
 			g_free (label_text);
+			va_end (args);
 			g_object_set_data (G_OBJECT (dialog), "e2-dialog-label", label);
 		}
 		gtk_box_pack_start (GTK_BOX (

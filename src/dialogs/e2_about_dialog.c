@@ -175,9 +175,8 @@ static GtkWidget *_e2_about_dialog_create (void)
 	//contribs tab (auto scrollbars set when shown)
 	vbox = e2_widget_add_notebook_page (/*dialog, */notebook,
 		_("contributors"), GTK_POLICY_NEVER);
-	//assume no escaping needed in DOC_DIR
 	gchar *helpfile = D_FILENAME_FROM_LOCALE (DOC_DIR G_DIR_SEPARATOR_S "CREDITS");
-	gchar *message2 = g_strdup_printf (fmsg, helpfile);
+	gchar *message2 = g_markup_printf_escaped (fmsg, helpfile);
 	message = g_strconcat (
 	_("This program is based on emelFM, developed by Michael Clark.\n\n"
 		"Contributions have been made by many friends."), " ",
@@ -191,8 +190,8 @@ static GtkWidget *_e2_about_dialog_create (void)
 	gchar *title = _("usage");	//this is not yet? translated in the helpfile heading
 	vbox = e2_widget_add_notebook_page (/*dialog, */notebook, title, GTK_POLICY_NEVER);
 	helpfile = e2_option_str_get ("usage-help-doc");
-	message = g_strdup_printf (fmsg, helpfile);	//same filename for usage and commands tabs
-	label = e2_widget_add_mid_label (vbox, message, 0.0, FALSE, 0); //assumes no escaping needed
+	message = g_markup_printf_escaped (fmsg, helpfile);	//same filename for usage and commands tabs
+	label = e2_widget_add_mid_label (vbox, message, 0.0, FALSE, 0);
 	gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_LEFT);
 	dialog_data->b = g_strconcat (helpfile," [usage]",NULL);	//remember, for cleanup when finished
 	//commands tab (auto scrollbars set when shown)
@@ -206,7 +205,7 @@ static GtkWidget *_e2_about_dialog_create (void)
 	title = _("actions");
 	vbox = e2_widget_add_notebook_page (/*dialog, */notebook, title, GTK_POLICY_NEVER);
 	helpfile = D_FILENAME_FROM_LOCALE (DOC_DIR G_DIR_SEPARATOR_S "ACTIONS");
-	message = g_strdup_printf (fmsg, helpfile);
+	message = g_markup_printf_escaped (fmsg, helpfile);
 	label = e2_widget_add_mid_label (vbox, message, 0.0, FALSE, 0);
 	gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_LEFT);
 	g_free (message);
