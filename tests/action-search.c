@@ -360,5 +360,6 @@ static gboolean tick (gpointer data)
 __attribute__((constructor)) static void schedule (void)
 {
 	unsetenv ("LD_PRELOAD");
-	g_timeout_add (150, tick, NULL);
+	/* Low priority, since key bindings are prepared when the main loop is idle */
+	g_timeout_add_full (G_PRIORITY_LOW, 150, tick, NULL, NULL);
 }
