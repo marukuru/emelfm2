@@ -632,17 +632,9 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 
 			if (import_flags & E2PC_PLUGINS)
 			{
-				if (app.plugins != NULL)
-				{
-					//take data for this plugin out of harm's way
-					PluginAction *pa = iface.actsarray;
-					g_ptr_array_remove_fast (app.plugacts, pa);
-					g_hash_table_steal (app.plugins, ANAME VERSION); //the allocated key leaks
-					//unload all plugins except this one
-					e2_plugins_unload_all (TRUE);
-					g_hash_table_replace (app.plugins, g_strdup(ANAME VERSION), &iface);
-					g_ptr_array_add (app.plugacts, pa);
-				}
+				//unload all plugins except this one, which is in use
+				iface.refcount++;
+				e2_plugins_unload_all (TRUE);
 			}
 			//clear relevant current information
 //			e2_option_clear_data ();
@@ -659,7 +651,10 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 //			e2_option_tree_install_defaults ();
 
 			if (import_flags & E2PC_PLUGINS)
+			{
 				e2_plugins_load_configured (); // load plugins (if any)
+				iface.refcount--;
+			}
 
 			//re-initialise things that are not done in normal 'recreate' functions
 			e2_pane_create_option_data (&app.pane1);

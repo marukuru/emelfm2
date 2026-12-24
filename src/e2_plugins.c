@@ -187,19 +187,31 @@ static void _e2_plugins_clean1 (Plugin *p)
 */
 static gboolean _e2_plugins_unload1_ofall (const gchar *key, Plugin *p, gpointer force)
 {
-	if (!(p->flags & E2P_LOCKIN) || force != NULL)
+	if ((!(p->flags & E2P_LOCKIN) || force != NULL)
+		&& p->refcount == 1)	//nothing else uses it
 	{
-		if (--p->refcount == 0)
-		{
-			//release associated runtime data (in-module resources are cleared by clean_plugin())
-			guint8 i;
-			for (i = 0; i < p->actscount; i++)
-				g_ptr_array_remove (app.plugacts, p->actsarray + i);
+		p->refcount = 0;
+		//release associated runtime data (in-module resources are cleared by clean_plugin())
+		guint8 i;
+		for (i = 0; i < p->actscount; i++)
+			g_ptr_array_remove (app.plugacts, p->actsarray + i);
 
-			return TRUE;
-		}
+		return TRUE;
 	}
 	return FALSE;
+}
+/**
+@brief plugins hashtable foreach remove helper for unloading each item in app.plugins which isn't wanted
+@param key plugin signature
+@param p pointer to plugin data struct in a loaded module
+@param wanted hashtable whose keys are signatures of the wanted plugins
+@return TRUE if the key/value pair should be removed from the table
+*/
+static gboolean _e2_plugins_unload1_unwanted (const gchar *key, Plugin *p,
+	GHashTable *wanted)
+{
+	return (g_hash_table_lookup (wanted, key) == NULL
+		&& _e2_plugins_unload1_ofall (key, p, NULL));
 }
 
 /**
@@ -259,9 +271,9 @@ static Plugin *_e2_plugins_load_named (const gchar *sigvers)
 	if (e2_plugins_open_module (ppath, &data))
 	{
 		p = (*data.init) (E2P_INITALL);
+		p->module = data.module; //flag it's loaded, ready for unload
 		if (p->refcount == 1) //success
 		{
-			p->module = data.module; //flag it's loaded, ready for unload
 			g_hash_table_replace (app.plugins, g_strdup (sigvers), p);
 			if (inconfig)
 				gtk_tree_store_set (GTK_TREE_STORE (set->ex.tree.model), &iter,
@@ -281,7 +293,11 @@ static Plugin *_e2_plugins_load_named (const gchar *sigvers)
 			}
 		}
 		else
+		{
 			printd (ERROR, "Can't initialize plugin %s", pname);
+			_e2_plugins_clean1 (p);
+			p = NULL;
+		}
 	}
 	else
 	{
@@ -308,8 +324,7 @@ static Plugin *_e2_plugins_load_named (const gchar *sigvers)
 static gchar *_e2_plugins_get_key (const gchar *signature)
 {
 	const gchar *s = strchr (signature, '@');
-	if (s == NULL)
-		s = signature;
+	s = (s == NULL) ? signature : s + 1;
 	return e2_utils_strcat (s, VERSION);
 }
 /**
@@ -496,26 +511,34 @@ PluginAction *_e2_plugins_get_matching_action (Plugin *p, const gchar *signature
 	return NULL;
 }
 /**
-@brief find PluginAction in @a acts whose signature matches @a signature
-@param acts array of PluginAction*'s
-@param signature PluginAction signature string
-@return array index of matching item, or -1 if no match
-*/
-static gint _e2_plugins_get_matching_index (GPtrArray *acts, const gchar *signature)
-{
-	if (signature != NULL) //can't compare NULL, no match
-	{
-		gint i;
-		gpointer *dp;
+@brief get data for the config data row with @a signature
 
-		for (i = 0, dp = acts->pdata; i < acts->len; i++, dp++)
-		{
-			PluginAction *pa = *((PluginAction**)dp);
-			if (strcmp (pa->signature, signature) == 0)
-				return i;
-		}
+If @a signature is NULL or "", the first-recorded action or else the whole plugin
+will do.
+
+@param p a plugin to be interrogated
+@param signature string to be matched, with or without 'version-suffix' if the
+ plugin has only one action, maybe NULL or ""
+@param whole data struct to use if the plugin has no action
+@return matching data, or NULL
+*/
+static PluginAction *_e2_plugins_get_row_action (Plugin *p, const gchar *signature,
+	PluginAction *whole)
+{
+	if (p->actscount == 0)
+	{
+		memset (whole, 0, sizeof (PluginAction));
+		return (_e2_plugins_get_whole_description (p, signature, whole)) ? whole : NULL;
 	}
-	return -1;
+	PluginAction *pa = _e2_plugins_get_matching_action (p, signature);
+	if (pa == NULL && p->actscount == 1)
+	{
+		gchar *sigvers = e2_utils_strcat (p->actsarray->signature, VERSION);
+		if (strcmp (signature, sigvers) == 0)
+			pa = p->actsarray;
+		g_free (sigvers);
+	}
+	return pa;
 }
 /**
 @brief set config-store and/or runtime data to "best available" values
@@ -588,32 +611,73 @@ static void _e2_plugins_refresh_alldata (GtkTreeModel *model,
 	//updated path or filename not needed
 }
 /**
+@brief open the plugin described in a row of plugins config data
+
+@param sigvers plugin signature i.e. key for app.plugins
+@param row data struct with values from the row
+@param load TRUE to setup the plugin and record it in app.plugins, FALSE to just
+ get its data for config dialogs, in which case it must be cleaned by the caller
+
+@return plugin data struct, or NULL if the plugin can't be used
+*/
+static Plugin *_e2_plugins_open1 (const gchar *sigvers, E2P_StoreRow *row,
+	gboolean load)
+{
+	E2P_InitData data;
+	//formulate plugin filepath, from supplied path and name
+	gchar *plugpath = _e2_plugins_get_path (row->filedir, row->filename);
+	if (plugpath == NULL)
+	{
+		printd (DEBUG, "No recognised filepath for plugin %s: path: %s file: %s",
+			sigvers, row->filedir, row->filename);
+		return NULL;
+	}
+	gboolean opened = e2_plugins_open_module (plugpath, &data);
+	g_free (plugpath);
+	if (!opened)
+		return NULL;
+
+	Plugin *p = (*data.init) ((load) ? E2P_INITALL : E2P_UIDATA);
+	p->module = data.module; //enable unloading, now or later
+	if ((load && p->refcount == 0) //setup failed
+		|| (p->flags & E2P_NOCFG)) //not allowed in config
+	{
+		printd (WARN, "Plugin %s can't be used", sigvers);
+		_e2_plugins_clean1 (p);
+		return NULL;
+	}
+	if (load)
+		g_hash_table_insert (app.plugins, g_strdup (sigvers), p);
+	return p;
+}
+/**
 @brief load the Plugin/PluginAction described in plugins config-data @a model
  at the row represented by @a iter
 
-Called from e2_plugins_load_configured() etc i.e. several contexts.
-If the plugin file for the specified action is not already loaded, and is found
-(at custom or default path), it is loaded, initialised, relevant action data are
-recorded in app.plugacts, then if the plugin is not wanted, it's discarded.
+If the plugin is wanted, and not already loaded, and the plugin file for the
+specified action is found (at custom or default path), it is loaded, initialised
+and relevant action data are recorded in app.plugacts. If the plugin is not
+wanted, it's opened just to get missing data to show in config dialogs.
 This tolerates 'quirks' in config data where possible.
 
 @param model treemodel for plugins config data
 @param iter pointer to iter for top-level model-row to be processed
-@param new TRUE when loading from start, FALSE when updating
+@param wanted hashtable whose keys are signatures of the plugins to be loaded
+@param done hashtable whose keys are signatures of the rows processed before
 @param removes array in which to store treepath of @a iter if the latter is to
  be removed from its treestore, after the treewalk is concluded.
 
 @return
 */
 static void _e2_plugins_process_iter (GtkTreeModel *model, GtkTreeIter *iter,
-	gboolean new, GPtrArray *removes)
+	GHashTable *wanted, GHashTable *done, GPtrArray *removes)
 {
-	PluginAction *pa;
-	GtkTreePath *tp;
-	E2P_InitData data;
 	E2P_StoreRow row;
+	Plugin *p = NULL;
+	PluginAction whole;
+	PluginAction *pa = NULL;
+	gboolean loaded = FALSE;
 
-	memset (&data, 0, sizeof (E2P_InitData));
 	gtk_tree_model_get (model, iter,
 		LOAD_COL, &row.load,
 		MENU_COL, &row.menu,
@@ -627,133 +691,54 @@ static void _e2_plugins_process_iter (GtkTreeModel *model, GtkTreeIter *iter,
 
 	//formulate plugin key, from supplied filename or signature
 	gchar *sigvers = _e2_plugins_derive_key (row.filename, row.signature);
-	if (sigvers == NULL)
+	if (sigvers != NULL)
 	{
-		printd (DEBUG, "Plugin not identifiable: file %s signature %s",
-			row.filename, row.signature);
-		goto dump; //unrecognisable, remove it
-	}
-
-	Plugin *p = g_hash_table_lookup (app.plugins, sigvers);
-	if (p == NULL) //plugin not already loaded
-	{
-		//formulate plugin filepath, from supplied path and name
-		gchar *plugpath = _e2_plugins_get_path (row.filedir, row.filename);
-		if (plugpath == NULL)
+		p = g_hash_table_lookup (app.plugins, sigvers);
+		if (p == NULL)
+			p = _e2_plugins_open1 (sigvers, &row,
+				g_hash_table_lookup (wanted, sigvers) != NULL);
+		if (p != NULL)
 		{
-			printd (DEBUG, "No recognised filepath for plugin %s: path: %s file: %s",
-				sigvers, row.filedir, row.filename);
-			goto dump;
+			loaded = (g_hash_table_lookup (app.plugins, sigvers) == p);
+			pa = _e2_plugins_get_row_action (p, row.signature, &whole);
 		}
-		if (e2_plugins_open_module (plugpath, &data)) //load it if possible
-		{
-			g_free (plugpath);
-			if (row.load) //module wanted
-			{
-				p = (*data.init) (E2P_INITALL);
-				if (p->refcount == 0) //setup failed
-				{
-					printd (WARN, "Initialisation of plugin %s failed", sigvers);
-					goto unload;
-				}
-			}
-			else
-				p = (*data.init) (E2P_UIDATA);
-			p->module = data.module; //enable unloading, now or later
-			if (p->flags & E2P_NOCFG) //not allowed in config
-				goto unload;
-			if (row.load)
-			{
-				if (g_hash_table_lookup (app.plugins, sigvers) == NULL)
-					g_hash_table_insert (app.plugins, g_strdup (sigvers), p);
-			}
-			goto checkit;
-		}
-		else //failed to open module
-		{
-			g_free (plugpath);
-			goto dump;
-		}
-	}
-	else //plugin loaded before or still
-		if (!new)
-	{
-		if (!row.load || (p->flags & E2P_NOCFG)) //not wanted now, or not allowed in config
-			goto unload;
-checkit:
-		if (p->actscount == 0)
-		{
-			PluginAction fake;
-			memset (&fake, 0, sizeof (PluginAction));
-			if (_e2_plugins_get_whole_description (p, row.signature, &fake))
-			{
-				//store this one in config, but not in runtime
-				E2P_StoreRow xrow = { row.load, FALSE, NULL, NULL, NULL, NULL, NULL, NULL };
-				_e2_plugins_refresh_alldata (model, iter, &xrow, &fake);
-				goto cleanup;
-			}
-			else
-				goto unload;
-		}
-		else if (p->actscount == 1)
-		{
-			pa = p->actsarray;
-			if (!(row.signature == NULL || *row.signature == '\0'))
-			{
-				if (strcmp (row.signature, pa->signature) != 0)
-				{
-					gchar *tmp = e2_utils_strcat (pa->signature, VERSION);
-					gint res = strcmp (row.signature, tmp);
-					g_free (tmp);
-					if (res != 0) //signatures don't match
-						goto unload;
-				}
-			}
-		}
-		else // > 1
-		{
-			pa = _e2_plugins_get_matching_action (p, row.signature); //find data for this signature, if any
-			if (pa == NULL)
-				goto unload;
-		}
-	}
-	else //loaded before & new
-	{
-		if (p->actscount < 2) //no more actions to get, assume a duplication error
-		{
-			printd (DEBUG, "Ignoring repeated plugin %s", sigvers);
-			goto dump;
-		}
-		//find unused action data for this signature, if any
-		pa = _e2_plugins_get_matching_action (p, row.signature);
-		if (pa == NULL)
-			goto cleanup;
-		if (_e2_plugins_get_matching_index (app.plugacts, row.signature) >= 0)
-			goto cleanup;
-	}
-
-	//update stored config data and/or runtime data to 'best available'
-	_e2_plugins_refresh_alldata (model, iter, &row, pa);
-	if (row.load) //module wanted
-	{
-		if (row.menu)
-			g_ptr_array_add (app.plugacts, pa);
 	}
 	else
-	{
-		if (data.module != NULL)
-			p->module = data.module;
-		_e2_plugins_clean1 (p);
-	}
-	goto cleanup;
+		printd (DEBUG, "Plugin not identifiable: file %s signature %s",
+			row.filename, row.signature);
 
-unload:
-	if (!g_hash_table_remove (app.plugins, sigvers))
+	if (pa != NULL && g_hash_table_lookup (done, pa->signature) == NULL)
+	{
+		gchar *signature = g_strdup (pa->signature);
+		g_hash_table_insert (done, signature, signature);
+
+		if (loaded && !row.load)
+		{	//all actions of a plugin are loaded, if any of them is
+			row.load = TRUE;
+			row.menu = FALSE;
+		}
+		//update stored config data and/or runtime data to 'best available'
+		if (pa == &whole)
+		{	//store this one in config, but not in runtime
+			E2P_StoreRow xrow = { row.load, FALSE, NULL, NULL, NULL, NULL, NULL, NULL };
+			_e2_plugins_refresh_alldata (model, iter, &xrow, pa);
+		}
+		else
+		{
+			_e2_plugins_refresh_alldata (model, iter, &row, pa);
+			if (loaded && row.menu)
+				g_ptr_array_add (app.plugacts, pa);
+		}
+	}
+	else //unrecognisable or repeated, remove it
+	{
+		printd (DEBUG, "Ignoring plugin: file %s signature %s", row.filename, row.signature);
+		g_ptr_array_add (removes, gtk_tree_model_get_path (model, iter));
+	}
+
+	if (p != NULL && !loaded)
 		_e2_plugins_clean1 (p);
-dump:
-	tp = gtk_tree_model_get_path (model, iter);
-	g_ptr_array_add (removes, tp);
-cleanup:
+
 	//some of these strings may be owned now, in which case NULL
 	g_free (sigvers);
 	g_free (row.label);
@@ -786,180 +771,106 @@ static void _e2_plugins_remove_rows (GtkTreeModel *model, GtkTreeIter *iter,
 	}
 }
 
-#ifndef USE_GLIB2_16
-
-typedef struct _PluginAdder
-{
-	GtkTreeModel *model;
-	gboolean force;
-} PluginAdder;
-
 /**
 @brief plugins hash table foreach func to append any still-unrecorded action to plugins config store
 @param key plugins hashtable key, string like ANAME VERSION
-@param value a Plugin*, plugins hashtable value
-@param data PluginAdder* with data for this operation
+@param p a Plugin*, plugins hashtable value
+@param model plugins config data treestore model
 @return
 */
-static void _e2_plugins_append1 (gchar *key, Plugin *value, PluginAdder *data)
+static void _e2_plugins_append1 (gchar *key, Plugin *p, GtkTreeModel *model)
 {
 	guint8 i;
 	//check all actions, cuz' any of them could be gone
-	for (i = 0; i < value->actscount; i++)
+	for (i = 0; i < p->actscount; i++)
 	{
 		GtkTreeIter iter;
-		PluginAction *pa = value->actsarray + i;
-		gboolean reload = data->force || !IS_LOADED (pa);
-		if (!reload)
-		{
-			//always search from start of treestore
-			if (gtk_tree_model_get_iter_first (data->model, &iter))
-				reload = !e2_tree_find_iter_from_str_simple (data->model,
-					SIG_COL, pa->signature, &iter, FALSE);
-		}
+		PluginAction *pa = p->actsarray + i;
+		if (e2_tree_find_iter_from_str (model, SIG_COL, pa->signature, &iter, FALSE))
+			continue;
 
-		if (reload)
-		{
-			SET_LOADED (pa);
-			SET_UNSHOWN (pa);
-			gchar *filename = _e2_plugins_derive_filename (key);
+		SET_LOADED (pa);
+		SET_UNSHOWN (pa);
+		gchar *filename = _e2_plugins_derive_filename (key);
+		gchar *filedir = g_path_get_dirname (g_module_name (p->module));
 #ifdef USE_GTK2_10
-			gtk_tree_store_insert_with_values (GTK_TREE_STORE (data->model), NULL, NULL, -1,
+		gtk_tree_store_insert_with_values (GTK_TREE_STORE (model), &iter, NULL, -1,
 #else
-			gtk_tree_store_insert (GTK_TREE_STORE (data->model), &iter, -1);
-			gtk_tree_store_set (GTK_TREE_STORE (data->model), &iter,
+		gtk_tree_store_insert (GTK_TREE_STORE (model), &iter, NULL, -1);
+		gtk_tree_store_set (GTK_TREE_STORE (model), &iter,
 #endif
-				LOAD_COL, TRUE,
-				MENU_COL, FALSE,
-				LABEL_COL, pa->label ? pa->label : "",
-				ICON_COL, pa->icon ? pa->icon : "" ,
-				TIP_COL, pa->description ? pa->description : "",
-				FILE_COL, filename,
-#ifdef SHOW_PLUGPATHS
-				PATH_COL, "", //TODO
-#else
-				PATH_COL, "",
-#endif
-				SIG_COL, pa->signature,
-				-1);
-			g_free (filename);
-		}
+			LOAD_COL, TRUE,
+			MENU_COL, FALSE,
+			LABEL_COL, pa->label ? pa->label : "",
+			ICON_COL, pa->icon ? pa->icon : "" ,
+			TIP_COL, pa->description ? pa->description : "",
+			FILE_COL, filename,
+			PATH_COL, (strcmp (filedir, PLUGINS_DIR) == 0) ? "" : filedir,
+			SIG_COL, pa->signature,
+			-1);
+		g_free (filename);
+		g_free (filedir);
 	}
 }
-#endif
-
 /**
-@brief append any still-unrecorded loaded-plugin-action to plugins config store
+@brief load, update and unload plugins in accordance with plugins config data
+
+Config data may have more or fewer rows than before, and/or in different order,
+and/or with revised content in any row(s).
+Plugins with any row that's marked for loading are registered and kept. For the
+rest, just get missing data (if any) to show in config dialogs, then discard.
+app.plugins and app.plugacts are created if need be.
+
 @param model plugins config data treestore model
-@param force TRUE to force reloading everything in the plugins hashtable
 @return
 */
-static void _e2_plugins_append_loaded_actions (GtkTreeModel *model,
-	gboolean force)
+static void _e2_plugins_apply_config (GtkTreeModel *model)
 {
-#ifdef USE_GLIB2_16
-	gpointer key;
-	gpointer value;
-	GHashTableIter hti;
+	GtkTreeIter iter;
+	gboolean valid;
 
-	g_hash_table_iter_init (&hti, app.plugins);
-	while (g_hash_table_iter_next (&hti, &key, &value))
+	if (app.plugins == NULL)
 	{
-		guint8 i;
-		Plugin *p = (Plugin *)value;
-		//check all actions, cuz' any of them could be gone
-		for (i = 0; i < p->actscount; i++)
-		{
-			GtkTreeIter iter;
-			PluginAction *pa = p->actsarray + i;
-			gboolean reload = force || !IS_LOADED (pa);
-			if (!reload)
-			{
-				//always search from start of treestore
-				if (gtk_tree_model_get_iter_first (model, &iter))
-					reload = !e2_tree_find_iter_from_str_simple (model,
-						SIG_COL, pa->signature, &iter, FALSE);
-			}
-
-			if (reload)
-			{
-				SET_LOADED (pa);
-				SET_UNSHOWN (pa);
-				gchar *filename = _e2_plugins_derive_filename ((gchar*)key);
-#ifdef USE_GTK2_10
-				gtk_tree_store_insert_with_values (GTK_TREE_STORE (model), NULL, NULL, -1,
-#else
-				gtk_tree_store_insert (GTK_TREE_STORE (model), &iter, -1);
-				gtk_tree_store_set (GTK_TREE_STORE (model), &iter,
-#endif
-					LOAD_COL, TRUE,
-					MENU_COL, FALSE,
-					LABEL_COL, pa->label ? pa->label : "",
-					ICON_COL, pa->icon ? pa->icon : "" ,
-					TIP_COL, pa->description ? pa->description : "",
-					FILE_COL, filename,
-#ifdef SHOW_PLUGPATHS
-					PATH_COL,"", //TODO
-#else
-					PATH_COL, "",
-#endif
-					SIG_COL, pa->signature,
-					-1);
-				g_free (filename);
-			}
-		}
+		app.plugins = g_hash_table_new_full (g_str_hash, g_str_equal,
+			g_free, (GDestroyNotify)_e2_plugins_clean1);
+		app.plugacts = g_ptr_array_sized_new (8);
 	}
 
-#else //ndef USE_GLIB2_16
-
-	PluginAdder data = { model, force };
-	g_hash_table_foreach (app.plugins, (GHFunc)_e2_plugins_append1, &data);
-
-#endif //ndef USE_GLIB2_16
-}
-/**
-@brief unresolved plugins hashtable foreach-remove helper
-
-Unload @a p if it's not locked in and has no actions marked as loaded in the
-plugins config treestore.
-
-@param key plugin signature
-@param p pointer to plugin data struct in a loaded module
-@param model plugins config store treemodel
-@return TRUE if the key/value pair should be removed from the table
-*/
-static gboolean _e2_plugins_unload1_unresolved (const gchar *key, Plugin *p,
-	GtkTreeModel *model)
-{
-	if (!(p->flags & E2P_LOCKIN))
+	GHashTable *wanted = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+	for (valid = gtk_tree_model_get_iter_first (model, &iter); valid;
+		valid = gtk_tree_model_iter_next (model, &iter))
 	{
-		//if any plugin action is in the treestore, marked as loaded, don't remove the plugin
-		if (p->actsarray != NULL)
-		{
-			GtkTreeIter iter;
-			if (gtk_tree_model_get_iter_first (model, &iter))
-			{
-				guint8 i;
-				for (i = 0; i < p->actscount; i++)
-				{
-					PluginAction *pa = p->actsarray + i;
-					if (e2_tree_find_iter_from_str_simple (model,
-						SIG_COL, pa->signature, &iter, FALSE))
-					{
-						gboolean loaded = FALSE;
-						gtk_tree_model_get (model, &iter, LOAD_COL, &loaded, -1);
-						if (loaded)
-							return FALSE;
-					}
-					//always search from start of treestore
-					gtk_tree_model_get_iter_first (model, &iter);
-				}
-			}
-		}
-		if (--p->refcount == 0)
-			return TRUE;
+		gboolean load;
+		gchar *filename, *signature;
+		gtk_tree_model_get (model, &iter, LOAD_COL, &load, FILE_COL, &filename,
+			SIG_COL, &signature, -1);
+		gchar *sigvers = (load) ? _e2_plugins_derive_key (filename, signature) : NULL;
+		if (sigvers != NULL)
+			g_hash_table_replace (wanted, sigvers, sigvers);
+		g_free (filename);
+		g_free (signature);
 	}
-	return FALSE;
+	g_hash_table_foreach_remove (app.plugins,
+		(GHRFunc)_e2_plugins_unload1_unwanted, wanted);
+
+	//record the actions for the menu, in config-data order
+	g_ptr_array_set_size (app.plugacts, 0);
+	GHashTable *done = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+	GPtrArray *removes = g_ptr_array_new ();
+	for (valid = gtk_tree_model_get_iter_first (model, &iter); valid;
+		valid = gtk_tree_model_iter_next (model, &iter))
+	{
+		_e2_plugins_process_iter (model, &iter, wanted, done, removes);
+	}
+	//eliminate rows that were un-processable
+	if (removes->len > 0)
+		_e2_plugins_remove_rows (model, &iter, removes);
+	g_ptr_array_free (removes, TRUE);
+	g_hash_table_destroy (done);
+	g_hash_table_destroy (wanted);
+
+	//add rows for all other actions of loaded plugins
+	g_hash_table_foreach (app.plugins, (GHFunc)_e2_plugins_append1, model);
 }
 
   /****************/
@@ -1273,45 +1184,15 @@ gint e2_plugins_count_actions (GtkTreeModel *model, GtkTreeIter *iter)
 /**
 @brief load all plugins that are recorded in plugins config data
 
-Plugins that are marked for loading are registered and kept.
-For the rest, just get missing data (if any) to show in config dialogs, then
-discard.
-This is called at session-start, among other times. app.plugins and app.plugacts
-are created if need be, or if app.plugins already exists, it and app.plugacts
-should be in a fit state to accept new additions i.e. no duplication.
+This is called at session-start, among other times.
 
 @return
 */
 void e2_plugins_load_configured (void)
 {
-	GtkTreeIter iter;
-
 	E2_OptionSet *set = e2_option_get_simple ("plugins");
-
-	if (set != NULL //should always be TRUE
-		&& gtk_tree_model_get_iter_first (set->ex.tree.model, &iter))
-	{
-		GPtrArray *removes = g_ptr_array_new ();
-		if (app.plugins == NULL)
-		{
-			app.plugins = g_hash_table_new_full (g_str_hash, g_str_equal,
-				g_free, (GDestroyNotify)_e2_plugins_clean1);
-			app.plugacts = g_ptr_array_sized_new (8);
-		}
-
-		do
-		{
-			_e2_plugins_process_iter (set->ex.tree.model, &iter, TRUE, removes);
-		} while (gtk_tree_model_iter_next (set->ex.tree.model, &iter));
-		//eliminate rows that were un-processable
-		if (removes->len > 0)
-			_e2_plugins_remove_rows (set->ex.tree.model, &iter, removes);
-		g_ptr_array_free (removes, TRUE);
-		//add back rows for 'partially-loaded' plugins
-		_e2_plugins_append_loaded_actions (set->ex.tree.model, FALSE);
-	}
-	else	//nothing in the store
-		printd (WARN, "plugins config is empty");
+	if (set != NULL) //should always be TRUE
+		_e2_plugins_apply_config (set->ex.tree.model);
 }
 /**
 @brief update loaded plugins in accordance with current config data
@@ -1323,99 +1204,7 @@ It performs a differential load/unload/data-update relative to the status quo.
 */
 void e2_plugins_update_configured (void)
 {
-	GtkTreeIter iter;
-
-	E2_OptionSet *set = e2_option_get_simple ("plugins");
-	GtkTreeModel *model = (set != NULL) ? //should always be TRUE
-		set->ex.tree.model : NULL;
-
-	if (model != NULL && gtk_tree_model_get_iter_first (model, &iter))
-	{
-		if (app.plugins == NULL)
-		{
-			app.plugins = g_hash_table_new_full (g_str_hash, g_str_equal,
-				g_free, (GDestroyNotify)_e2_plugins_clean1);
-			app.plugacts = g_ptr_array_sized_new (8);
-		}
-		//Config data may have more or fewer rows, and/or in different order,
-		//and/or with revised content in any row(s)
-		//So we first populate a replacement PluginActions array, in
-		//new-config-data order, the same as if loading at session-start
-		GPtrArray *removes = g_ptr_array_new ();
-		GPtrArray *new = g_ptr_array_sized_new (app.plugacts->len);
-		//minimal race-risk here
-		GPtrArray *old = app.plugacts;
-		app.plugacts = new;
-
-		do
-		{
-			_e2_plugins_process_iter (model, &iter, FALSE, removes);
-		} while (gtk_tree_model_iter_next (model, &iter));
-
-		//next, eliminate rows that were un-processable
-		if (removes->len > 0)
-			_e2_plugins_remove_rows (model, &iter, removes);
-		g_ptr_array_free (removes, TRUE);
-		//next, add back rows for 'partially-loaded' plugins
-		_e2_plugins_append_loaded_actions (model, FALSE);
-		//next, eliminate old runtime data which are not represented in the new app.plugacts
-		if (old->len > 0)
-		{
-			guint i;
-			gpointer *dp;
-			PluginAction *pa;
-			GHashTable *more = g_hash_table_new_full (g_str_hash, g_str_equal,
-				g_free, NULL);
-
-			for (i = 0, dp = old->pdata; i < old->len; i++, dp++)
-			{
-				pa = *((PluginAction**)dp);
-				if (_e2_plugins_get_matching_index (new, pa->signature) < 0)
-				{
-					//maybe this one is to go
-					gchar *sigvers = _e2_plugins_derive_key (NULL, pa->signature);
-					if (sigvers != NULL)
-					{
-						Plugin *p = g_hash_table_lookup (app.plugins, sigvers);
-						if (p != NULL)
-						{
-							//single-action plugins can safely be removed immediately
-							if (p->actscount > 1 || !e2_plugins_unload1 (p, FALSE))
-							{
-								//multi-action plugin, or single-action but unload failed
-								g_hash_table_replace (more, sigvers, p);
-								sigvers = NULL;	//don't free the table key
-							}
-						}
-						else //somehow got lost
-						{
-							printd (DEBUG, "plugin %s not found, can't be removed from hashtable", sigvers);
-						}
-						g_free (sigvers);
-					}
-				}
-			}
-			//finally, process any still-unresolved plugins
-			if (g_hash_table_size (more) > 0)
-			{
-				g_hash_table_foreach_remove (more,
-					(GHRFunc) _e2_plugins_unload1_unresolved, model);
-				if (g_hash_table_size (more) > 0) //not all could be unloaded
-					_e2_plugins_append_loaded_actions (model, FALSE);
-			}
-			g_hash_table_destroy (more);
-		}
-		g_ptr_array_free (old, TRUE);
-	}
-	else	//no store now (impossible?), or nothing in it
-	{
-		e2_plugins_unload_all (FALSE);	//cleanup existing data, where possible
-		if (g_hash_table_size (app.plugins) > 0) //not all could be unloaded
-		{
-			if (model != NULL)
-				_e2_plugins_append_loaded_actions (model, TRUE);
-		}
-	}
+	e2_plugins_load_configured ();
 }
 /**
 @brief get the plugin with the specified @a signature
