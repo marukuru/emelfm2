@@ -49,6 +49,7 @@ tests/run-output-clear-styles.sh
 tests/run-overwrite-choices.sh
 tests/run-task-progress.sh
 tests/run-pane-tabs.sh
+tests/run-file-lists.sh
 tests/run-quick-search.sh
 tests/run-viewer-text.sh
 sh tests/run-viewer-syntax.sh

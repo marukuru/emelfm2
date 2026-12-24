@@ -2819,26 +2819,23 @@ populated at the time this is called ?? CHECKME
 */
 void e2_fileview_switch_views (void)
 {
-	ViewInfo *temp;
-
-#ifdef E2_VFSTMP
-	//FIXME what dir to open ? other_view->dir may be virtual, as indicated by
-	//other_view->spacedata
-	//add some func like e2_fs_chdir (view);
-	if (other_view->spacedata != NULL)
-	{
-		if (e2_fs_chdir_local (other_view->spacedata->workplace E2_ERR_NONE()))
-			return;
-	}
-	else
-#else
-	if (!e2_fs_chdir (other_view->dir E2_ERR_NONE()))
-#endif
-		return;
-
-	temp = other_view;
+	ViewInfo *temp = other_view;
 	other_view = curr_view;
 	curr_view = temp;
+
+	/*The panes have already been exchanged, so the views must always follow,
+	  even if the CWD can't be changed because the now-active directory has
+	  disappeared or become inaccessible. A message about that is shown here, and
+	  the next refresh of the list moves on to a valid directory */
+#ifdef E2_VFSTMP
+	//FIXME what dir to open ? curr_view->dir may be virtual, as indicated by
+	//curr_view->spacedata
+	//add some func like e2_fs_chdir (view);
+	if (curr_view->spacedata != NULL)
+		e2_fs_chdir_local (curr_view->spacedata->workplace E2_ERR_NONE());
+	else
+#endif
+		e2_fs_chdir (curr_view->dir E2_ERR_NONE());
 }
 /* *
 @brief UNUSED swap view pointers
