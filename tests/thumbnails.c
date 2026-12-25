@@ -281,7 +281,7 @@ static void activate_item (GtkWidget *icons, const gchar *label)
 	for (window = windows; window != NULL && !found; window = window->next)
 	{
 		GtkWidget *menu = gtk_bin_get_child (GTK_BIN (window->data));
-		if (menu == NULL || !GTK_IS_MENU (menu))
+		if (menu == NULL || !GTK_IS_MENU (menu) || !gtk_widget_get_mapped (menu))
 			continue;
 		children = gtk_container_get_children (GTK_CONTAINER (menu));
 		for (child = children; child != NULL && !found; child = child->next)
