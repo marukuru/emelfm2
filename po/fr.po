@@ -1421,7 +1421,7 @@ msgstr "Impossible de trouver le processus fils avec le pid %ld"
 #: e2_command.c:1218
 #, c-format
 msgid "Cannot communicate to process %ld"
-msgstr "Impossible de communiquer avec le processus %d"
+msgstr "Impossible de communiquer avec le processus %ld"
 
 #: e2_command.c:1233
 msgid "Failed writing to child"
@@ -1435,7 +1435,7 @@ msgstr "Erreur étrange : impossible de lancer '%s'"
 #: e2_command.c:1748
 #, c-format
 msgid "The process with pid %ld is not our child"
-msgstr "Le processus avec le pid %d n'est pas un processus fils"
+msgstr "Le processus avec le pid %ld n'est pas un processus fils"
 
 #: e2_command.c:1768 e2_command.c:1786
 #, c-format

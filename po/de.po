@@ -7239,7 +7239,7 @@ msgstr ""
 
 #: e2p_crypt.c:2594 e2p_crypt.c:2625
 msgid "Unknown compression library"
-msgstr "Unbekannte Kompressions-Bibliothek für Datei %s"
+msgstr "Unbekannte Kompressions-Bibliothek"
 
 #: e2p_crypt.c:2624
 #, c-format

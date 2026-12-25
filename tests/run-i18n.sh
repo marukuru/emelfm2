@@ -77,6 +77,9 @@ with tempfile.TemporaryDirectory(prefix='emelfm2-i18n.') as temporary:
                 name = '.'.join(map(translated.gettext, action))
                 assert names.setdefault(name, action) == action, \
                     '%s: %s and %s are %s' % (source.name, names[name], action, name)
+            check = subprocess.run(['msgfmt', '--check-format', '--output-file', os.devnull, str(source)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            assert check.returncode == 0, check.stdout
             if source.stem == 'zz':
                 for message, expected in messages.items():
                     assert translated.gettext(message) == expected, message
@@ -97,6 +100,6 @@ with tempfile.TemporaryDirectory(prefix='emelfm2-i18n.') as temporary:
     assert result.returncode != 0, 'installation failure was ignored\n'+result.stdout
     assert not (blocked.parent/'fr').exists(), 'installation continued after an error'
 
-print('i18n: UTF-8 messages, all catalogues, installed translations, names of actions, '
+print('i18n: UTF-8 messages, all catalogues, installed translations, names of actions, formats, '
       'C/UTF-8 locales and failed stages passed')
 PY
