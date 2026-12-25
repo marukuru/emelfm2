@@ -201,6 +201,38 @@ static void _e2_edit_dialog_savesel_cb (GtkMenuItem *menuitem,
 	NEEDOPENBGL
 }
 /**
+@brief copy a file which is about to be replaced, to its name with an appended "~"
+An existing backup is replaced only by a complete new one. If @a localpath is a
+link, the backup is created beside that, with the content of the file.
+Errors are reported here.
+Expects BGL open
+@param localpath absolute path of the file, localised string
+
+@return
+*/
+static void _e2_edit_dialog_backup (VPATH *localpath)
+{
+	gchar resolved[PATH_MAX];
+	if (realpath (VPCSTR (localpath), resolved) == NULL)
+		return;	//writing the file will fail, too
+	gchar *saved = e2_utils_strcat (VPCSTR (localpath), "~");
+	gchar *temp = e2_utils_get_tempname (saved);
+#ifdef E2_VFS
+	VPATH ddata = { resolved, localpath->spacedata };
+	VPATH tdata = { temp, localpath->spacedata };
+	VPATH sdata = { saved, localpath->spacedata };
+	if (!e2_task_backend_copy (&ddata, &tdata, E2_FTM_SAMETIME)
+		|| !e2_task_backend_rename (&tdata, &sdata))
+		e2_fs_unlink (&tdata E2_ERR_NONE());
+#else
+	if (!e2_task_backend_copy (resolved, temp, E2_FTM_SAMETIME)
+		|| !e2_task_backend_rename (temp, saved))
+		e2_fs_unlink (temp);
+#endif
+	g_free (temp);
+	g_free (saved);
+}
+/**
 @brief save file
 
 @param menuitem UNUSED the activated widget, or NULL
@@ -272,60 +304,30 @@ static void _e2_edit_dialog_save_cb (GtkMenuItem *menuitem,
 #ifdef E2_VFS
 	VPATH ddata = { usepath, rt->spacedata };
 #endif
+	OPENBGL	//downstream errors invoke local mutex locking
 	if (e2_option_bool_get ("edit-save-backup")
 		&& !rt->saveas
-		&& !e2_fs_access (
 #ifdef E2_VFS
-		&ddata, W_OK E2_ERR_NONE()))
+		&& !e2_fs_access (&ddata, W_OK E2_ERR_NONE()))
+		_e2_edit_dialog_backup (&ddata);
 #else
-		usepath, W_OK E2_ERR_NONE()))
-#endif
-	{
-		gchar *saved = e2_utils_strcat (usepath, "~");
-#ifdef E2_VFS
-		VPATH sdata = { saved, rt->spacedata };
-#endif
-//		NEEDCLOSEBGL
-		OPENBGL	//downstream errors invoke local mutex locking
-#ifdef E2_VFS
-		e2_task_backend_rename (&ddata, &sdata);	//ignore any warning !!
-#else
-		e2_task_backend_rename (usepath, saved);	//ignore any warning !!
-#endif
-		CLOSEBGL
-//		NEEDOPENBGL
-		g_free (saved);
-	}
-
-	//allow new file permissions to be the same as an old one, if any
-	struct stat sb;
-	gboolean replaced = !rt->saveas &&
-#ifdef E2_VFS
-		!e2_fs_stat (&ddata, &sb E2_ERR_NONE());	//through a link
-#else
-		!e2_fs_stat (usepath, &sb);
+		&& !e2_fs_access (usepath, W_OK E2_ERR_NONE()))
+		_e2_edit_dialog_backup (usepath);
 #endif
 
+	//this keeps the permissions and the owners of an existing file, and writes to
+	//the target of a link
 	rt->saved_ok = e2_fs_set_file_contents (
 #ifdef E2_VFS
-		&ddata, text, strlen (text), 0600 E2_ERR_NONE());
+		&ddata, text, strlen (text), 0666 E2_ERR_NONE());
 #else
-		usepath, text, strlen (text), 0600);
+		usepath, text, strlen (text), 0666);
 #endif
+	CLOSEBGL
 
 	g_free (text);
 	if (rt->saved_ok)
 	{
-		mode_t perms = (replaced) ? sb.st_mode & ALLPERMS : 0644;
-#ifdef E2_VFS
-		e2_fs_chmod (&ddata, perms E2_ERR_NONE());
-#else
-		e2_fs_chmod (usepath, perms);
-#endif
-	//	uid_t owner_id = ?;
-	//	gid_t group_id = ?;
-	//	e2_fs_chown (local, owner_id, group_id);
-
 		if (!strcmp (rt->charset, "UNKNOWN"))
 		{
 			NEEDCLOSEBGL

@@ -1,0 +1,245 @@
+/* The internal editor: nothing is lost or changed unintentionally when files are saved. */
+#include "emelfm2.h"
+#include "e2_action.h"
+#include "e2_cl_option.h"
+#include "e2_dialog.h"
+#include "e2_option.h"
+#include "e2_view_dialog.h"
+#include <glib/gstdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static gint64 deadline;
+
+/* Expects BGL closed, like all functions here */
+static void pump (void)
+{
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	OPENBGL
+	g_usleep (5000);
+	CLOSEBGL
+}
+
+static void set_deadline (void)
+{
+	deadline = g_get_monotonic_time () + 10 * G_TIME_SPAN_SECOND;
+}
+
+/* Stop with the text of the output pane */
+static void fail (gint line, const gchar *condition)
+{
+	GtkTextIter start, end;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+	g_error ("line %d: %s, output:\n%s", line, condition,
+		gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE));
+}
+
+#define CHECK(condition) do { if (!(condition)) fail (__LINE__, #condition); } while (0)
+#define WAIT_FOR(condition) do { set_deadline (); while (!(condition)) \
+	{ if (g_get_monotonic_time () > deadline) fail (__LINE__, #condition); pump (); } } while (0)
+
+static GtkWidget *find_child (GtkWidget *widget, GType type, const gchar *text)
+{
+	GtkWidget *found = NULL;
+	if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type)
+		&& (text == NULL || !strcmp (gtk_label_get_text (GTK_LABEL (widget)), text)))
+		return widget;
+	if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && found == NULL; child = child->next)
+			found = find_child (child->data, type, text);
+		g_list_free (children);
+	}
+	return found;
+}
+
+/* In any of the shown dialogs */
+static GtkWidget *find_shown (GType type, const gchar *text)
+{
+	GList *windows = gtk_window_list_toplevels (), *item;
+	GtkWidget *found = NULL;
+	for (item = windows; item != NULL && found == NULL; item = item->next)
+		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data))
+			found = find_child (item->data, type, text);
+	g_list_free (windows);
+	return found;
+}
+
+static gboolean has_output (const gchar *text)
+{
+	GtkTextIter start;
+	gtk_text_buffer_get_start_iter (app.tab.buffer, &start);
+	return gtk_text_iter_forward_search (&start, text, 0, NULL, NULL, NULL);
+}
+
+static GtkTextView *editor;
+#define DIALOG GTK_DIALOG (gtk_widget_get_toplevel (GTK_WIDGET (editor)))
+#define BUFFER gtk_text_view_get_buffer (editor)
+
+static gboolean open_file (const gchar *path)
+{
+	CHECK (find_shown (GTK_TYPE_TEXT_VIEW, NULL) == NULL);
+	if (!e2_edit_dialog_create (path, NULL))
+		return FALSE;
+	editor = GTK_TEXT_VIEW (find_shown (GTK_TYPE_TEXT_VIEW, NULL));
+	CHECK (editor != NULL);
+	pump ();
+	return TRUE;
+}
+
+static void close_editor (void)
+{
+	gtk_dialog_response (DIALOG, GTK_RESPONSE_CLOSE);
+	WAIT_FOR (find_shown (GTK_TYPE_TEXT_VIEW, NULL) == NULL);
+}
+
+static void save (void)
+{
+	gtk_dialog_response (DIALOG, E2_RESPONSE_USER2);
+}
+
+/* Like the user does it */
+static void type_text (const gchar *text)
+{
+	gtk_text_buffer_insert_interactive_at_cursor (BUFFER, text, -1, TRUE);
+}
+
+static gchar *get_text (void)
+{
+	GtkTextIter start, end;
+	gtk_text_buffer_get_bounds (BUFFER, &start, &end);
+	return gtk_text_buffer_get_text (BUFFER, &start, &end, FALSE);
+}
+
+static gchar *file (const gchar *name)
+{
+	return g_build_filename (g_getenv ("E2_EDITOR_TEST"), "one", name, NULL);
+}
+
+static void write_file (const gchar *name, const gchar *data, gssize length)
+{
+	gchar *path = file (name);
+	CHECK (g_file_set_contents (path, data, length, NULL));
+	g_free (path);
+}
+
+static void check_file (gint line, const gchar *name, const gchar *data, gssize length)
+{
+	gchar *path = file (name), *content;
+	gsize size;
+	if (!g_file_get_contents (path, &content, &size, NULL))
+		fail (line, name);
+	if (length < 0)
+		length = strlen (data);
+	if (size != (gsize) length || memcmp (content, data, size))
+	{
+		gchar *found = g_strescape (content, NULL), *expected = g_strescape (data, NULL);
+		g_printerr ("%s has %u bytes instead of %u: \"%s\", expected \"%s\"\n",
+			name, (guint) size, (guint) length, found, expected);
+		fail (line, "content of a file");
+	}
+	g_free (content);
+	g_free (path);
+}
+#define CHECK_FILE(name,data,length) check_file (__LINE__, name, data, length)
+
+static guint file_mode (const gchar *name)
+{
+	struct stat info;
+	gchar *path = file (name);
+	CHECK (lstat (path, &info) == 0);
+	g_free (path);
+	return info.st_mode;
+}
+
+/* Saved files keep their permissions, links stay links, with and without a backup */
+static void check_saving (void)
+{
+	guint i;
+	for (i = 0; i < 2; i++)
+	{
+		gchar *path = file ("data"), *link = file ("link"), *backup = file ("link~");
+		gchar *new_text = g_strdup_printf ("%u. new old\n", i);
+		e2_option_bool_set ("edit-save-backup", i);
+		write_file ("data", "old\n", -1);
+		CHECK (g_chmod (path, 0640) == 0);
+		CHECK (i == 1 || symlink ("data", link) == 0);
+		CHECK (open_file (link));
+		gtk_text_buffer_set_text (BUFFER, new_text, -1);
+		save ();
+		CHECK (!gtk_text_buffer_get_modified (BUFFER));
+		close_editor ();
+		CHECK_FILE ("data", new_text, -1);
+		CHECK (S_ISLNK (file_mode ("link")));
+		CHECK (file_mode ("data") == (S_IFREG | 0640));
+		CHECK (g_file_test (backup, G_FILE_TEST_EXISTS) == (i == 1));
+		if (i == 1)
+		{
+			CHECK_FILE ("link~", "old\n", -1);
+			CHECK (file_mode ("link~") == (S_IFREG | 0640));
+			/* an older backup is replaced */
+			CHECK (open_file (path));
+			gtk_text_buffer_set_text (BUFFER, "newer\n", -1);
+			save ();
+			gtk_text_buffer_set_text (BUFFER, "newest\n", -1);
+			save ();
+			close_editor ();
+			CHECK_FILE ("data", "newest\n", -1);
+			CHECK_FILE ("data~", "newer\n", -1);
+		}
+		g_free (new_text);
+		g_free (path);
+		g_free (link);
+		g_free (backup);
+	}
+	/* no leftovers */
+	gchar *directory = file ("");
+	GDir *dir = g_dir_open (directory, 0, NULL);
+	const gchar *name;
+	while ((name = g_dir_read_name (dir)) != NULL)
+		CHECK (strstr (name, "tmp") == NULL);
+	g_dir_close (dir);
+	g_free (directory);
+}
+
+static const struct
+{
+	const gchar *name;
+	void (*run) (void);
+} checks[] =
+{
+	{"saving", check_saving},
+};
+
+static gboolean tick (gpointer data)
+{
+	/* the start directories are cleared at the end of the deferred start tasks */
+	if (app.main_window == NULL || curr_view == NULL || e2_cl_options.pane1_path != NULL
+		|| g_atomic_int_get (&curr_view->listcontrols.cd_working)
+		|| g_atomic_int_get (&other_view->listcontrols.cd_working)
+		|| g_atomic_int_get (&curr_view->listcontrols.refresh_working)
+		|| g_atomic_int_get (&other_view->listcontrols.refresh_working))
+		return TRUE;
+	guint i;
+	const gchar *only = g_getenv ("E2_EDITOR_CHECK");
+	CLOSEBGL
+	for (i = 0; i < G_N_ELEMENTS (checks); i++)
+		if (only == NULL || strstr (checks[i].name, only) != NULL)
+		{
+			checks[i].run ();
+			g_print ("%s: checked\n", checks[i].name);
+		}
+	OPENBGL
+	g_print ("editor checks passed\n");
+	e2_action_run_simple_from ("command.quit", NULL, app.main_window);
+	return FALSE;
+}
+
+__attribute__ ((constructor)) static void schedule_check (void)
+{
+	unsetenv ("LD_PRELOAD");
+	g_timeout_add (100, tick, NULL);
+}
