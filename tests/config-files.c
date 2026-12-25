@@ -773,6 +773,27 @@ static void check_edits (void)
 	press_key (app.main_window, GDK_F10);
 }
 
+/* The buttons of pages with rows */
+static void check_rows (void)
+{
+	GtkWidget *view = open_page ("panebar1");
+	press (config_dialog, "Replicate");
+	/* only numbers of panes are changed */
+	check_cell ("panebar1", "0", 3, "pane.go_back");
+	check_cell ("panebar1", "0", 4, "1");
+	check_cell ("panebar1", "1", 4, "/disk2/2025");
+	check_cell ("panebar1", "2", 3, "pane1.set_filters");
+	gboolean shown = FALSE;
+	g_signal_emit_by_name (view, "popup-menu", &shown);
+	pump ();
+	press (config_dialog, "Down");
+	press (config_dialog, "Up");
+	check_cell ("panebar1", "0", 4, "1");
+	press_key (config_dialog, GDK_Escape);
+	pump ();
+	check_cell ("panebar1", "0", 4, "/own");
+}
+
 /* Text of any kind is the same after the options were read again, except for line breaks
  * and what would be confused with a separator or with the level of a row */
 static void check_texts (void)
@@ -884,6 +905,7 @@ static gboolean tick (gpointer data)
 		{"renewal", check_renewal},
 		{"full", check_full},
 		{"edits", check_edits},
+		{"rows", check_rows},
 		{"texts", check_texts},
 		{"keys", check_keys}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");

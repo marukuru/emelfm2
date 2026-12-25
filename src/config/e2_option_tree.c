@@ -1391,7 +1391,7 @@ static void _e2_option_tree_update_bar_descendants (
 		GtkTreePath *gopath = NULL;
 		do
 		{
-			gchar *tmp1, *tmp2 ,*actstr, *argstr;
+			gchar *tmp1, *actstr, *argstr;
 			gboolean swap = FALSE;
 
 			gtk_tree_model_get (model, &child, 3, &actstr, 4, &argstr, -1);
@@ -1407,11 +1407,13 @@ static void _e2_option_tree_update_bar_descendants (
 			}
 			if (argstr)
 			{
-				tmp1 = e2_utils_str_replace (argstr, oldarg1, newarg1);
-				tmp2 = e2_utils_str_replace (tmp1, oldarg2, newarg2);
+				//the number of a pane is a whole argument, others contain any numbers
+				if (!strcmp (argstr, oldarg2))
+					tmp1 = g_strdup (newarg2);
+				else
+					tmp1 = e2_utils_str_replace (argstr, oldarg1, newarg1);
+				gtk_tree_store_set (GTK_TREE_STORE(model), &child, 4, tmp1, -1);
 				g_free (tmp1);
-				gtk_tree_store_set (GTK_TREE_STORE(model), &child, 4, tmp2, -1);
-				g_free (tmp2);
 				g_free (argstr);
 			}
 			if (gtk_tree_model_iter_has_child (model, &child))
@@ -1511,6 +1513,8 @@ static void _e2_option_tree_barcopy_cb (GtkButton *button, E2_OptionSet *set)
 //	g_object_unref (G_OBJECT (newstore)); problem when dialog is closed
 	g_object_unref (G_OBJECT (GTK_TREE_STORE (set->ex.tree.model)));
 	set->ex.tree.model = (GTK_TREE_MODEL (newstore));
+	//the context menu and drag'n drop need this
+	g_object_set_data (G_OBJECT (newstore), "e2-option-set", set);
 
 	gtk_tree_view_expand_all (GTK_TREE_VIEW (set->widget));
 	NEEDOPENBGL

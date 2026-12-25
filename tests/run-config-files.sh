@@ -128,6 +128,15 @@ run('menus', current)
 run('renewal', current)
 run('full', current)
 run('texts', current)
+run('rows', current + '''panebar1=<
+_Own||tip|cd|/own
+>
+panebar2=<
+_Back||tip|pane.go_back|2
+_Year||tip|cd|/disk2/2025
+_Filters||tip|pane2.set_filters|
+>
+''')
 run('keys', current + '''action-search-binding-added=true
 keybindings=<
 general||false||
