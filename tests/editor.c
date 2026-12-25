@@ -778,8 +778,10 @@ static void check_reverting (void)
 	CHECK_TEXT ("+a b a", TRUE);
 	UNDO;
 	CHECK_TEXT ("a b a", FALSE);
-	/* searching uses a tag of the text */
+	/* searching uses a tag of the text, former search options are kept */
 	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	set_option ("backward", FALSE);
+	set_option ("whole words", FALSE);
 	GPtrArray *entries = g_ptr_array_new ();
 	collect_entries (GTK_WIDGET (DIALOG), entries);
 	gtk_entry_set_text (entries->pdata[0], "a");
