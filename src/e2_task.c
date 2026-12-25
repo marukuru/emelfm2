@@ -1133,41 +1133,6 @@ void e2_task_cleanup (void)
 	}
 }
 /**
-@brief wait for a task to complete, and return its completion status
-This is for task-functions that must return the actual task status
-There is no timeout check performed here.
-@param rt ptr to data for the task to monitor, NULL to use task at end of Q
-
-@return TRUE if the task completed successfully
-*/
-static gboolean _e2_task_wait (E2_TaskRuntime *rt)
-{
-	if (rt == NULL)
-	{
-		GList *member;
-		pthread_mutex_lock (&task_mutex);
-		member = g_list_last (app.taskhistory);
-		pthread_mutex_unlock (&task_mutex);
-		if (member != NULL)
-			rt = (E2_TaskRuntime *)member->data;
-	}
-	if (rt == NULL)
-		return FALSE;
-
-	//poll for status-change (15Hz to miss other timer callbacks)
-	//FIXME do this with less impact, handle failure
-	while (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED)
-		usleep (66000);
-
-	gboolean retval;
-	if (rt->status == E2_TASK_COMPLETED)
-		retval = (rt->action) ? rt->ex.action.result : (rt->ex.command.exit == 0);
-	else
-		retval = FALSE;
-	printd (DEBUG,"wait finished, task status is %s", (retval) ? "true" : "false");
-	return retval;
-}
-/**
 @brief callback for responses from too-slow-dialog @a dialog
 This approach eliminates gtk_main() (which hates being aborted) from the dialog
 @param dialog the dialog from which the response was initiated
@@ -3705,9 +3670,8 @@ static gboolean _e2_task_ownershipQ (E2_ActionTaskData *qed)
 /**
 @brief execute the operation specified from the drag menu, on all dragged items
 
-It is assumed all items have the same source path, reflected in each member of
-@a uris.
-Nothing will be done if that source-path and @a destdir are the same.
+Items may come from several directories, there's a task for each of them.
+Items which are in @a destdir already are ignored.
 Item overwrite checks are performed if that option is in force.
 Processing of dropped items stops if any problem occurs
 This is called from inside gtk's BGL
@@ -3715,113 +3679,108 @@ This is called from inside gtk's BGL
 @param destdir destination-directory path, UTF-8 string with trailing /
 @param uris NULL-terminated array of items to be processed
 
-@return TRUE if the items were all processed successfully (this must be synchronous)
+@return TRUE if any task was started, FALSE if there's nothing to do
 */
 gboolean e2_task_drop (E2_TaskType type, const gchar *destdir, gchar * const *uris)
 {
 //	printd (DEBUG, "callback: drop task");
 	//FIXME vfs
-	gint path_len = -1;
-	gchar *srcdir_local = NULL;	//path of each dropped item, localised with trailing /
-	gchar * const *tmp;
-	GPtrArray *names = g_ptr_array_new ();
-	//convert uris vector to dest path and names array, for processing
-	for (tmp = uris; *tmp != NULL; tmp++)
+	gboolean result = FALSE;
+	gchar *destdir_local = D_FILENAME_TO_LOCALE (destdir);
+	GPtrArray *paths = g_ptr_array_new ();
+	guint i, j;
+	//convert uris vector to localised paths
+	for (; *uris != NULL; uris++)
 	{
-		gchar *path_local = g_filename_from_uri (*tmp, NULL, NULL);	//&error);
+		gchar *path_local = g_filename_from_uri (*uris, NULL, NULL);
 		if (path_local == NULL)
 		{	//check if we have a bad file URI
-			gchar *check = g_filename_to_uri (*tmp, NULL, NULL);
+			gchar *check = g_filename_to_uri (*uris, NULL, NULL);
 			if (check != NULL)
 			{
 				path_local = g_filename_from_uri (check, NULL, NULL);
 				g_free (check);
 			}
 		}
-		if (path_local != NULL)
-		{
-			if (path_len == -1)
-			{	//once-only, setup some things
-				//assumes at least 1 separator and no trailing separator CHECKME ok ?
-				gchar *sep = strrchr (path_local, G_DIR_SEPARATOR);
-				path_len = sep - path_local + 1;
-				srcdir_local = g_strndup (path_local, path_len);
-			}
-			E2_SelectedItemInfo *seldata = ALLOCATE (E2_SelectedItemInfo);
-			CHECKALLOCATEDWARN (seldata, continue);
-			//scrub the path, want only the basename in the array
-			g_strlcpy (seldata->filename, path_local + path_len, sizeof (seldata->filename));
+		if (path_local == NULL)
+			continue;
+		//a directory may have trailing separator(s)
+		gsize len = strlen (path_local);
+		while (len > 1 && path_local[len-1] == G_DIR_SEPARATOR)
+			path_local[--len] = '\0';
+		const gchar *name = strrchr (path_local, G_DIR_SEPARATOR) + 1;
+		if (*name == '\0' || !strcmp (name, ".") || !strcmp (name, "..")
+			|| strlen (name) >= sizeof (((E2_SelectedItemInfo *)0)->filename))
 			g_free (path_local);
-			g_ptr_array_add (names, seldata);
-		}
-/*		else
+		else
+			g_ptr_array_add (paths, path_local);
+	}
+	for (i = 0; i < paths->len; i++)
+	{
+		gchar *path_local = g_ptr_array_index (paths, i);
+		if (path_local == NULL)	//done with a prior one
+			continue;
+		//find all items in the same directory
+		gsize dirlen = strrchr (path_local, G_DIR_SEPARATOR) + 1 - path_local;
+		gchar *srcdir_local = g_strndup (path_local, dirlen);
+		GPtrArray *names = g_ptr_array_new ();
+		for (j = i; j < paths->len; j++)
 		{
-			//FIXME warn the user
-			g_error_free (error);
+			gchar *other = g_ptr_array_index (paths, j);
+			if (other == NULL || strncmp (other, srcdir_local, dirlen)
+				|| strchr (other + dirlen, G_DIR_SEPARATOR) != NULL)
+				continue;
+			E2_SelectedItemInfo *seldata = ALLOCATE0 (E2_SelectedItemInfo);
+			CHECKALLOCATEDWARN (seldata, continue;)
+			//want only the basename in the array
+			g_strlcpy (seldata->filename, other + dirlen, sizeof (seldata->filename));
+			g_ptr_array_add (names, seldata);
+			g_free (other);
+			g_ptr_array_index (paths, j) = NULL;
 		}
-*/
-	}
-	gboolean result;
-	//check for malformed uris
-	if (names->len == 0)
-	{
-		g_free (srcdir_local); //in case ...
-		g_ptr_array_free (names, TRUE);
-		result = FALSE;
-	}
-	else if (srcdir_local == NULL)
-	{
-		e2_fileview_clean_selected (names);
-		result = FALSE;
-	}
-	else
-	{
-		gchar *destdir_local = D_FILENAME_TO_LOCALE (destdir);
-		if (strcmp (destdir_local, srcdir_local) == 0)
+		if (names->len == 0 || !strcmp (destdir_local, srcdir_local))
 		{
 			g_free (srcdir_local);
-			g_free (destdir_local);
 			e2_fileview_clean_selected (names);
-			result = FALSE;
+			continue;
 		}
-		else
+
+		gchar *action_name;
+		gboolean (*taskfunc) (E2_ActionTaskData *);
+		switch (type)
 		{
-			gchar *action_name;
-			gboolean (*taskfunc) (E2_ActionTaskData *);
-			switch (type)
-			{
-				case E2_TASK_LINK:
-					action_name = g_strconcat (_A(6),".",_A(99),NULL);
-					taskfunc = _e2_task_symlinkQ;
-					break;
-				case E2_TASK_MOVE:
-					action_name = g_strconcat (_A(6),".",_A(65),NULL);
-					taskfunc = _e2_task_moveQ;
-					break;
-				default:
-//				case E2_TASK_COPY:
-					action_name = g_strconcat (_A(6),".",_A(39),NULL);
-					taskfunc = _e2_task_copyQ;
-					break;
-			}
-
-			E2_Action *action = e2_action_get (action_name);
-			g_free (action_name);
-			E2_ActionRuntime *art = e2_action_pack_runtime (action, NULL, NULL);
-
-			//even tho' we want real result of action, Q'd so that task-order is proper
-			result = e2_task_run_task_custom (type, art, NULL, taskfunc,
-				e2_task_refresh_lists, srcdir_local, destdir_local, names, FALSE);
-
-			e2_action_free_runtime (art);
-
-			if (result)
-				result = _e2_task_wait (NULL); //wait for Q'd action real result
-												//to send back to drag source
-			//do NOT clear srcdir_local, destdir_local, names here,
-			//that's done downstream, when finished processing the Q'd action
+			case E2_TASK_LINK:
+				action_name = g_strconcat (_A(6),".",_A(99),NULL);
+				taskfunc = _e2_task_symlinkQ;
+				break;
+			case E2_TASK_MOVE:
+				action_name = g_strconcat (_A(6),".",_A(65),NULL);
+				taskfunc = _e2_task_moveQ;
+				break;
+			default:
+//			case E2_TASK_COPY:
+				action_name = g_strconcat (_A(6),".",_A(39),NULL);
+				taskfunc = _e2_task_copyQ;
+				break;
 		}
+
+		E2_Action *action = e2_action_get (action_name);
+		g_free (action_name);
+		E2_ActionRuntime *art = e2_action_pack_runtime (action, NULL, NULL);
+
+		//Q'd so that task-order is proper
+		//we can't wait for the real result, the task needs BGL
+		if (e2_task_run_task_custom (type, art, NULL, taskfunc,
+				e2_task_refresh_lists, srcdir_local, g_strdup (destdir_local), names, FALSE))
+			result = TRUE;
+		//do NOT clear srcdir_local, names here,
+		//that's done downstream, when finished processing the Q'd action
+		e2_action_free_runtime (art);
 	}
+	for (i = 0; i < paths->len; i++)
+		g_free (g_ptr_array_index (paths, i));
+	g_ptr_array_free (paths, TRUE);
+	g_free (destdir_local);
 	return result;
 }
 /**
