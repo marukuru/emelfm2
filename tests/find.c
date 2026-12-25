@@ -450,6 +450,29 @@ static void check_times (void)
 	}
 }
 
+static void check_sizes (void)
+{
+	static const Case cases[] =
+	{
+		{"type/regular", "1024", "0|1023"},
+		{"type/regular|size/equal to:", "1024", "0|1023|1024"},
+		{"type/regular|size/more than", "1024", "1025|1536|1572864"},
+		{"type/regular|size/more than|size/equal to:", "1024", "1024|1025|1536|1572864"},
+		{"type/regular|size/kbytes", "1", "0|1023"},
+		{"type/regular|size/kbytes|size/more than", "1.25", "1536|1572864"},
+		{"type/regular|size/Mbytes|size/more than", "1.25", "1572864"},
+		{"type/regular|size/Mbytes|size/more than", "1,25", "1572864"},
+	};
+	run ("mkdir sizes; cd sizes; for i in 0 1023 1024 1025 1536 1572864; do truncate -s $i $i; done");
+	RUN ("sizes", "size", cases);
+	current = "equal size";
+	prepare ("sizes");
+	set_text ("size", 0, "1536");
+	set_option (get_page ("size"), "less than:", FALSE);
+	set_options ("size/equal to:");
+	expect ("sizes", "1536");
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -590,6 +613,7 @@ static const struct
 	{"names", check_names},
 	{"types", check_types},
 	{"times", check_times},
+	{"sizes", check_sizes},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

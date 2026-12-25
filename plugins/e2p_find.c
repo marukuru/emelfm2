@@ -160,7 +160,8 @@ typedef struct _E2P_FindTargets
 	gchar *mimetarget;
 #endif
 	gchar *contenttarget; //UTF-8 encoding, from GtkEntry
-	guint64 sizetarget;
+	guint64 sizetarget;	//bytes
+	guint sizes;	//conditions for the size, 0 if that doesn't matter
 	mode_t permtarget;
 	uid_t usertarget;
 	gid_t grouptarget;
@@ -174,7 +175,6 @@ typedef struct _E2P_FindTargets
 	findoperator mimeop;
 #endif
 	findoperator contentop;
-	findoperator sizeop;
 	findoperator permop;
 	findoperator userop;
 	findoperator groupop;
@@ -884,7 +884,7 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	if (statptr == NULL)
 	{	//fail if we're trying to do any of them
 		if (
-			data->sizeop != ISNA
+			data->sizes != 0
 		 || data->permop != ISNA
 		 || data->mtim.conditions != 0
 		 || data->atim.conditions != 0
@@ -897,13 +897,12 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	}
 	else	//we can check the statbuf-related parameters
 	{
-		if (data->sizeop != ISNA)
+		if (data->sizes != 0)
 		{
-			if (data->sizeop == ISLT && data->sizetarget <= (guint64) statptr->st_size)
-				return FALSE;
-			if (data->sizeop == ISGT && data->sizetarget >= (guint64) statptr->st_size)
-				return FALSE;
-			if (data->sizeop == ISEQ && data->sizetarget != (guint64) statptr->st_size)
+			guint64 size = (guint64) statptr->st_size;
+			if (!((data->sizes & ANY_LESS) && size < data->sizetarget)
+			 && !((data->sizes & ANY_EQUAL) && size == data->sizetarget)
+			 && !((data->sizes & ANY_MORE) && size > data->sizetarget))
 				return FALSE;
 		}
 
@@ -1457,39 +1456,33 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		data->groupop = ISLT;	//special use of this
 	}
 	//SIZE
+	data->sizes = 0;
 	tmp = gtk_entry_get_text (GTK_ENTRY (rt->size_entry));
 	if (*tmp != '\0')
 	{
-		if (_e2p_find_get_flag (FSIZE_LT_P))	//, rt))
-			data->sizeop = ISLT;
-		else if (_e2p_find_get_flag (FSIZE_GT_P))	//, rt))
-			data->sizeop = ISGT;
-		else
-			data->sizeop = ISEQ;
-
-		tmp2 = e2_utf8_to_locale (tmp);	//never NULL
+		//a decimal comma is ok too
 		gchar *endptr;
-		data->sizetarget = g_ascii_strtoull (tmp2, &endptr, 10);
-		if (*endptr == '\0')
+		tmp2 = g_strdelimit (g_strdup (tmp), ",", '.');
+		gdouble value = g_ascii_strtod (tmp2, &endptr);
+		if (endptr != tmp2 && *g_strchug (endptr) == '\0' && value >= 0.0)
 		{
-			if (!_e2p_find_get_flag (FSIZE_B_P))	//, rt))
-			{
-				data->sizetarget *= 1024;	//bump up the accuracy for finding big files with a fractional size
-				if (_e2p_find_get_flag (FSIZE_MB_P))	//, rt))
-				data->sizetarget *= 1024;
-			}
+			if (_e2p_find_get_flag (FSIZE_LT_P))	//, rt))
+				data->sizes |= ANY_LESS;
+			if (_e2p_find_get_flag (FSIZE_EQ_P))	//, rt))
+				data->sizes |= ANY_EQUAL;
+			if (_e2p_find_get_flag (FSIZE_GT_P))	//, rt))
+				data->sizes |= ANY_MORE;
+			if (data->sizes == 0)
+				data->sizes = ANY_EQUAL;
+			if (_e2p_find_get_flag (FSIZE_KB_P))	//, rt))
+				value *= 1024;
+			else if (_e2p_find_get_flag (FSIZE_MB_P))	//, rt))
+				value *= 1024 * 1024;
+			//no file is bigger than that
+			data->sizetarget = (value < (gdouble) G_MAXINT64) ? (guint64) (value + 0.5) : G_MAXINT64;
 		}
-		else
-		{
-			data->sizetarget = 0;
-			data->sizeop = ISNA;
-		}
+		//FIXME else warn user
 		g_free (tmp2);
-	}
-	else
-	{
-		data->sizetarget = 0;
-		data->sizeop = ISNA;
 	}
 	//PERMISSIONS
 	if (_e2p_find_get_flag (MODE_NOT_P))	//, rt))
@@ -2508,7 +2501,7 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 #ifdef MIMEFIND
 		&& data.mimeop == ISNA
 #endif
-		&& data.sizeop == ISNA
+		&& data.sizes == 0
 		&& data.permop == ISNA
 		&& data.mtim.conditions == 0
 		&& data.atim.conditions == 0
