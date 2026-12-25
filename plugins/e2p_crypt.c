@@ -3730,7 +3730,7 @@ restart:
 							gtk_entry_get_text (GTK_ENTRY (rt->en_name_suffix_entry)):
 							rt->opts->en_suffix;
 					localname = F_FILENAME_TO_LOCALE (utfname);
-					newpath = g_build_filename (localpath, localname, NULL);
+					newpath = e2_utils_strcat (localpath, localname);
 #ifdef E2_VFS
 					ddata.path = newpath;
 					rt->opts->permission = e2_fs_access (&ddata, F_OK E2_ERR_NONE())
