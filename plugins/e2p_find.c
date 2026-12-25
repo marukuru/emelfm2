@@ -4310,6 +4310,7 @@ Plugin *init_plugin (E2PInit mode)
 		//remove cached filler string
 		if (!strcmp (str, "."))
 			str = "";
+		g_free (entries[i]);	//from any former use of this plugin
 		entries[i] = g_strdup (str);
 	}
 
@@ -4320,11 +4321,17 @@ Plugin *init_plugin (E2PInit mode)
 		object_names [i] = gettext (object_names[i]);
 #endif
 
-	//setup mutex to protect threaded access to find data
-	pthread_mutexattr_t attr;
-	pthread_mutexattr_init (&attr);
-	pthread_mutexattr_settype (&attr, PTHREAD_MUTEX_RECURSIVE);
-	pthread_mutex_init (&find_mutex, &attr);
+	//setup mutex to protect threaded access to find data, once only as a search
+	//may still be running when this plugin is loaded again
+	static gboolean mutex_ready = FALSE;
+	if (!mutex_ready)
+	{
+		pthread_mutexattr_t attr;
+		pthread_mutexattr_init (&attr);
+		pthread_mutexattr_settype (&attr, PTHREAD_MUTEX_RECURSIVE);
+		pthread_mutex_init (&find_mutex, &attr);
+		mutex_ready = TRUE;
+	}
 
 	PLUGINIT_ONE_END
 }

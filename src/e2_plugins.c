@@ -155,28 +155,47 @@ static gchar *_e2_plugins_derive_filename (const gchar *signature);
 @brief value-destructor for plugin @a p recorded in app.plugins
 
 If @a p 's module is loaded, call its cleanup function then unload it.
+The module of a plugin which has been set up stays in memory, see
+_e2_plugins_keep_code()
 
 @param p pointer to plugin data struct
 @return
 */
 static void _e2_plugins_clean1 (Plugin *p)
 {
-	if (p->module != NULL) //plugin is loaded
+	GModule *module = p->module;
+	if (module != NULL) //plugin is loaded
 	{
 		gboolean (*cleaner)(Plugin*) = NULL;
 /*		if (p->cleaner)
 			cleaner = p->cleaner;
 		else
 */
-			g_module_symbol (p->module, "clean_plugin", (gpointer) &cleaner);
+			g_module_symbol (module, "clean_plugin", (gpointer) &cleaner);
 
 		if (cleaner != NULL)
 			cleaner (p);
 		else
 			printd (ERROR, "No cleanup-function for plugin %s", p->signature);
 
-		g_module_close (p->module);
+		p->module = NULL; //the module might be opened again, with the same data
+		g_module_close (module);
 	}
+}
+/**
+@brief prevent the module of @a p from being removed from memory
+
+When a plugin is unloaded, its functions may still be running in a thread, or be
+wanted later by a queued task or an open dialog. So it's not safe to remove the
+code of a plugin which has been set up. The next init_plugin() finds static data
+as they were left by clean_plugin().
+
+@param p pointer to plugin data struct
+@return
+*/
+static void _e2_plugins_keep_code (Plugin *p)
+{
+	g_module_make_resident (p->module);
 }
 /**
 @brief plugins hashtable foreach remove helper for unloading all items in app.plugins where possible
@@ -274,6 +293,7 @@ static Plugin *_e2_plugins_load_named (const gchar *sigvers)
 		p->module = data.module; //flag it's loaded, ready for unload
 		if (p->refcount == 1) //success
 		{
+			_e2_plugins_keep_code (p);
 			g_hash_table_replace (app.plugins, g_strdup (sigvers), p);
 			if (inconfig)
 				gtk_tree_store_set (GTK_TREE_STORE (set->ex.tree.model), &iter,
@@ -647,7 +667,10 @@ static Plugin *_e2_plugins_open1 (const gchar *sigvers, E2P_StoreRow *row,
 		return NULL;
 	}
 	if (load)
+	{
+		_e2_plugins_keep_code (p);
 		g_hash_table_insert (app.plugins, g_strdup (sigvers), p);
+	}
 	return p;
 }
 /**

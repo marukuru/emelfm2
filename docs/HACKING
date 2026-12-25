@@ -106,6 +106,11 @@ gboolean clean_plugin (Plugin *p)
 
 * This function *must* be called clean_plugin, take a Plugin * argument, and
   return a gboolean indicating successful (or not) completion.
+* The code of an unloaded plugin stays in memory until the end of the session,
+  as its functions may still be running in a thread, or be wanted by a queued
+  task or an open dialog. If the plugin is loaded again, init_plugin finds
+  static data as they were left by clean_plugin. A changed plugin file is used
+  after emelFM2 has been started again.
 
 Step 5) Add your plugin to the "OBJS = " line in the Makfile. For example, if
         the source file for your plugin is hello_world.c, then you would add

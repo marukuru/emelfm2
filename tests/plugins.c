@@ -8,9 +8,11 @@
 #include "e2_plugins.h"
 #include "e2_task.h"
 #include "e2_toolbar.h"
+#include <glib/gstdio.h>
 #include <string.h>
 
 extern GtkWidget *config_dialog;
+extern pthread_mutex_t task_mutex;
 
 typedef struct
 {
@@ -369,12 +371,163 @@ static void check_actions (void)
 	}
 }
 
+static gboolean is_task_active (void)
+{
+	GList *member;
+	gboolean active = FALSE;
+	pthread_mutex_lock (&task_mutex);
+	for (member = app.taskhistory; member != NULL; member = member->next)
+	{
+		E2_TaskRuntime *rt = member->data;
+		if (rt != NULL && (rt->status == E2_TASK_QUEUED || rt->status == E2_TASK_RUNNING
+			|| rt->status == E2_TASK_PAUSED))
+			active = TRUE;
+	}
+	pthread_mutex_unlock (&task_mutex);
+	return active;
+}
+
+static GtkWidget *find_window (const gchar *title)
+{
+	GList *windows = gtk_window_list_toplevels (), *window;
+	GtkWidget *found = NULL;
+	for (window = windows; window != NULL; window = window->next)
+	{
+		const gchar *text = gtk_window_get_title (window->data);
+		if (text != NULL && g_str_has_suffix (text, title) && gtk_widget_get_visible (window->data))
+			found = window->data;
+	}
+	g_list_free (windows);
+	return found;
+}
+
+static GtkWidget *open_dialog (const gchar *action, const gchar *title)
+{
+	GtkWidget *dialog;
+	run_action (action, NULL);
+	while ((dialog = find_window (title)) == NULL)
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+	return dialog;
+}
+
+static void close_dialog (GtkWidget *dialog, const gchar *title)
+{
+	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+	while (find_window (title) != NULL || is_task_active ())
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+		pump ();
+	}
+}
+
+/* A plugin can be unloaded, and loaded again, while its functions are running */
+static void check_use (void)
+{
+	const Row rows[] = {
+		{"e2p_foreach.so", "foreach", TRUE, TRUE},
+		{"e2p_find.so", "find", TRUE, TRUE},
+		{"e2p_rename.so", "rename", TRUE, TRUE}};
+	gchar *started = g_build_filename (g_getenv ("E2_PLUGINS_TEST"), "started", NULL);
+	gchar *command = g_strdup_printf ("sh -c 'touch %s; sleep 0.3' %%f", started);
+	const struct { const gchar *action, *title; } dialogs[] = {
+		{"command.detfind", "find"}, {"command.renext", "rename items"}};
+	guint i, j;
+	CONFIGURE (rows);
+	for (i = 0; i < 4; i++)
+	{
+		gtk_tree_selection_select_all (curr_view->selection);
+		run_action ("file.foreach", command);
+		while (!g_file_test (started, G_FILE_TEST_EXISTS))
+			pump ();
+		e2_plugins_unload_all (FALSE);
+		if (i % 2)
+			e2_plugins_load_configured ();
+		await_message ("returned '0'");
+		while (is_task_active ())
+			pump ();
+		g_unlink (started);
+		e2_plugins_load_configured ();
+
+		for (j = 0; j < G_N_ELEMENTS (dialogs); j++)
+		{
+			GtkWidget *dialog = open_dialog (dialogs[j].action, dialogs[j].title);
+			e2_plugins_unload_all (FALSE);
+			if (i % 2)
+				e2_plugins_load_configured ();
+			pump ();
+			close_dialog (dialog, dialogs[j].title);
+			e2_plugins_load_configured ();
+		}
+	}
+	g_free (command);
+	g_free (started);
+}
+
+/* Their setup can be repeated, and they don't affect each other */
+static void check_each (void)
+{
+	const gchar *file;
+	guint i, j, count = 0;
+	GDir *dir = g_dir_open (g_getenv ("E2_PLUGINS_DIR"), 0, NULL);
+	g_assert_nonnull (dir);
+	while ((file = g_dir_read_name (dir)) != NULL)
+	{
+		if (!g_str_has_prefix (file, "e2p_") || !g_str_has_suffix (file, ".so"))
+			continue;
+		const Row rows[] = {{file, "", TRUE, TRUE}};
+		gchar *name = g_strndup (file + 4, strlen (file) - 7);
+		gchar *key = g_strconcat (name, VERSION, NULL);
+		for (i = 0; i < 3; i++)
+		{
+			CONFIGURE (rows);
+			Plugin *plugin = e2_plugins_get_installed (key);
+			if (!strcmp (name, "upgrade"))	/* it's not for users */
+			{
+				g_assert_null (plugin);
+				g_assert_cmpint (gtk_tree_model_iter_n_children (get_rows (), NULL), ==, 0);
+				continue;
+			}
+			g_assert_nonnull (plugin);
+			g_assert_cmpstr (plugin->signature, ==, key);
+			g_assert_cmpint (plugin->actscount, >, 0);
+			g_assert_cmpint (gtk_tree_model_iter_n_children (get_rows (), NULL), ==, plugin->actscount);
+			gchar *actions[plugin->actscount + 1];
+			for (j = 0; j < plugin->actscount; j++)
+			{
+				PluginAction *action = plugin->actsarray + j;
+				g_assert_nonnull (action->action);
+				g_assert_true (e2_action_get (action->aname) == action->action);
+				g_assert_cmpstr (action->label, !=, "");
+				actions[j] = g_strdup (action->aname);
+			}
+			actions[j] = NULL;
+			e2_plugins_unload_all (FALSE);
+			g_assert_null (e2_plugins_get_installed (key));
+			for (j = 0; actions[j] != NULL; j++)
+			{
+				g_assert_null (e2_action_get (actions[j]));
+				g_free (actions[j]);
+			}
+		}
+		g_free (key);
+		g_free (name);
+		count++;
+	}
+	g_dir_close (dir);
+	g_assert_cmpuint (count, >, 10);
+}
+
 static const struct
 {
 	const gchar *name;
 	void (*run) (void);
 } checks[] =
 {
+	{"plugins in use", check_use},
+	{"each plugin", check_each},
 	{"using actions of plugins", check_actions},
 	{"unloading plugins", check_unload},
 	{"removing plugins", check_removal},

@@ -320,6 +320,7 @@ if (p->actsarray != NULL) \
 		e2_plugins_actiondata_clear (p->actsarray + i); \
 	FREEPLUGACTS \
 	p->actsarray = NULL; \
+	p->actscount = 0; \
 }
 
 #endif //ndef __E2_PLUGINS_H__

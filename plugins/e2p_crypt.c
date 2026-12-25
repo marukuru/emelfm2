@@ -4613,8 +4613,11 @@ Plugin *init_plugin (E2PInit mode)
 		_("Encrypt or decrypt selected items"),
 		"plugin-"ANAME E2ICONTB)
 
-	session_opts.en_suffix = g_strdup (".enc");	//no translation
-	session_opts.de_suffix = g_strdup (".enc");	//no translation
+	if ((mode & E2P_SETUP) && session_opts.en_suffix == NULL)
+	{	//not used before in this session
+		session_opts.en_suffix = g_strdup (".enc");	//no translation
+		session_opts.de_suffix = g_strdup (".enc");	//no translation
+	}
 
 #ifndef E2_MINICRYPT
 	gint deflib = -1;
@@ -4765,11 +4768,7 @@ gboolean clean_plugin (Plugin *p)
 {
 	PLUGIN_CLEAR_ACTIONS (p)
 
-	if (ret)
-	{
-		g_free (session_opts.en_suffix);
-		g_free (session_opts.de_suffix);
-	}
+	//session_opts are kept, a task may be using them
 #ifndef E2_MINICRYPT
 	return (ret && e2_plugins_option_unregister ("compress-library"));
 #else

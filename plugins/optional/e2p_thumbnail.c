@@ -2040,6 +2040,7 @@ gboolean clean_plugin (Plugin *p)
 			DEALLOCATE (E2_ThumbDialogRuntime, rt);
 		}
 		g_slist_free (thumbslist);
+		thumbslist = NULL;
 	}
 
 #ifdef E2_TRANSIENTBINDINGS
@@ -2060,7 +2061,10 @@ gboolean clean_plugin (Plugin *p)
 	if (ret)
 		ret = e2_plugins_option_unregister ("thumb-limit");
 	if (ret && handle != NULL)
+	{
 		gimp_thumbconnection_destroy (handle);
+		handle = NULL;
+	}
 
 	return ret;
 }

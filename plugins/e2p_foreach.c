@@ -41,7 +41,7 @@ static GList *each_command_list = NULL;
 #ifdef USE_GLIB2_32
 static GRecMutex eachcmd_mutex;
 #else
-static GStaticRecMutex eachcmd_mutex;
+static GStaticRecMutex eachcmd_mutex = G_STATIC_REC_MUTEX_INIT;
 #endif
 
 /**
@@ -213,13 +213,6 @@ Plugin *init_plugin (E2PInit mode)
 		_("For _each.."),
 		_("Execute an entered command on each selected item separately"),
 		"plugin-"ANAME E2ICONTB)
-
-	//setup mutex to protect threaded access to foreach functionality
-#ifdef USE_GLIB2_32
-	g_rec_mutex_init (&eachcmd_mutex); //maybe not needed for static data
-#else
-	g_static_rec_mutex_init (&eachcmd_mutex);
-#endif
 
 	PLUGINIT_ONE_END
 }

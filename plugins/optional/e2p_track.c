@@ -532,6 +532,8 @@ gboolean clean_plugin (Plugin *p)
 		//backup the cache data
 		e2_cache_unregister ("track-plugin-type");
 		e2_cache_unregister ("track-plugin-history");
+		//cleanup
+		e2_list_free_with_data (&query_history);
 	}
 	return ret;
 }
