@@ -45,7 +45,8 @@ for name in ('pc.NFO', 'art.txt', 'untyped'):
 for columns, lines in ((80, 100), (80, 1000), (120, 100)):
     (root/f'{columns}-columns-{lines}-lines.txt').write_text('\n'.join(['X' * columns] * lines))
 browser = root/'fake browser'
-browser.write_text('#!/bin/sh\nprintf "%s\\n" "$#" "$1" >> "$E2_VIEWER_TEST/opened"\n')
+browser.write_text('#!/bin/sh\n/bin/pwd > /dev/null || echo "no directory" >> "$E2_VIEWER_TEST/opened"\n'
+    'printf "%s\\n" "$#" "$1" >> "$E2_VIEWER_TEST/opened"\n')
 browser.chmod(0o755)
 (root/'xdg-config').mkdir()
 (root/'xdg-data'/'applications').mkdir(parents=True)

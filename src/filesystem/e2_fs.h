@@ -222,6 +222,7 @@ items of interest ...
 //#define e2_fs_is_dir_fast(a) g_str_has_suffix(a,G_DIR_SEPARATOR_S)
 #define e2_fs_is_dir_fast(a) *(a+strlen(a)-sizeof(gchar))==G_DIR_SEPARATOR
 
+void e2_fs_check_cwd (void);	//always native
 gboolean e2_fs_get_command_output (gchar *command, gpointer *contents);	//always native
 
 gint e2_fs_safeopen (const gchar *localpath, gint openflags, mode_t mode);

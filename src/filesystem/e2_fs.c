@@ -797,6 +797,25 @@ gboolean e2_fs_chdir (gchar *utfpath E2_ERR_ARG())
 	return retval;
 }
 /**
+@brief make sure that the CWD of this process exists
+
+CWD follows the active pane only when the other pane is activated, so that
+directory may have been deleted since then. Any program which is started without
+a directory of its own inherits CWD, and may not work if that's missing. For
+example, some web browsers can't hand over a page to a running instance then.
+The home directory is what a program gets when it's started from the desktop.
+This may be called from any thread, with BGL open or closed
+
+@return
+*/
+void e2_fs_check_cwd (void)
+{
+	gchar path[PATH_MAX];
+	if (getcwd (path, sizeof (path)) == NULL && errno == ENOENT
+		&& chdir (g_get_home_dir ()) != 0 && chdir (G_DIR_SEPARATOR_S) != 0)
+		printd (WARN, "there is no directory for running programs");
+}
+/**
 @brief check whether the user is able to change CWD to the directory @a utfpath
 
 This tests @a utfpath for existence, is-a-directory, is-executable and readable
@@ -3199,6 +3218,7 @@ Error message expects BGL to be closed
 E2_FILE *e2_fs_open_pipe (gchar *command)
 {
 	E2_FILE *pipe;
+	e2_fs_check_cwd ();
 	if ((pipe = popen (command, "r")) == NULL)	//no vfs command-execution for piping
 	{
 		gchar *s, *utf;

@@ -2,6 +2,7 @@
 #include "emelfm2.h"
 #include "screenshot.h"
 #include "e2_option.h"
+#include "e2_fs.h"
 #include "e2_view_dialog.h"
 #include "e2_config_dialog.h"
 #include "e2_button.h"
@@ -587,6 +588,37 @@ static void check_link_movement (void)
     }
     close_viewer ();
 }
+/* The directory which was current so far may have been deleted by anyone. A
+ * browser, and some other programs, don't work without one. */
+static void delete_current_directory (void)
+{
+    gchar *directory = g_build_filename (root, "deleted", NULL);
+    g_assert_cmpint (g_mkdir (directory, 0700), ==, 0);
+    g_assert_cmpint (g_chdir (directory), ==, 0);
+    g_assert_cmpint (g_rmdir (directory), ==, 0);
+    g_free (directory);
+}
+static void check_link_directory (void)
+{
+    gchar *directory = g_get_current_dir ();
+    open_viewer ("links.txt");
+    GdkRectangle link = cell_at (find_text ("https://first.test/", NULL));
+    for (gint custom = 1; custom >= 0; custom--)
+    {
+        e2_option_bool_set ("dialog-view-custom-browser", custom);
+        delete_current_directory ();
+        click_at (link.x + 1, link.y + 1);
+        expect_opened ("https://first.test/");
+    }
+    e2_option_bool_set ("dialog-view-custom-browser", TRUE);
+    close_viewer ();
+    delete_current_directory ();
+    gpointer output;
+    g_assert_true (e2_fs_get_command_output ("/bin/pwd", &output));
+    g_free (output);
+    g_assert_cmpint (g_chdir (directory), ==, 0);
+    g_free (directory);
+}
 static void check_find_tip (const gchar *text)
 {
     GtkWidget *button = gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND);
@@ -623,6 +655,7 @@ static gboolean tick (gpointer data)
             check_link_release ();
             check_link_box ();
             check_link_movement ();
+            check_link_directory ();
             check_size_warning ();
             open_viewer ("plain.txt");
             gtk_window_resize (GTK_WINDOW (dialog), 1000, 500);

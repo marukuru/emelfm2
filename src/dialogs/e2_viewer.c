@@ -4,6 +4,7 @@
 #include "e2_viewer_text.h"
 #include "e2_viewer_syntax.h"
 #include "e2_option.h"
+#include "e2_fs.h"
 #include "e2_hook.h"
 #include <fontconfig/fontconfig.h>
 #include <pango/pangofc-fontmap.h>
@@ -451,6 +452,7 @@ static gboolean link_release (GtkWidget *widget, GdkEventButton *event, E2_Viewe
         gchar *uri = g_uri_escape_string (link->uri, ":/?#[]@!$&'()*+,;=%", FALSE);
         GError *error = NULL;
         gboolean opened;
+        e2_fs_check_cwd ();
         if (e2_option_bool_get ("dialog-view-custom-browser"))
         {
             gchar *argv[] = {e2_option_str_get ("dialog-view-browser"), uri, NULL};
