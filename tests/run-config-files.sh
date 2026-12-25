@@ -31,7 +31,7 @@ def run(phase, text, directory='config'):
         E2_CONFIG_NAME=name, E2_PLUGINS_DIR=plugins,
         G_SLICE='always-malloc', MALLOC_PERTURB_='165')
     result = subprocess.run(['./emelfm2', '-c', str(config), '-1', str(root/'one'), '-2', str(root/'one'),
-        '-s', 'single-instance=false', '-s', 'session-end-warning=false'], env=env,
+        '-a', '/nonexistent', '-s', 'single-instance=false', '-s', 'session-end-warning=false'], env=env,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     log = result.stdout.decode(errors='replace')
     # GTK 3 wants to know the event for a menu, but an action doesn't have any

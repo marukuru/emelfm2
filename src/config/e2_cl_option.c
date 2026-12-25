@@ -466,14 +466,16 @@ void e2_cl_option_process (gint argc, gchar *argv[])
 			&& (!e2_fs_access (e2_cl_options.sharedconfig_dir, R_OK E2_ERR_NONE())))
 #endif
 		{
-			freeme = e2_cl_options.config_dir;
-			e2_cl_options.config_dir = e2_utf8_filename_from_locale (freeme);
+			freeme = e2_cl_options.sharedconfig_dir;
+			e2_cl_options.sharedconfig_dir = e2_utf8_filename_from_locale (freeme);
 			g_free (freeme);
 		}
 		else
 		{
-			g_free (e2_cl_options.config_dir);
-			e2_cl_options.config_dir = NULL;
+			printd (WARN, "Ignoring unusable shared configuration directory '%s'",
+				e2_cl_options.sharedconfig_dir);
+			g_free (e2_cl_options.sharedconfig_dir);
+			e2_cl_options.sharedconfig_dir = NULL;
 		}
 	}
 
