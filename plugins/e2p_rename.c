@@ -65,7 +65,7 @@ typedef struct _E2P_RenameData
 
 static PluginIface iface;
 
-static gboolean flags[MAX_RENFLAGS];	//session-cache for toggle-values
+static gboolean flags[MAX_RENFLAGS];	//session-cache for toggle-values, used for new dialogs
 static GList *dir_history;
 static GList *pattern_history;
 static GList *newpattern_history;
@@ -85,9 +85,8 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed);
 /*********************/
 
 /**
-@brief set specified flag to T/F
+@brief set specified flag to T/F, for the dialog and for new ones
 
-The relevant array value is set
 
 @param f enumerated value of flag to be set
 @param value new value for the flag
@@ -95,11 +94,11 @@ The relevant array value is set
 
 @return
 */
-static void _e2p_ren_set_flag (renflag_t f, gboolean value)
+static void _e2p_ren_set_flag (renflag_t f, gboolean value, E2_RenDialogRuntime *rt)
 {
 	if (f < MAX_RENFLAGS)
 	{
-		flags [(gint) f] = value;
+		flags [(gint) f] = rt->flags [(gint) f] = value;
 		printd (DEBUG, "Set rename-flag %d, now %s", f, value ? "TRUE":"FALSE");
 	}
 }
@@ -107,13 +106,14 @@ static void _e2p_ren_set_flag (renflag_t f, gboolean value)
 @brief return the value of a specified flag
 
 @param f enumerated value of flag to be interrogated
+@param rt ptr to dialog data struct
 
 @return flag value, T/F, or FALSE if the value is not recognised
 */
-static gboolean _e2p_ren_get_flag (renflag_t f)
+static gboolean _e2p_ren_get_flag (renflag_t f, E2_RenDialogRuntime *rt)
 {
 	if (f < MAX_RENFLAGS)
-		return (flags [(gint) f]);
+		return (rt->flags [(gint) f]);
 	else
 		return FALSE;
 }
@@ -663,24 +663,20 @@ static gboolean _e2p_ren_match_name (gchar *name, E2P_RenameData *data)
 /**
 @brief when recursing, update matching items array
 This is a callback for a treewalk function.
-Name(s) (utf8) of matched item(s) are stored in an array
-Expects BGL to be closed
+Absolute paths of matched item(s) are stored in an array
+Expects BGL to be open
 @param localpath absolute path of item reported by the walker, localised string
 @param statptr pointer to struct stat with data about @a localpath
 @param status code from the walker, indicating what type of report it is
 @param twdata pointer to tw data struct
 
-@return E2TW_CONTINUE always
+@return E2TW_CONTINUE, or E2TW_STOP after the user has stopped the search
 */
 static E2_TwResult _e2p_ren_twcb (VPATH *localpath,
 	const struct stat *statptr, E2_TwStatus status, E2P_RenameData *twdata)
 {
-	WAIT_FOR_EVENTS
-	if (twdata->rt->abort)
-	{
-		twdata->rt->abort = FALSE;
+	if (g_atomic_int_get (&twdata->rt->abort))
 		return E2TW_STOP;
-	}
 	gchar *s;
 	switch (status)
 	{
@@ -776,9 +772,45 @@ static gchar *_e2p_ren_wild2regex (const gchar *pattern)
 	return joined;
 }
 /**
+@brief get the text of a combobox's entry
+Expects BGL closed
+@param combo the combobox
+
+@return newly-allocated copy of the text, UTF-8
+*/
+static gchar *_e2p_ren_get_text (GtkWidget *combo)
+{
+	return g_strdup (gtk_entry_get_text (
+#ifdef USE_GTK2_14
+		GTK_ENTRY (gtk_bin_get_child (GTK_BIN (combo)))
+#else
+		GTK_ENTRY (GTK_BIN (combo)->child)
+#endif
+		));
+}
+/**
+@brief start or finish working, and update the dialog accordingly
+Expects BGL closed
+@param rt ptr to dialog data struct
+@param working TRUE to start
+
+@return
+*/
+static void _e2p_ren_set_working (E2_RenDialogRuntime *rt, gboolean working)
+{
+	rt->working = working;
+	*rt->status = (working) ? E2_TASK_RUNNING : E2_TASK_PAUSED;
+	if (rt->closed)
+		return;
+	gtk_widget_set_sensitive (rt->help_button, !working);
+	gtk_widget_set_sensitive (rt->start_button, !working);
+	gtk_widget_set_sensitive (rt->stop_button, working);
+	e2_dialog_set_cursor (rt->dialog, (working) ? GDK_WATCH : GDK_LEFT_PTR);
+}
+/**
 @brief perform rename task
-This is called only from within callbacks, BGL closed
-Then processes the results
+This is called by the task's thread, BGL closed. The dialog can be used, and even
+closed, whenever BGL is opened here. Then rt->abort is set.
 
 @param rt ptr to dialog data struct
 
@@ -786,66 +818,58 @@ Then processes the results
 */
 static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 {
-	const gchar *old, *new;
-	if (!_e2p_ren_get_flag (OLD_SEL_P))	//, rt))
+	//these are copies, the dialog may be used while this is working
+	gchar *old = NULL, *new = NULL;
+	gboolean confirm = _e2p_ren_get_flag (CONFIRM_P, rt);
+	gboolean recurse = _e2p_ren_get_flag (SEARCH_SUBDIRS_P, rt);
+	gboolean selected = _e2p_ren_get_flag (OLD_SEL_P, rt);
+	gboolean wild = _e2p_ren_get_flag (OLD_WILD_P, rt);
+	gboolean lower = _e2p_ren_get_flag (NEW_LOWER_P, rt);
+	gboolean upper = _e2p_ren_get_flag (NEW_UPPER_P, rt);
+	if (!selected)
 	{
-		old = gtk_entry_get_text (
-#ifdef USE_GTK2_14
-			GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->pattern)))
-#else
-			GTK_ENTRY (GTK_BIN (rt->pattern)->child)
-#endif
-			);
+		old = _e2p_ren_get_text (rt->pattern);
 		if (*old == '\0')
 		{
 			e2_output_print_error (_("No current name pattern is specified"), FALSE);
+			g_free (old);
 			return;
 		}
 		e2_list_update_history (&pattern_history, old, NULL, 20, FALSE);
 	}
-	else
-		old = NULL;
 
-	if (_e2p_ren_get_flag (NEW_THIS_P))	//, rt))
+	if (_e2p_ren_get_flag (NEW_THIS_P, rt))
 	{
-		new = gtk_entry_get_text (
-#ifdef USE_GTK2_14
-			GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->newpattern)))
-#else
-			GTK_ENTRY (GTK_BIN (rt->newpattern)->child)
-#endif
-			);
+		const gchar *msg = NULL;
+		new = _e2p_ren_get_text (rt->newpattern);
 		if (*new == '\0')
-		{
-			e2_output_print_error (_("No replacement name pattern is specified"), FALSE);
-			return;
-		}
+			msg = _("No replacement name pattern is specified");
 		//eliminate inappropriate replacement pattern entered when processing selected items
 		//(but no check for regex backrefs, \0 is ok)
-		if (_e2p_ren_get_flag (OLD_SEL_P)	//, rt)
-			&& ( (strchr (new, '?') != NULL) || (strchr (new, '*') != NULL) ) )	//always ascii
-		{	//there's something wild about it ...
-			e2_output_print_error (_("Replacement name pattern cannot have wildcard(s)"), FALSE);
+		else if (selected && strpbrk (new, "?*") != NULL)	//always ascii
+			msg = _("Replacement name pattern cannot have wildcard(s)");
+		if (msg != NULL)
+		{
+			e2_output_print_error ((gchar *)msg, FALSE);
+			g_free (old);
+			g_free (new);
 			return;
 		}
 		e2_list_update_history (&newpattern_history, new, NULL, 20, FALSE);
 	}
-	else
-		new = NULL;
 
-	*rt->status = E2_TASK_RUNNING;
-	//update dialog button sensitivities while we search
-	gtk_widget_set_sensitive (rt->help_button, FALSE);
-	gtk_widget_set_sensitive (rt->start_button, FALSE);
-	gtk_widget_set_sensitive (rt->stop_button, TRUE);
-	WAIT_FOR_EVENTS
+	_e2p_ren_set_working (rt, TRUE);
 
-	gchar *localroot;
 	gchar *tmp;
 	gchar *srctemplate = NULL;//assignment for complier-warning prevention only
-	const gchar *startdir;
+	gchar *startdir = NULL;	//localised
 	regex_t compiled;
 	gboolean compiled_ok = FALSE;
+	gboolean multi;
+	GtkWidget *dialog = NULL;
+	DialogButtons choice;
+	gpointer *p;
+	guint indx;
 	E2P_RenameData data;
 #ifdef E2_VFS
 	VPATH sdata;
@@ -857,9 +881,9 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 	data.rt = rt;
 	data.candidates = g_ptr_array_new ();
 
-	if (_e2p_ren_get_flag (OLD_SEL_P))	//, rt))
+	if (selected)
 	{
-		gboolean other = _e2p_ren_get_flag (SEARCH_OTHER_P);
+		gboolean other = _e2p_ren_get_flag (SEARCH_OTHER_P, rt);
 		ViewInfo *view = (other) ? other_view : curr_view;
 		E2_ListChoice pane = (other) ? PANEINACTIVE : PANEACTIVE;
 #ifdef E2_VFS
@@ -893,27 +917,27 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		result = TRUE;
 		//get search-start dir, with a trailing /, among other reasons
 		//to signal to the tw cb which is the search-root to be ignored
-		if (_e2p_ren_get_flag (SEARCH_CURRENT_P))	//, rt))
+		if (_e2p_ren_get_flag (SEARCH_CURRENT_P, rt))
 		{
 #ifdef E2_VFS
 			sdata.spacedata = curr_view->spacedata;
 #endif
-			startdir = curr_view->dir;
+			startdir = D_FILENAME_TO_LOCALE (curr_view->dir);
 		}
-		else if (_e2p_ren_get_flag (SEARCH_OTHER_P))	//, rt))
+		else if (_e2p_ren_get_flag (SEARCH_OTHER_P, rt))
 		{
 #ifdef E2_VFS
 			sdata.spacedata = other_view->spacedata;
 #endif
-			startdir = other_view->dir;
+			startdir = D_FILENAME_TO_LOCALE (other_view->dir);
 		}
-		else if (_e2p_ren_get_flag (SEARCH_ALL_P))	//, rt))
+		else if (_e2p_ren_get_flag (SEARCH_ALL_P, rt))
 		{
 #ifdef E2_VFS
 			sdata.spacedata = curr_view->spacedata;
 #endif
-			startdir = G_DIR_SEPARATOR_S;	//root of filesystem tree FIXME vfs
-			_e2p_ren_set_flag (SEARCH_SUBDIRS_P, TRUE);	//, rt);
+			startdir = g_strdup (G_DIR_SEPARATOR_S);	//root of filesystem tree FIXME vfs
+			recurse = TRUE;
 		}
 		else	//search in specified dir
 		{
@@ -923,46 +947,34 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 # endif
 			sdata.spacedata = curr_view->spacedata;
 #endif
-			startdir = gtk_entry_get_text (
-#ifdef USE_GTK2_14
-				GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->directory)))
-#else
-				GTK_ENTRY (GTK_BIN (rt->directory)->child)
-#endif
-			);
-			startdir = e2_utils_pass_whitespace ((gchar *)startdir);
-			if (startdir == NULL)
-			{
+			gchar *entered = _e2p_ren_get_text (rt->directory);
+			gchar *dir = e2_utils_pass_whitespace (entered);
+			if (dir == NULL)
 				result = FALSE;
-			}
 			else
 			{
-				if (*startdir != G_DIR_SEPARATOR)
+				if (*dir != G_DIR_SEPARATOR)
 				{
-					tmp = e2_utils_strcat (curr_view->dir, startdir);
+					tmp = e2_utils_strcat (curr_view->dir, dir);
+					g_free (entered);
+					dir = entered = tmp;
 					gtk_entry_set_text (
 #ifdef USE_GTK2_14
 						GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->directory))),
 #else
 						GTK_ENTRY (GTK_BIN (rt->directory)->child),
 #endif
-						tmp);
-					g_free (tmp);
-					startdir = gtk_entry_get_text (
-#ifdef USE_GTK2_14
-						GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt->directory)))
-#else
-						GTK_ENTRY (GTK_BIN (rt->directory)->child)
-#endif
-						);
+						dir);
 				}
-				e2_list_update_history (&dir_history, startdir, NULL, 20, FALSE);
+				e2_list_update_history (&dir_history, dir, NULL, 20, FALSE);
+				startdir = D_FILENAME_TO_LOCALE (dir);
 			}
+			g_free (entered);
 		}
 
 		if (result)
 		{
-			if (_e2p_ren_get_flag (OLD_WILD_P))	//, rt))	//exact or wildcard match
+			if (wild)	//exact or wildcard match
 			{
 				rt->modeflags = E2PR_WILD;
 				data.match.pattern = old; //CHECKME this is UTF8
@@ -987,58 +999,32 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 			if (result)
 			{
 				//accumulate array of matching items, path-by-path
-				localroot = D_FILENAME_TO_LOCALE (startdir);	//always copied
 				//add trailing / if need be
-				if ((tmp = strrchr (localroot, G_DIR_SEPARATOR)) == NULL
-				  || tmp != (localroot + strlen (localroot) - 1))
+				if (!g_str_has_suffix (startdir, G_DIR_SEPARATOR_S))
 				{
-					tmp = localroot;
-					localroot = e2_utils_strcat (localroot, G_DIR_SEPARATOR_S);
+					tmp = startdir;
+					startdir = e2_utils_strcat (tmp, G_DIR_SEPARATOR_S);
 					g_free (tmp);
 				}
 #ifdef E2_VFS
-				sdata.path = localroot;
+				sdata.path = startdir;
 #endif
-				if (_e2p_ren_get_flag (SEARCH_SUBDIRS_P))	//, rt))
-				{
+				if (recurse)
 					rt->modeflags |= E2PR_RECURSE;
-					e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
-					OPENBGL
+				OPENBGL
+				result = e2_fs_tw (
 #ifdef E2_VFS
-					result = e2_fs_tw (&sdata, _e2p_ren_twcb, &data, -1,
+					&sdata,
 #else
-					result = e2_fs_tw (localroot, _e2p_ren_twcb, &data, -1,
+					startdir,
 #endif
-						E2TW_PHYS E2_ERR_NONE());
-					CLOSEBGL
-					e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
-				}
-				else
-				{
-					OPENBGL
-#ifdef E2_VFS
-					result = e2_fs_tw (&sdata, _e2p_ren_twcb, &data, 1,
-#else
-					result = e2_fs_tw (localroot, _e2p_ren_twcb, &data, 1,
-#endif
-						E2TW_QT | E2TW_PHYS E2_ERR_NONE());
-					CLOSEBGL
-				}
+					_e2p_ren_twcb, &data, (recurse) ? -1 : 1,
+					((recurse) ? E2TW_PHYS : E2TW_QT | E2TW_PHYS) E2_ERR_NONE());
+				CLOSEBGL
 
-				g_free (localroot);
-				//restore real flag state
-				if (_e2p_ren_get_flag (SEARCH_ALL_P))	//, rt))
-				{
-					gboolean oldstate =
-#ifdef USE_GTK2_14
-						gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (rt->recurse_button));
-#else
-						GTK_TOGGLE_BUTTON (rt->recurse_button)->active;
-#endif
-					_e2p_ren_set_flag (SEARCH_SUBDIRS_P, oldstate);	//, rt);
-				}
-
-				if (data.candidates->len == 0)
+				if (g_atomic_int_get (&rt->abort))
+					result = FALSE;
+				else if (result && data.candidates->len == 0)
 				{
 					//couldn't find anything
 					tmp = g_strdup_printf (_("Cannot find anything which matches %s"), old);
@@ -1050,26 +1036,13 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 	}
 
 	if (!result)
-	{
-		gtk_widget_set_sensitive (rt->help_button, TRUE);
-		gtk_widget_set_sensitive (rt->start_button, TRUE);
-		gtk_widget_set_sensitive (rt->stop_button, FALSE);
-//#ifndef USE_GLIB2_22
-		g_ptr_array_foreach (data.candidates, (GFunc)g_free, NULL);
-//#endif
-		g_ptr_array_free (data.candidates, TRUE);
-		if (compiled_ok)
-			regfree (&compiled);
-		WAIT_FOR_EVENTS
-		*rt->status = E2_TASK_PAUSED;
-		return;
-	}
+		goto cleanup;
 
-	gboolean multi = (data.candidates->len > 1);
+	multi = (data.candidates->len > 1);
 
-	if (_e2p_ren_get_flag (NEW_THIS_P))	//*new != '\0' checked before
+	if (new != NULL)	//it isn't empty
 	{
-		if (_e2p_ren_get_flag (OLD_WILD_P))	//, rt)) (data.flags == E2PR_WILD)
+		if (wild)
 		{	//wildcard or specific names used
 			tmp = F_FILENAME_TO_LOCALE (old);
 			srctemplate = _e2p_ren_wild2regex (tmp); //freeme later
@@ -1078,7 +1051,7 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 			//get the chunks of the replacement pattern
 			_e2p_ren_parse_wildpattern (new, rt);
 		}
-		else if (_e2p_ren_get_flag (OLD_REGEX_P))
+		else if (!selected)
 		{	//regex names (actually, paths) used
 			//convert the name using the same regex as 'find' used
 			srctemplate = D_FILENAME_TO_LOCALE (old);  //freeme later
@@ -1102,19 +1075,17 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 //		srctemplate = NULL;	//don't need an old pattern
 	}
 
-	if (_e2p_ren_get_flag (OLD_SEL_P))	//, rt))
+	if (selected)
 		rt->modeflags |= E2PR_SEL;
-	if (_e2p_ren_get_flag (NEW_LOWER_P))	//, rt))
+	if (lower)
 		rt->modeflags |= E2PR_LOWER;
-	else if (_e2p_ren_get_flag (NEW_UPPER_P))	//, rt))
+	else if (upper)
 		rt->modeflags |= E2PR_UPPER;
 
-	//FIXME start an async task-thread
-	GtkWidget *dialog;
-
-	if (_e2p_ren_get_flag (CONFIRM_P))	//, rt))
+	if (confirm)
 	{ //setup for repeated non-modal dialogs
-		dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, DUMMY_RESPONSE_CB, NULL, NULL);
+		dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, DUMMY_RESPONSE_CB, NULL,
+			"%s", "");	//the label is filled for each item
 		//set default button to 'no'
 		if (multi)
 		{
@@ -1140,20 +1111,13 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 
 		e2_dialog_setup (dialog, app.main_window);
 	}
-	else
-	{
-		dialog = NULL;
-	}
 
 	e2_filestore_disable_refresh ();
-	e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
+	rt->norefresh = TRUE;
 
-	DialogButtons choice;
-	gpointer *p;
-	guint indx;
 	//walk the array of matching filepaths
 	for (p = data.candidates->pdata, indx = 0;
-		indx < data.candidates->len;
+		indx < data.candidates->len && !g_atomic_int_get (&rt->abort);
 		p++, indx++)
 	{
 		gchar *localpath = *((gchar **)p); //localised
@@ -1171,11 +1135,8 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		gboolean inothr = (strncmp (other_view->dir, localdir, len) == 0
 			&& other_view->dir[len] == G_DIR_SEPARATOR
 			&& other_view->dir[len+1] == '\0');
-		//for other cases, srctemplate is set outside loop (maybe NULL)
-		if ((rt->modeflags & (E2PR_SEL | E2PR_PATTERN)) == (E2PR_SEL | E2PR_PATTERN))
-			srctemplate = localbase;
 		//get the replacement basename
-		gchar *newbase = _e2p_ren_name_replace (srctemplate, localpath, rt);
+		gchar *newbase = _e2p_ren_name_replace ((selected) ? localbase : srctemplate, localpath, rt);
 		gchar *utfnew = F_FILENAME_FROM_LOCALE (newbase);
 		gchar *newpath = g_build_filename (localdir, newbase, NULL);
 
@@ -1202,8 +1163,7 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		}
 		gboolean exists = (result > 0);
 
-		//ask, if the confirm option is is force, and the parent's stop btn not pressed
-		if (_e2p_ren_get_flag (CONFIRM_P) && ! rt->abort)
+		if (confirm)
 		{
 			const gchar *fmt = (exists) ?
 				_("Rename\n<b>%s</b>\nto\n<b>%s</b> (which already exists)\nin %s"):
@@ -1216,13 +1176,13 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 			gtk_widget_show_all (dialog);
 
 			*rt->status = E2_TASK_PAUSED;
+			rt->question = dialog;
 			choice = e2_dialog_wait (dialog, TRUE, TRUE, multi, TRUE);
+			rt->question = NULL;
 			*rt->status = E2_TASK_RUNNING;
-			gtk_widget_hide (dialog); //CHECKME if closed by user
-			gtk_widget_grab_focus (rt->dialog);
+			gtk_widget_hide (dialog);
 		}
 		else	//no individual name-confirmation
-			if (!rt->abort)
 		{
 			if (exists)
 			{
@@ -1239,9 +1199,6 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 			else
 				choice = OK;
 		}
-		else	//aborted
-			choice = NO_TO_ALL;
-
 		if (choice == OK)
 		{
 			gboolean success;
@@ -1262,10 +1219,10 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 					e2_fileview_adjust_name (other_view,
 						localbase, newbase, utfbase, utfnew, exists);
 				CLOSEBGL
-				if (!_e2p_ren_get_flag (CONFIRM_P))	//, rt))
+				if (!confirm)
 				{	//we didn't ask already, so show what's done
 					gchar *msg = g_strdup_printf (_("Renamed %s to %s in %s"),
-						base_public, newbase_public, dir_public);
+						utfbase, utfnew, utfdir);
 					e2_output_print (&app.tab, msg, NULL, TRUE, NULL);
 					g_free (msg);
 				}
@@ -1288,45 +1245,28 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		g_free (newbase_public);
 
 		if (choice == NO_TO_ALL)
-		{	//confirm dialog or o/w dialog or main dialog stop btn pressed
-			rt->abort = FALSE;  //make sure this is now clear
+			//confirm dialog or o/w dialog
 			break;
-		}
 	}	//end of candidate-paths loop
 
-	if (GTK_IS_DIALOG(dialog))	//not explicitly closed by the user
+	if (dialog != NULL)
 		gtk_widget_destroy (dialog);
-	*rt->status = E2_TASK_PAUSED;
 
+	rt->norefresh = FALSE;
 	e2_filestore_enable_refresh ();
-	e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
 
-	//cleanups
+cleanup:
 	g_ptr_array_foreach (data.candidates, (GFunc)g_free, NULL);
 	g_ptr_array_free (data.candidates, TRUE);
 	if (compiled_ok)
 		regfree (&compiled);
-
-	if (_e2p_ren_get_flag (OLD_WILD_P) || _e2p_ren_get_flag (OLD_REGEX_P))
-		//new pattern with wildcards was constructed
-		g_free (srctemplate);
+	g_free (old);
+	g_free (new);
+	g_free (startdir);
+	g_free (srctemplate);
 	g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
 	g_ptr_array_set_size (rt->nchunks, 0);
-	rt->parsed = FALSE;
-	//revert the buttons
-	gtk_widget_set_sensitive (rt->help_button, TRUE);
-	gtk_widget_set_sensitive (rt->start_button, TRUE);
-	gtk_widget_set_sensitive (rt->stop_button, FALSE);
-
-	gtk_window_present (GTK_WINDOW (rt->dialog));
-/*	gtk_widget_grab_focus (
-#ifdef USE_GTK2_14
-		gtk_bin_get_child (GTK_BIN (rt->pattern))
-#else
-		GTK_BIN (rt->pattern)->child
-#endif
-	);
-*/
+	_e2p_ren_set_working (rt, FALSE);
 }
 
   /*********************/
@@ -1392,7 +1332,7 @@ static gboolean _e2p_ren_add_chooser (GtkWidget *dialog)
 			G_CALLBACK (_e2p_ren_choose_directory_cb), rt);
 
 		gtk_box_pack_end (GTK_BOX (rt->chooser_box), rt->chooser_button, FALSE, FALSE, 0);
-		gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
+		gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P, rt);
 		gtk_widget_set_sensitive (rt->chooser_button, state);
 		gtk_widget_show (rt->chooser_button);
 	}
@@ -1425,14 +1365,19 @@ static void _e2p_ren_toggle_cb (GtkToggleButton *button, gpointer flagnum)
 	}
 
 	renflag_t flg = (renflag_t) flagnum;
-	gboolean newflag = ! _e2p_ren_get_flag (flg);	//, rt);
-	_e2p_ren_set_flag (flg, newflag);	//, rt);
+	gboolean newflag =
+#ifdef USE_GTK2_14
+		gtk_toggle_button_get_active (button);
+#else
+		button->active;
+#endif
+	_e2p_ren_set_flag (flg, newflag, rt);
 	switch (flg)
 	{
 		case OLD_SEL_P:
 		  if (newflag
-			&& (_e2p_ren_get_flag (SEARCH_ALL_P)	//, rt)
-			 || _e2p_ren_get_flag (SEARCH_THIS_P)))	//, rt)))
+			&& (_e2p_ren_get_flag (SEARCH_ALL_P, rt)
+			 || _e2p_ren_get_flag (SEARCH_THIS_P, rt)))
 			  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (rt->active_button), TRUE);
 		  if (newflag)
 		  {
@@ -1458,18 +1403,19 @@ static void _e2p_ren_toggle_cb (GtkToggleButton *button, gpointer flagnum)
 		case SEARCH_ALL_P:
 		  if (newflag)
 		  {
-			if (_e2p_ren_get_flag (OLD_SEL_P))
+			if (_e2p_ren_get_flag (OLD_SEL_P, rt))
 			  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (rt->wild_button), TRUE);
 		  }
 		  break;
 		case SEARCH_THIS_P:
 		  gtk_widget_set_sensitive (rt->directory, newflag);
 #ifdef E2_RENCHOOSER
-		  gtk_widget_set_sensitive (rt->chooser_button, newflag);
+		  if (rt->chooser_button != NULL)	//it's created a bit later than the others
+			gtk_widget_set_sensitive (rt->chooser_button, newflag);
 #endif
 		  if (newflag)
 		  {
-			if (_e2p_ren_get_flag (OLD_SEL_P))
+			if (_e2p_ren_get_flag (OLD_SEL_P, rt))
 			  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (rt->wild_button), TRUE);
 			gtk_widget_grab_focus (
 #ifdef USE_GTK2_14
@@ -1507,9 +1453,14 @@ static void _e2p_ren_toggle_cb (GtkToggleButton *button, gpointer flagnum)
 static void _e2p_ren_grouptoggle_cb (GtkToggleButton *button, gpointer flagnum)
 {
 	renflag_t flg = (renflag_t) flagnum;
-//	E2_RenDialogRuntime *rt = g_object_get_data (G_OBJECT (button), "e2-runtime");
-	gboolean newflag = ! _e2p_ren_get_flag (flg);	//, rt);
-	_e2p_ren_set_flag (flg, newflag);	//, rt);
+	E2_RenDialogRuntime *rt = g_object_get_data (G_OBJECT (button), "e2-runtime");
+	gboolean newflag =
+#ifdef USE_GTK2_14
+		gtk_toggle_button_get_active (button);
+#else
+		button->active;
+#endif
+	_e2p_ren_set_flag (flg, newflag, rt);
 	if (newflag)
 	{	//clear all other members of the group
 		GtkToggleButton *tmp = (GtkToggleButton *)g_object_get_data
@@ -1565,12 +1516,46 @@ static gboolean _e2p_ren_key_press2_cb (GtkWidget *entry, GdkEventKey *event,
 */
 static void _e2p_ren_activation_cb (GtkEntry *entry, E2_RenDialogRuntime *rt)
 {
-	NEEDCLOSEBGL
-	_e2p_ren_rename (rt);
-	NEEDOPENBGL
+	gtk_dialog_response (GTK_DIALOG (rt->dialog), E2_RESPONSE_USER1);
+}
+/**
+@brief stop searching or renaming, if that's going on
+Expects BGL closed
+@param rt ptr to dialog data struct
+
+@return
+*/
+static void _e2p_ren_stop (E2_RenDialogRuntime *rt)
+{
+	g_atomic_int_set (&rt->abort, TRUE);
+	if (rt->question != NULL)
+		gtk_dialog_response (GTK_DIALOG (rt->question), E2_RESPONSE_NOTOALL);
+}
+/**
+@brief dialog "destroy" callback
+The dialog isn't destroyed before its task ends, except if the task is cancelled
+or the program ends
+*/
+static void _e2p_ren_destroy_cb (GtkWidget *dialog, E2_RenDialogRuntime *rt)
+{
+	rt->closed = TRUE;
+	_e2p_ren_stop (rt);
+}
+/**
+@brief dialog "delete-event" callback
+The event causes also a response, which is handled before this
+@return TRUE always, so that gtk doesn't destroy the dialog
+*/
+static gboolean _e2p_ren_delete_cb (GtkWidget *dialog, GdkEvent *event,
+	gpointer data)
+{
+	return TRUE;
 }
 /**
 @brief dialog response callback
+
+Any response ends the wait of the task's thread, which then does what's requested
+here
 
 @param dialog the dialog where the response was triggered
 @param response the response for the clicked button
@@ -1584,9 +1569,11 @@ static void _e2p_ren_response_cb (GtkDialog *dialog, gint response,
 	switch (response)
 	{
 		case E2_RESPONSE_USER1:	//rename
-			NEEDCLOSEBGL
-			_e2p_ren_rename (rt);
-			NEEDOPENBGL
+			if (!rt->working && !rt->closed)
+			{
+				g_atomic_int_set (&rt->abort, FALSE);
+				rt->requested = TRUE;
+			}
 			break;
 		case E2_RESPONSE_USER2:	//help
 			NEEDCLOSEBGL
@@ -1594,22 +1581,16 @@ static void _e2p_ren_response_cb (GtkDialog *dialog, gint response,
 			gtk_widget_grab_focus (rt->dialog);
 			NEEDOPENBGL
 			break;
-		case E2_RESPONSE_NOTOALL: //cancel button click
-	 	//this can be clicked during a scan for matching items, or before
-		//renaming a matched item
-			rt->abort = TRUE;
-			break;
-		default:	//no
-			if (rt->groups != NULL)
-			{	//rt->groups is a list of "leader" buttons in the dialog
-				GSList *members, *tmp;
-				for (tmp = rt->groups; tmp != NULL; tmp=tmp->next)
-				{
-					members = g_object_get_data (G_OBJECT (tmp->data), "group_members");
-					g_slist_free (members);
-				}
-				g_slist_free (rt->groups);
+		case E2_RESPONSE_NOTOALL: //stop button click or <Esc> keypress
+			if (rt->working || rt->requested)
+			{
+				_e2p_ren_stop (rt);
+				break;
 			}
+			//nothing to stop, so close the dialog
+		default:	//close
+			rt->closed = TRUE;
+			_e2p_ren_stop (rt);
 			break;
 	}
 }
@@ -1637,9 +1618,6 @@ static GtkWidget *__e2p_ren_create_toggle_button (GtkWidget *box,
   GtkWidget *button = e2_button_add_toggle (box, TRUE, state, label,
 	NULL, FALSE, E2_PADDING_XSMALL, callback, (gpointer) f);
   g_object_set_data (G_OBJECT (button), "e2-runtime", rt);
-  //cached flags default to FALSE
-//  if (state)
-//	 _e2p_ren_set_flag (f, TRUE);	//, rt);
   return button;
 }
 /**
@@ -1656,7 +1634,7 @@ static GtkWidget *__e2p_ren_create_toggle_button (GtkWidget *box,
 static GtkWidget *_e2p_ren_create_toggle_grouped_button (GtkWidget *box,
 	GtkWidget *leader, gchar *label, renflag_t f, E2_RenDialogRuntime *rt)
 {
-	gboolean state = _e2p_ren_get_flag (f);
+	gboolean state = _e2p_ren_get_flag (f, rt);
 	GtkWidget *button = __e2p_ren_create_toggle_button
 		(box, label, state, _e2p_ren_grouptoggle_cb, f, rt);
 	GtkWidget *leadptr;
@@ -1691,7 +1669,7 @@ static GtkWidget *_e2p_ren_create_toggle_grouped_button (GtkWidget *box,
 static GtkWidget *_e2p_ren_create_toggle_button (GtkWidget *box, gchar *label,
 	renflag_t f, E2_RenDialogRuntime *rt)
 {
-	gboolean state = _e2p_ren_get_flag (f);
+	gboolean state = _e2p_ren_get_flag (f, rt);
 	GtkWidget *button = __e2p_ren_create_toggle_button
 		(box, label, state, _e2p_ren_toggle_cb, f, rt);
 	return button;
@@ -1710,7 +1688,7 @@ group members
 static GtkWidget *_e2p_ren_create_radio_button (GtkWidget *box, gchar *label,
 	renflag_t f, E2_RenDialogRuntime *rt)
 {
-  GtkWidget *button = e2_button_add_radio (box, label, NULL, _e2p_ren_get_flag (f),
+  GtkWidget *button = e2_button_add_radio (box, label, NULL, _e2p_ren_get_flag (f, rt),
 	TRUE, E2_PADDING_XSMALL, _e2p_ren_toggle_cb, (gpointer) f);
   g_object_set_data (G_OBJECT (button), "e2-runtime", rt);
 
@@ -1731,7 +1709,7 @@ static GtkWidget *_e2p_ren_create_radio_grouped_button (GtkWidget *box, GtkWidge
 	gchar *label, renflag_t f, E2_RenDialogRuntime *rt)
 {
   GSList *group = gtk_radio_button_get_group (GTK_RADIO_BUTTON (leader));
-  GtkWidget *button = e2_button_add_radio (box, label, group, _e2p_ren_get_flag (f),
+  GtkWidget *button = e2_button_add_radio (box, label, group, _e2p_ren_get_flag (f, rt),
 	TRUE, E2_PADDING_XSMALL, _e2p_ren_toggle_cb, (gpointer) f);
   g_object_set_data (G_OBJECT (button), "e2-runtime", rt);
 
@@ -1772,6 +1750,34 @@ static gboolean _e2p_rename_dialog_create (gpointer from, E2_ActionRuntime *art)
 	return (e2_task_do_task (E2_TASK_RENAME, art, from,
 		_e2p_renameQ, NULL));
 }
+/**
+@brief clean up at the end of the task, or if it's cancelled
+Expects BGL open
+@param rt ptr to dialog data struct
+
+@return
+*/
+static void _e2p_ren_cleanup (E2_RenDialogRuntime *rt)
+{
+	GSList *member;
+	CLOSEBGL
+	if (rt->norefresh)
+		e2_filestore_enable_refresh ();
+#ifdef E2_RENCHOOSER
+	//the chooser may not have been created yet, prevent that from now on
+	g_object_set_data (G_OBJECT (rt->dialog), "e2-runtime", NULL);
+	g_free (rt->chooser_startdir);
+#endif
+	//rt->groups is a list of "leader" buttons in the dialog
+	for (member = rt->groups; member != NULL; member = member->next)
+		g_slist_free (g_object_get_data (G_OBJECT (member->data), "group_members"));
+	g_slist_free (rt->groups);
+	gtk_widget_destroy (rt->dialog);
+	g_object_unref (G_OBJECT (rt->dialog));
+	OPENBGL
+	g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
+	g_ptr_array_free (rt->nchunks, TRUE);
+}
 static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 {
 	E2_RenDialogRuntime rt;
@@ -1784,6 +1790,10 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	//create dialog, this is a task-thread, so keep other threads away from gtk
 	CLOSEBGL
 	rt.dialog = e2_dialog_create (_("rename items"), NULL, (ResponseFunc)_e2p_ren_response_cb, &rt, NULL);
+	g_signal_connect (G_OBJECT (rt.dialog), "delete-event", G_CALLBACK (_e2p_ren_delete_cb), NULL);
+	g_signal_connect (G_OBJECT (rt.dialog), "destroy", G_CALLBACK (_e2p_ren_destroy_cb), &rt);
+	g_object_ref (G_OBJECT (rt.dialog));
+	pthread_cleanup_push ((gpointer)_e2p_ren_cleanup, &rt);
 	//populate it with widgets
 	GtkWidget *dialog_vbox, *hbox;
 	dialog_vbox =
@@ -1830,7 +1840,7 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 		G_CALLBACK (_e2p_rename_choose_directory_cb), &rt);
 
 	gtk_box_pack_end (GTK_BOX (hbox), rt.chooser_button, FALSE, FALSE, 0);
-	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
+	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P, &rt);
 	gtk_widget_set_sensitive (rt.chooser_button, state);
 #endif
 */
@@ -1838,7 +1848,7 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 		(ActivateFunc)_e2p_ren_activation_cb, &rt, &dir_history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_FOCUS_ON_CHANGE);
 //#ifndef E2_RENCHOOSER
-	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
+	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P, &rt);
 //#endif
 	gtk_widget_set_sensitive (rt.directory, state);	//later toggled if corresponsing radio is selected
 	//handle path completion
@@ -1892,19 +1902,19 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 		GTK_ENTRY (GTK_BIN (rt.pattern)->child),
 #endif
 		"(.*)");
-	state = _e2p_ren_get_flag (OLD_SEL_P);
+	state = _e2p_ren_get_flag (OLD_SEL_P, &rt);
 	gtk_widget_set_sensitive (rt.pattern, !state);	//later toggled if corresponsing radio is selected
 
 	e2_widget_add_separator (dialog_vbox, TRUE, 0);
 
 	hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE, FALSE, E2_PADDING);
 /*	radio = _e2p_ren_create_radio_button (hbox, _("New name is _upper case"),
-		NEW_UPPER_P, rt);
+		NEW_UPPER_P, &rt);
 	_e2p_ren_create_radio_grouped_button (hbox, radio, _("New name is _lower case"),
-		NEW_LOWER_P, rt);
+		NEW_LOWER_P, &rt);
 	hbox = e2_widget_add_box (vbox, TRUE, 0, FALSE, FALSE, E2_PADDING);
 	_e2p_ren_create_radio_grouped_button (hbox, radio, _("_New name is like this:"),
-		NEW_THIS_P, rt);
+		NEW_THIS_P, &rt);
 */	radio = _e2p_ren_create_toggle_grouped_button (hbox, NULL,
 		_("New name is _upper case"), NEW_UPPER_P, &rt);
 	_e2p_ren_create_toggle_grouped_button (hbox, radio,
@@ -1917,7 +1927,7 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	rt.newpattern = e2_combobox_add (hbox, TRUE, E2_PADDING_XSMALL,
 		(ActivateFunc)_e2p_ren_activation_cb, &rt, &newpattern_history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_FOCUS_ON_CHANGE);
-	state = _e2p_ren_get_flag (NEW_THIS_P);
+	state = _e2p_ren_get_flag (NEW_THIS_P, &rt);
 	gtk_widget_set_sensitive (rt.newpattern, state);	//later toggled if corresponsing radio is selected
 	//  gtk_entry_set_text (GTK_ENTRY (rt->newpattern), "\\1");  //FIXME utf-8
 	//  g_object_set_data (G_OBJECT (rt->newpattern), "reset_yourself", reset_entry);
@@ -1935,15 +1945,16 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	rt.stop_button = e2_dialog_add_defined_button (rt.dialog, &stop_btn);
 	//de-sensitize stop btn, at this stage
 	gtk_widget_set_sensitive (rt.stop_button, FALSE);
-	E2_BUTTON_CLOSE.showflags |= E2_BTN_DEFAULT;	//CHECKME local copy ?
-	e2_dialog_add_defined_button (rt.dialog, &E2_BUTTON_CLOSE);
+	E2_Button close_btn = E2_BUTTON_CLOSE;
+	close_btn.showflags |= E2_BTN_DEFAULT;
+	e2_dialog_add_defined_button (rt.dialog, &close_btn);
 	rt.start_button =
 	e2_dialog_add_custom_button_full (rt.dialog, FALSE,
 		E2_RESPONSE_USER1, _("_Rename"),
 		STOCK_NAME_CONVERT, _("Begin renaming"), NULL, NULL);
 	e2_dialog_set_negative_response (rt.dialog, E2_RESPONSE_NOTOALL);
 
-	if (!_e2p_ren_get_flag (OLD_SEL_P))
+	if (!_e2p_ren_get_flag (OLD_SEL_P, &rt))
 		gtk_widget_grab_focus (
 #ifdef USE_GTK2_14
 			gtk_bin_get_child (GTK_BIN (rt.pattern))
@@ -1953,22 +1964,24 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 		);
 
 	e2_dialog_setup (rt.dialog, app.main_window);
-#ifdef E2_RENCHOOSER
-	g_object_ref (G_OBJECT (rt.dialog));	//still needed after it's destroyed
-#endif
+
 	//block actions Q until user closes
-	e2_dialog_run (rt.dialog, NULL,	E2_DIALOG_BLOCKED | E2_DIALOG_FREE);
-
-//	gtk_widget_grab_focus (curr_view->treeview);
-#ifdef E2_RENCHOOSER
-	//the chooser may not have been created yet, prevent that from now on
-	g_object_set_data (G_OBJECT (rt.dialog), "e2-runtime", NULL);
-	g_object_unref (G_OBJECT (rt.dialog));
-	g_free (rt.chooser_startdir);
-#endif
+	e2_dialog_run (rt.dialog, NULL, E2_DIALOG_BLOCKED);
+	while (!rt.closed)
+	{
+		if (rt.requested)
+		{
+			rt.requested = FALSE;
+			_e2p_ren_rename (&rt);
+			if (rt.closed)
+				break;
+			gtk_window_present (GTK_WINDOW (rt.dialog));
+		}
+		e2_dialog_wait (rt.dialog, TRUE, TRUE, FALSE, FALSE);
+	}
+	gtk_widget_grab_focus (curr_view->treeview);
 	OPENBGL
-
-	g_ptr_array_free (rt.nchunks, TRUE);
+	pthread_cleanup_pop (1);
 
 	return TRUE;
 }

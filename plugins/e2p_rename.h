@@ -83,8 +83,13 @@ typedef struct _E2_RenDialogRuntime
 	GtkWidget *recurse_button;
 	GtkWidget *wild_button;
 	GSList *groups;  //list of lists of grouped toggle btns
-	gboolean parsed;	//flag for whether the replacemment pattern has been converted to chunks
-	gboolean abort;  //flag for stop btn pressed when querying a rename
+	gboolean flags[MAX_RENFLAGS];	//options, the session-cache has those of the last-changed dialog
+	gboolean working;	//TRUE while searching or renaming, which is done by the task's thread
+	gboolean requested;	//TRUE when the user has asked to start renaming
+	gboolean closed;	//TRUE when the user has closed the dialog
+	gint abort;		//TRUE to stop searching and renaming, atomic access as it's checked without BGL
+	GtkWidget *question;	//the dialog for confirmation, while an answer is expected
+	gboolean norefresh;	//TRUE while refreshing is disabled
 	E2_TaskStatus *status;	//store for changing queued task status
 	//Parts of replacement-name which are 'between backrefs', or 'between wildchars'
 	//and so substitued as is
