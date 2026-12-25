@@ -346,28 +346,62 @@ void e2_viewer_set_content (E2_Viewer *viewer, gpointer bytes, gsize length)
     viewer->length = length;
     update_content (viewer);
 }
+/* So many pixels around its text belong to a link too */
+#define LINK_MARGIN 3
+/* The first link which ends after a character, or NULL */
+static E2_ViewerLink *next_link (E2_Viewer *viewer, const GtkTextIter *iter)
+{
+    gint offset = gtk_text_iter_get_offset (iter);
+    guint low = 0, high = viewer->links->len;
+    while (low < high)
+    {
+        guint middle = low + (high - low) / 2;
+        E2_ViewerLink *link = g_ptr_array_index (viewer->links, middle);
+        if (link->end <= offset) low = middle + 1;
+        else high = middle;
+    }
+    return low < viewer->links->len ? g_ptr_array_index (viewer->links, low) : NULL;
+}
+/* The link whose text covers a position in the buffer, or NULL */
+static E2_ViewerLink *link_covering (E2_Viewer *viewer, gint x, gint y, gint pointer_line)
+{
+    GtkTextView *view = GTK_TEXT_VIEW (viewer->view);
+    GtkTextIter iter;
+    /* GTK has to lay out a line to find its characters, and keeps only one of
+     * the results: that for the line with the pointer. Hence don't ask without
+     * need for another line, and never for a very long one. */
+    gtk_text_view_get_line_at_y (view, &iter, y, NULL);
+    E2_ViewerLink *link = next_link (viewer, &iter);
+    gint length = gtk_text_iter_get_chars_in_line (&iter);
+    if (link == NULL || link->start >= gtk_text_iter_get_offset (&iter) + length
+        || (length > 2000 && gtk_text_iter_get_line (&iter) != pointer_line)) return NULL;
+    /* Not .._at_location(), which finds the closest place for a cursor. In
+     * the second half of a character that's in front of the next one. */
+    gtk_text_view_get_iter_at_position (view, &iter, NULL, x, y);
+    GdkRectangle rect;
+    gtk_text_view_get_iter_location (view, &iter, &rect);
+    if (x < MIN (rect.x, rect.x + rect.width) || x >= MAX (rect.x, rect.x + rect.width)
+        || y < rect.y || y >= rect.y + rect.height) return NULL;
+    link = next_link (viewer, &iter);
+    return link != NULL && link->start <= gtk_text_iter_get_offset (&iter) ? link : NULL;
+}
 static E2_ViewerLink *link_at (E2_Viewer *viewer, GdkWindow *window, gint x, gint y)
 {
+    /* The position itself comes first, the margin of a link must not cover
+     * the text of another one. */
+    static const gint8 around[][2] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {0, 1},
+        {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
     GtkTextView *view = GTK_TEXT_VIEW (viewer->view);
     if (viewer->links == NULL || !e2_option_bool_get ("dialog-view-links")
         || window != gtk_text_view_get_window (view, GTK_TEXT_WINDOW_TEXT)) return NULL;
     gtk_text_view_window_to_buffer_coords (view, GTK_TEXT_WINDOW_TEXT, x, y, &x, &y);
     GtkTextIter iter;
-    gtk_text_view_get_iter_at_location (view, &iter, x, y);
-    GdkRectangle rect;
-    gtk_text_view_get_iter_location (view, &iter, &rect);
-    if (x < MIN (rect.x, rect.x + rect.width) || x >= MAX (rect.x, rect.x + rect.width)
-        || y < rect.y || y >= rect.y + rect.height) return NULL;
-    gint offset = gtk_text_iter_get_offset (&iter), low = 0, high = viewer->links->len;
-    while (low < high)
-    {
-        gint middle = low + (high - low) / 2;
-        E2_ViewerLink *link = g_ptr_array_index (viewer->links, middle);
-        if (offset < link->start) high = middle;
-        else if (offset >= link->end) low = middle + 1;
-        else return link;
-    }
-    return NULL;
+    gtk_text_view_get_line_at_y (view, &iter, y, NULL);
+    E2_ViewerLink *link = NULL;
+    for (guint i = 0; link == NULL && i < G_N_ELEMENTS (around); i++)
+        link = link_covering (viewer, x + around[i][0] * LINK_MARGIN,
+            y + around[i][1] * LINK_MARGIN, gtk_text_iter_get_line (&iter));
+    return link;
 }
 static gboolean link_press (GtkWidget *widget, GdkEventButton *event, E2_Viewer *viewer)
 {

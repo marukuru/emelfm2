@@ -452,6 +452,12 @@ static void check_syntax (void)
     g_assert_false (syntax_colored ("return"));
     close_viewer ();
 }
+static gboolean over_link (gint x, gint y)
+{
+    event (GDK_MOTION_NOTIFY, x, y, 0);
+    GdkCursor *cursor = gdk_window_get_cursor (gtk_text_view_get_window (GTK_TEXT_VIEW (view), GTK_TEXT_WINDOW_TEXT));
+    return gdk_cursor_get_cursor_type (cursor) == GDK_HAND2;
+}
 /* The place of a character in the window. */
 static GdkRectangle cell_at (gint offset)
 {
@@ -527,6 +533,42 @@ static void check_link_release (void)
     }
     close_viewer ();
 }
+/* Links react in the whole box of their text and closely around it, whatever
+ * the shape of their characters is, but not in the blank space beyond that. */
+static void check_link_box (void)
+{
+    const gchar *links[] = {"https://first.test/", "https://second.test/", "https://third.test/", "https://wrapped.test/"};
+    open_viewer ("links.txt");
+    gtk_text_view_set_wrap_mode (GTK_TEXT_VIEW (view), GTK_WRAP_CHAR);
+    WAIT_FOR_EVENTS
+    for (guint i = 0; i < G_N_ELEMENTS (links); i++)
+    {
+        gint length, start = find_text (links[i], &length);
+        if (i == 3) length += 200;
+        for (gint offset = start; offset < start + length; offset++)
+        {
+            GdkRectangle cell = cell_at (offset);
+            g_assert_cmpint (cell.width, >, 0);
+            for (gint x = cell.x - 2; x < cell.x + cell.width + 2; x++)
+                g_assert_true (over_link (x, cell.y + cell.height / 2));
+            for (gint y = cell.y - 2; y < cell.y + cell.height + 2; y++)
+                g_assert_true (over_link (cell.x + cell.width / 2, y));
+        }
+        GdkRectangle first = cell_at (start), last = cell_at (start + length - 1);
+        if (i == 3) g_assert_cmpint (last.y, >, first.y);
+        /* Between the first two links is only a space. */
+        g_assert_false (over_link (last.x + last.width + 4, last.y + last.height / 2));
+        click_at (first.x + first.width - 1, first.y);
+        gchar *tail = g_strnfill (i == 3 ? 200 : 0, 'x'), *uri = g_strconcat (links[i], tail, NULL);
+        expect_opened (uri);
+        click_at (last.x + last.width - 1, last.y + last.height - 1);
+        expect_opened (uri);
+        g_free (tail); g_free (uri);
+    }
+    GdkRectangle text = cell_at (find_text ("nothing here", NULL));
+    for (gint y = text.y + 4; y < text.y + text.height; y++) g_assert_false (over_link (text.x + 1, y));
+    close_viewer ();
+}
 static void check_find_tip (const gchar *text)
 {
     GtkWidget *button = gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND);
@@ -561,6 +603,7 @@ static gboolean tick (gpointer data)
             e2_option_str_set_direct (e2_option_get ("dialog-view-browser"), browser); g_free (browser);
             check_syntax ();
             check_link_release ();
+            check_link_box ();
             check_size_warning ();
             open_viewer ("plain.txt");
             gtk_window_resize (GTK_WINDOW (dialog), 1000, 500);
