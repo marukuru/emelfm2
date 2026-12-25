@@ -15,7 +15,7 @@ LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session
 import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_CLIPNAMES_TEST'])
 parent = root/"parent ' with spaces"
-shell_names = [b'q0 space.txt', b'q1 \'single\' "double".txt',
+shell_names = [b' q leading blank.txt', b'q0 space.txt', b'q1 \'single\' "double".txt',
     b'q2 $HOME $(printf INJECTED) `printf INJECTED`.txt', b'q3 !*?[x] {a,b}; &|<>.txt',
     b'q4 \\backslash\\n literal.txt', 'q5 日本語.txt'.encode(),
     b'q6-tab\tline\ncarriage\r.txt', b'q7-control\x01\x1b\x7f.txt', b'q8-invalid-\xff.txt']

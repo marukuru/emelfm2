@@ -102,8 +102,6 @@ static gboolean _e2p_copy_to_clipboard (gpointer from, E2_ActionRuntime *art)
 		return _e2p_copy_bash_paths (FALSE);
 	if (art->data != NULL && !strcmp (art->data, "bash-lines"))
 		return _e2p_copy_bash_paths (TRUE);
-	GString *text;
-	gchar *names;
 	gboolean full =
 			(ACTION_BUTTON (art,1) && ACTION_MASK (art,GDK_SHIFT_MASK))
 		 || (art->data != NULL && strstr ((gchar*)art->data, _("shift")) != NULL);
@@ -119,47 +117,29 @@ static gboolean _e2p_copy_to_clipboard (gpointer from, E2_ActionRuntime *art)
 		lined = lined || (state & GDK_CONTROL_MASK);
 	}
 
-	if (full || lined)
+	//as above, the names are not parsed from an expanded macro, because they may
+	//contain anything which is used to separate or quote them there
+	GPtrArray *selected = e2_fileview_get_selected (curr_view);
+	if (selected == NULL)
 	{
-		//get quoted list of selected-item-names, to facilitate their separation
-		names = e2_utils_expand_macros ("%f", NULL);
-		if (names == NULL)
-			return FALSE;
-
-		gchar sep = (lined) ? '\n' : ' ';
-
-		gchar **split = g_strsplit (names, "\"", -1);
-		gchar **tmp = split;
-		text = g_string_new ("");
-		while (*tmp != NULL)
-		{
-			if (**tmp == '\0')	//empty string before 1st " and after last "
-			{
-				tmp++;
-				continue;
-			}
-			else if (**tmp == ' ')
-				text = g_string_append_c (text, sep);
-			else
-			{
-				if (full)
+		e2_output_print_error (_("No item selected"), FALSE);
+		return FALSE;
+	}
+	GString *text = g_string_new ("");
+	guint i;
+	for (i = 0; i < selected->len; i++)
+	{
+		E2_SelectedItemInfo *info = g_ptr_array_index (selected, i);
+		gchar *utf = F_FILENAME_FROM_LOCALE (info->filename);
+		if (i > 0)
+			g_string_append_c (text, (lined) ? '\n' : ' ');
+		if (full)
 //E2_VFSTMPOK
-					text = g_string_append (text, curr_view->dir);
-				text = g_string_append (text, *tmp);
-			}
-			tmp++;
-		}
-		g_free (names);
-		g_strfreev (split);
+			g_string_append (text, curr_view->dir);
+		g_string_append (text, utf);
+		F_FREE (utf, info->filename);
 	}
-	else
-	{
-		//get un-quoted list of selected item names
-		names = e2_utils_expand_macros ("%%f", NULL);
-		if (names == NULL)
-			return FALSE;
-		text = g_string_new (names);
-	}
+	e2_fileview_clean_selected (selected);
 
 	GtkClipboard *clip = gtk_clipboard_get (GDK_SELECTION_CLIPBOARD);
   	gtk_clipboard_set_text (clip, text->str, text->len);

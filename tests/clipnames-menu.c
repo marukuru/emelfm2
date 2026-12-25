@@ -151,7 +151,7 @@ static gboolean tick (gpointer unused)
 		close_menu ();
 		step++;
 	}
-	if (step == 10)
+	if (step == 12)
 	{
 		gtk_tree_selection_unselect_all (curr_view->selection);
 		GtkWidget *plugins = open_menu ();
@@ -179,14 +179,20 @@ static gboolean tick (gpointer unused)
 				g_ptr_array_add (shell_names, p);
 		}
 		expected_paths = g_string_new ("");
-		guint count = step < 8 ? shell_names->len : 1;
+		guint count = step < 8 || step >= 10 ? shell_names->len : 1;
 		for (guint i = 0; i < count; i++)
 		{
-			const gchar *filename = step < 8 ? g_ptr_array_index (shell_names, i) : "folder name";
+			const gchar *filename = count > 1 ? g_ptr_array_index (shell_names, i) : "folder name";
+			/* Plain text can't contain a name which isn't valid UTF-8, and GTK 3
+			 * converts other line ends when text is read from the clipboard. */
+			if (step >= 10 && (!g_utf8_validate (filename, -1, NULL)
+				|| strchr (filename, '\r') != NULL)) continue;
 			select_name (filename, i == 0);
+			if (step >= 10 && i > 0)
+				g_string_append_c (expected_paths, step == 10 ? ' ' : '\n');
 			g_string_append (expected_paths, curr_view->dir);
 			g_string_append (expected_paths, filename);
-			g_string_append_c (expected_paths, '\0');
+			if (step < 10) g_string_append_c (expected_paths, '\0');
 		}
 	}
 	GtkWidget *plugins = open_menu ();
@@ -202,7 +208,13 @@ static gboolean tick (gpointer unused)
 	}
 	g_list_free (children);
 	guint variant = step == 0 ? 0 : (step == 2 ? 2 : 1);
-	if (step >= 6)
+	if (step >= 10)
+	{
+		variant = step == 10 ? 1 : 2;
+		expected = g_string_free (expected_paths, FALSE);
+		expected_paths = NULL;
+	}
+	else if (step >= 6)
 	{
 		variant = step % 2 == 0 ? 3 : 4;
 		expected = g_strdup ("Bash arguments");
