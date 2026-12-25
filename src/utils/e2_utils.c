@@ -146,6 +146,7 @@ Expects BGL to be on/closed
 void e2_utils_show_help (gchar *title)
 {
 	gchar *helpfile = e2_option_str_get ("usage-help-doc");
+	gboolean shown = FALSE;
 	if (helpfile != NULL)
 	{
 		gchar *local = F_FILENAME_TO_LOCALE (helpfile);
@@ -165,14 +166,13 @@ void e2_utils_show_help (gchar *title)
 			e2_view_dialog_create_immediate (filepath);
 #endif
 			g_free (filepath);
+			shown = TRUE;
 		}
-		else
-			helpfile = NULL;
 
 		F_FREE (local, helpfile);
 	}
 
-	if (helpfile == NULL)
+	if (!shown)
 	{
 		gchar *msg = g_strdup_printf (_("Cannot read USAGE help document"));
 		e2_output_print_error (msg, TRUE);
