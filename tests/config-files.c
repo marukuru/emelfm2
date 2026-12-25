@@ -773,9 +773,22 @@ static void check_edits (void)
 	press_key (app.main_window, GDK_F10);
 }
 
+/* Answer the question about rows which are to be deleted */
+static gboolean confirm (gpointer data)
+{
+	GtkWidget *dialog = find_dialog ();
+	if (dialog == NULL || dialog == config_dialog)
+		return TRUE;
+	CLOSEBGL
+	press (dialog, "Delete");
+	OPENBGL
+	return FALSE;
+}
+
 /* The buttons of pages with rows */
 static void check_rows (void)
 {
+	guint i;
 	GtkWidget *view = open_page ("panebar1");
 	press (config_dialog, "Replicate");
 	/* only numbers of panes are changed */
@@ -792,6 +805,38 @@ static void check_rows (void)
 	press_key (config_dialog, GDK_Escape);
 	pump ();
 	check_cell ("panebar1", "0", 4, "/own");
+
+	/* all rows of a plugin are deleted, also if one of them is the last row or if nothing else is left */
+	const gchar *plugins[][2] = {{"e2p_other.so", "0@other"}, {"e2p_test.so", "0@test"},
+		{"e2p_test.so", "1@test"}, {"e2p_test.so", "2@test"}};
+	GtkTreeStore *store = GTK_TREE_STORE (get_rows ("plugins"));
+	gtk_tree_store_clear (store);
+	for (i = 0; i < G_N_ELEMENTS (plugins); i++)
+	{
+		GtkTreeIter iter;
+		gtk_tree_store_insert_with_values (store, &iter, NULL, -1,
+			FILE_COL, plugins[i][0], SIG_COL, plugins[i][1], -1);
+	}
+	for (i = 0; i < 2; i++)
+	{
+		view = open_page ("plugins");
+		if (i == 1)
+		{
+			GtkTreeIter iter;
+			g_assert_true (gtk_tree_model_get_iter_first (get_rows ("plugins"), &iter));
+			gtk_tree_store_remove (GTK_TREE_STORE (get_rows ("plugins")), &iter);
+		}
+		GtkTreePath *path = gtk_tree_path_new_from_string (i == 0 ? "1" : "0");
+		gtk_tree_view_set_cursor (GTK_TREE_VIEW (view), path, NULL, FALSE);
+		gtk_tree_path_free (path);
+		g_timeout_add (50, confirm, NULL);
+		press (config_dialog, "Remove");
+		pump ();
+		g_assert_cmpint (gtk_tree_model_iter_n_children (get_rows ("plugins"), NULL), ==, 1 - i);
+		press_key (config_dialog, GDK_Escape);
+		pump ();
+		g_assert_cmpint (gtk_tree_model_iter_n_children (get_rows ("plugins"), NULL), ==, 4);
+	}
 }
 
 /* Text of any kind is the same after the options were read again, except for line breaks

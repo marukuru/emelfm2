@@ -1585,29 +1585,20 @@ static void e2_option_tree_del_direct_cb (GtkButton *button, E2_OptionSet *set)
 				gtk_tree_path_free (path);
 
 				gtk_tree_model_get (model, &iter, SIG_COL, &needle, -1);
-				sep = strchr (needle, '@') + 1;
-				gtk_tree_model_get_iter_first (model, &scan);
-				do
+				sep = (needle != NULL) ? strchr (needle, '@') : NULL;
+				gboolean valid = (sep != NULL && gtk_tree_model_get_iter_first (model, &scan));
+				while (valid)
 				{
 					gchar *onesig;
-next:
 					gtk_tree_model_get (model, &scan, SIG_COL, &onesig, -1);
-					if (onesig != NULL)
-					{
-						gchar *start = strchr (onesig, '@');
-						if (start != NULL && strcmp (start+1, sep) == 0)
-						{
-							//skip the original selection so we know where to re-select
-							if (strcmp (needle, onesig) != 0 &&
-								gtk_tree_store_remove (GTK_TREE_STORE (model), &scan))
-							{
-								g_free (onesig);
-								goto next;
-							}
-						}
-						g_free (onesig);
-					}
-				} while (gtk_tree_model_iter_next (model, &scan));
+					gchar *start = (onesig != NULL) ? strchr (onesig, '@') : NULL;
+					//skip the original selection so we know where to re-select
+					if (start != NULL && strcmp (start, sep) == 0 && strcmp (needle, onesig) != 0)
+						valid = gtk_tree_store_remove (GTK_TREE_STORE (model), &scan);
+					else
+						valid = gtk_tree_model_iter_next (model, &scan);
+					g_free (onesig);
+				}
 
 				g_free (needle);
 				path = gtk_tree_row_reference_get_path (ref); //freed below

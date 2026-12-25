@@ -1171,7 +1171,7 @@ gint e2_plugins_count_actions (GtkTreeModel *model, GtkTreeIter *iter)
 		g_free (sigvers);
 		if (p != NULL) //plugin loaded
 			count = (gint)p->actscount;
-		else if ((sep = strchr (signature, '@')) == NULL)
+		else if (signature == NULL || (sep = strchr (signature, '@')) == NULL)
 			count = 1;
 		else
 		{
