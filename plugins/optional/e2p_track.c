@@ -462,7 +462,8 @@ static gboolean _e2p_track (gpointer from, E2_ActionRuntime *art)
 
 	hbox = e2_widget_add_box (dialog_vbox, TRUE, E2_PADDING, FALSE, FALSE,
 		E2_PADDING_SMALL);
-//	group = gtk_radio_button_get_group (GTK_RADIO_BUTTON (rt->type_radio));
+	//the first member of the list has changed
+	group = gtk_radio_button_get_group (GTK_RADIO_BUTTON (rt->type_radio));
 	e2_button_add_radio (hbox, _("Search for items using this rdf query:"), group,
 		FALSE, FALSE, 0, NULL, NULL);
 	e2_button_add (hbox, FALSE, E2_PADDING_LARGE, _("_Select"), STOCK_NAME_OPEN,
