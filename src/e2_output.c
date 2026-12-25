@@ -1900,7 +1900,9 @@ static void _e2_output_tab_move (GtkWidget *child,
 {
 	GtkWidget *tab_label, *menu_label;
 	gboolean tab_expand, tab_fill;	//, reorderable, detachable;
+#ifndef USE_GTK3_0
 	guint tab_pack;
+#endif
 	//this is essentially the same process that gtk uses
 	g_object_ref (G_OBJECT (child));
 	tab_label = gtk_notebook_get_tab_label (frombook, child);
@@ -1913,7 +1915,9 @@ static void _e2_output_tab_move (GtkWidget *child,
 	gtk_container_child_get (GTK_CONTAINER (frombook), child,
 		"tab-expand", &tab_expand,
 		"tab-fill", &tab_fill,
+#ifndef USE_GTK3_0
 		"tab-pack", &tab_pack,
+#endif
 //		"reorderable", &reorderable,
 //		"detachable", &detachable,
 		NULL);
@@ -1922,7 +1926,9 @@ static void _e2_output_tab_move (GtkWidget *child,
 	gtk_notebook_append_page_menu (tobook, child, tab_label, menu_label);
 
 	gtk_container_child_set (GTK_CONTAINER (tobook), child,
+#ifndef USE_GTK3_0
 		"tab-pack", tab_pack,
+#endif
 		"tab-expand", tab_expand,
 		"tab-fill", tab_fill,
 		"reorderable", TRUE,	//reorderable,
