@@ -123,7 +123,6 @@ typedef struct _E2P_DirEnt
 } E2P_DirEnt;
 
 gboolean e2_plugins_open_module (gchar *filepath, E2P_InitData *data);
-gboolean e2_plugins_unload1 (Plugin *p, gboolean force);
 void e2_plugins_load_configured (void);
 void e2_plugins_unload_all (gboolean force);
 void e2_plugins_actiondata_clear (PluginAction *pa);

@@ -924,42 +924,6 @@ void e2_plugins_actiondata_clear (PluginAction *pa)
 }
 
 /**
-@brief obliterate specified plugin
-
-All the plugin's actions are unregistered, any 'unload' function in the plugin
-is called, then the module is dumped and memory freed, and the plugin removed
-from app.plugins.
-Any related config treestore data are not affected - any update of those
-must be done before coming here
-Expects BGL on/closed (for any error message display)
-
-@param p plugin data struct
-@param force TRUE to force removal even if not cleaned up by the plugin
-
-@return TRUE if the plugin was unloaded
-*/
-gboolean e2_plugins_unload1 (Plugin *p, gboolean force)
-{
-	printd (DEBUG, "unload plugin: %s", p->signature);
-	if (p->module != NULL) //this is a loaded plugin
-	{
-		if (!(p->flags & E2P_LOCKIN) || force)
-		{
-			if (--p->refcount == 0)
-			{
-				if (g_hash_table_remove (app.plugins, p->signature))
-					return TRUE;
-				printd (DEBUG, "unload plugin %s failed", p->signature);
-				gchar *msg = g_strdup_printf ("%s \"%s\"", _("Cannot unload plugin"),
-					p->signature);
-				e2_output_print_error (msg, TRUE);
-				p->refcount = 1;
-			}
-		}
-	}
-	return FALSE;
-}
-/**
 @brief unload all plugins
 To the extent possible, each plugin recorded in app.plugins is removed.
 Related config treestore data for plugins are not affected.

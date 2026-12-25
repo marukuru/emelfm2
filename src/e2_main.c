@@ -1076,13 +1076,6 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 		e2_fs_touch_config_dir (); //signal to the world that changes saved
 	}
 	e2_plugins_unload_all (TRUE);	//backup caches, cleanup etc
-/*#ifdef E2_VFS
-	if (vfs.loaded)
-	{	//unloading does cacheing and proper cleanups
-		Plugin *p = e2_plugins_get_installed ("vfs"VERSION);
-		e2_plugins_unload1 (p, TRUE);
-	}
-#endif */
 	if (app.pane1.hook_change_dir.is_setup)
 		g_hook_list_clear (&app.pane1.hook_change_dir);
 	if (app.pane2.hook_change_dir.is_setup)
