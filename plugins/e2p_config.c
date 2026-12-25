@@ -664,13 +664,13 @@ static void _e2pc_select_config_cb (GtkButton *button, E2P_ConfigData *rt)
 static void _e2pc_save_cb (GtkButton *button, E2P_ConfigData *rt)
 {
 	NEEDCLOSEBGL
-	const gchar *savepath = gtk_entry_get_text (GTK_ENTRY (rt->save_entry));
+	//a copy, as the entry may be changed or destroyed while a dialog is open
+	gchar *savepath = g_strstrip (g_strdup (gtk_entry_get_text (GTK_ENTRY (rt->save_entry))));
 	if (*savepath != '\0')
 	{
 		if (e2_option_bool_get ("confirm-overwrite"))
 		{
 			gchar *dlocal = D_FILENAME_TO_LOCALE (savepath);
-			g_strstrip (dlocal);
 #ifdef E2_VFS
 			VPATH ddata = { dlocal, NULL };
 			if (e2_fs_access2 (&ddata E2_ERR_NONE()) == 0)
@@ -691,6 +691,7 @@ static void _e2pc_save_cb (GtkButton *button, E2P_ConfigData *rt)
 				{
 					NEEDOPENBGL
 					g_free (dlocal);
+					g_free (savepath);
 					return;
 				}
 			}
@@ -699,6 +700,7 @@ static void _e2pc_save_cb (GtkButton *button, E2P_ConfigData *rt)
 		e2_option_file_write (savepath);
 	}
 	NEEDOPENBGL
+	g_free (savepath);
 }
 /**
 @brief save config file with new name
