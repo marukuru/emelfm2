@@ -409,8 +409,7 @@ static E2_TwResult _e2p_ren_twcb (VPATH *localpath,
 		case E2TW_DM:	//directory, not opened due to different file system (reported upstream)
 		case E2TW_DL:	//directory, not opened due to tree-depth limit (reported upstream)
 		case E2TW_DNR:	//unreadable directory (for which, error is reported upstream)
-		case E2TW_DRR:	//directory now readable
-		case E2TW_D:	//directory
+		case E2TW_DP:	//directory, finished, so its content is renamed before
 		case E2TW_F:	//not directory or link
 		case E2TW_SL:	//symbolic link
 		case E2TW_SLN:	//symbolic link naming non-existing file
@@ -427,7 +426,8 @@ static E2_TwResult _e2p_ren_twcb (VPATH *localpath,
 			if (_e2p_ren_match_name (s, twdata))
 				g_ptr_array_add (twdata->candidates, g_strdup(VPSTR(localpath)));
 			break;
-//		case E2TW_DP:	//directory, finished
+//		case E2TW_D:	//directory, before its content
+//		case E2TW_DRR:	//directory now readable
 //		case E2TW_NS:	//un-stattable item (for which, error is reported upstream)
 		default:
 			break;

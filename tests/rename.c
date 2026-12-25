@@ -385,6 +385,16 @@ static void check_counters (void)
 	run_cases (cases, G_N_ELEMENTS (cases));
 }
 
+static void check_directories (void)
+{
+	static const Case cases[] =
+	{
+		{"ax/|ax/ay|ax/az/|ax/az/ab", "a*", "b*", "bx/|bx/by|bx/bz/|bx/bz/bb", WILD | RECURSE},
+		{"ax/|ax/ay|az", "a*", "b*", "bx/|bx/ay|bz", WILD},
+	};
+	run_cases (cases, G_N_ELEMENTS (cases));
+}
+
 /* The confirmation dialog, for a certain item */
 #define QUESTION "Rename\n*"
 
@@ -532,6 +542,7 @@ static const struct
 	{"expressions", check_expressions},
 	{"counters", check_counters},
 	{"impossible", check_impossible},
+	{"directories", check_directories},
 };
 
 static gboolean tick (gpointer data)

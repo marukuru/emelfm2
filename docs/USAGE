@@ -551,7 +551,7 @@ The whole of any matching item name may be referred to in a replacement name-pat
 
 The replacement name-pattern may include up to 4 counter macros (see macros section below, for details). In this context, initial value defaults to 1 if not explicitly provided. If more than one counter is included, the respective i and w parameters are independent of those in the other counters. A normal "%c" in the name-pattern must be escaped as "\%c". Likewise "\*", "\?" and "\\" are ordinary characters, and with regular expressions any character after a "\" which isn't part of a reference to a group.
 
-Items whose name wouldn't change are skipped.
+When subdirectories are included, the content of a directory is renamed before the directory itself. Items whose name wouldn't change are skipped.
 
 It is generally wise to apply the confirmation option, so that each replacement name can be checked before it is applied.
 
