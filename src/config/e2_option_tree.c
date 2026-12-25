@@ -1870,6 +1870,8 @@ void e2_option_tree_add_widget (GtkWidget *parent, gboolean single, GtkWidget *b
 					e2_action_filter_store (opt->visible_check_data);
 				g_object_set (G_OBJECT (renderer), "model", mdl,
 					"text-column", 0, "editable", editable, NULL);
+				if (opt->visible_check_data != NULL)
+					g_object_unref (mdl);	//now it belongs to the renderer
 
 //				g_signal_connect (G_OBJECT (?), "key-press-event",
 //					G_CALLBACK (_e2_option_tree_cell_keypress_cb), renderer);
@@ -2698,6 +2700,11 @@ static void _e2_option_tree_move (E2_OptionSet *set, GtkTreeIter *iter, GtkTreeP
 	}
 	gtk_tree_path_free (path_old);
 	gtk_tree_row_reference_free (ref_old);
+	for (i = 0; i < n; i++)
+	{
+		if (gtk_tree_model_get_column_type (set->ex.tree.model, i) == G_TYPE_STRING)
+			g_free (values[i]);
+	}
 }
 
 static void _e2_option_tree_set (E2_OptionSet *set, GtkTreeIter *iter, gint col, void *data)
