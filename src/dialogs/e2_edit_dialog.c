@@ -248,12 +248,7 @@ static void _e2_edit_dialog_save_cb (GtkMenuItem *menuitem,
 	gchar *text = gtk_text_buffer_get_text (rt->textbuffer, &start, &end, FALSE);
 
 	//restore line ends
-	gint extras;
-	if (rt->linebreak == CR+LF)
-		extras = gtk_text_buffer_get_line_count (rt->textbuffer) + 1;	//+1 = possible incomplete line
-	else
-		extras = 0; //irrelevant
-	text = e2_utils_revert_line_ends (text, extras, rt->linebreak);
+	text = e2_utils_revert_line_ends (text, rt->linebreak);
 
 	//after external encoding conversion, or some fallback conversion,
 	//we can't know the original encoding, so just save as UTF-8, and warn the user

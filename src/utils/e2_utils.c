@@ -410,111 +410,84 @@ gint e2_utils_get_byte_position (const gchar *utf8_string, gint charoffset)
 
 /**
 @brief if necessary, replace "non-UNIX" line-separators in @a text with LF
-In-place conversion is performed. Assumes CR occurs before LF.
+In-place conversion is performed. If there are different separators, nothing is
+converted, because that can't be reverted.
 @param text 0-terminated string to be processed
-@return value indicating the type of separator, CR or LF or CR+LF
+@return value indicating the type of separator to be restored, CR or LF or CR+LF
 */
 gint e2_utils_LF_line_ends (gchar *text)
 {
-	register gchar c;
-	gint retval;
-//#ifdef DEBUG_MESSAGES
-//	gchar *saved = text;
-//#endif
-	//quick check for whether conversion is needed
-	while ((c = *text) != '\0')
+	gchar *s, *d;
+	gboolean lf = FALSE, cr = FALSE, crlf = FALSE;
+	for (s = text; *s != '\0'; s++)
 	{
-		if (c == LF || c == CR)
-			break;
-		text++;
-	}
-	if (c == CR && *(text+sizeof(gchar)) == LF)
-		retval = CR + LF;
-	else if (c != '\0')
-		retval = c;
-	else
-		retval = LF;	//default to UNIX-style if we find no break
-
-	//replace or remove CR's
-	if (c == CR)
-	{
-		gchar *cleaned = text;
-		//loop constructed specifically to work around some compiler behaviour
-		while (TRUE)
+		if (*s == LF)
+			lf = TRUE;
+		else if (*s == CR)
 		{
-			if (c == CR)
+			if (*(s + 1) == LF)
 			{
-				*cleaned = LF;
-				if (*(text + 1) == LF)
-					text++;
+				crlf = TRUE;
+				s++;
 			}
 			else
-			{
-				*cleaned = c;
-				if (c == '\0')
-				{
-//					printd (DEBUG, "processed %u chars, new length is %u", text - saved, cleaned - saved);
-					break;
-				}
-			}
-			cleaned++;
-			text++;
-			c = *text;
+				cr = TRUE;
 		}
 	}
+	if (lf || cr == crlf)
+		return LF;	//also the default if we find no break
 
-	return retval;
+	for (s = d = text; *s != '\0'; s++, d++)
+	{
+		if (*s == CR)
+		{
+			*d = LF;
+			if (crlf)
+				s++;
+		}
+		else
+			*d = *s;
+	}
+	*d = '\0';
+	return (crlf) ? CR + LF : CR;
 }
 /**
-@brief Convert "non-UNIX" line-separtors in @a text to @a separator
+@brief Convert LF line-separators in @a text to @a separator
 @param text string to be processed, must be freeable
-@param linecount no. of extra spaces needed when reverting to CR+LF
 @param separator desired line-break = CR or LF or CR+LF
 @return pointer to adjusted text, maybe different from the original
 */
-gchar *e2_utils_revert_line_ends (gchar *text, guint linecount, gint separator)
+gchar *e2_utils_revert_line_ends (gchar *text, gint separator)
 {
-	gchar c;
-	gchar *s, *d;
-	switch (separator)
+	gchar *s;
+	if (separator == CR)
 	{
-		case CR:
-			//same size of text, simple replacement
-			s = text;
-			while ((c = *s) != '\0')
-			{
-				if (c == LF)
-					*s = CR;
-				s++;
-			}
-			break;
-		case CR+LF:
+		for (s = text; *s != '\0'; s++)
 		{
-			gint textlen = strlen (text) + 1;	//+1 = \0
-			gchar *newtext = (gchar *) g_try_realloc (text, (textlen + linecount));
-			if (newtext != NULL)
-			{
-				text = newtext;
-				s = text+linecount;
-				d = text;
-				memmove (s, d, textlen);
-//				*d = *s;	//ensure no bad finish at 1st byte
-				for (; *d != '\0'; s++, d++)
-				{
-					if (*s == LF)
-					{
-						*d = CR;
-						d++;
-					}
-					*d = *s;
-				}
-			}
+			if (*s == LF)
+				*s = CR;
 		}
-			break;
-		//case LF:
-		default:
-			//nothing to do
-			break;
+	}
+	else if (separator == CR+LF)
+	{
+		gsize count = 0;
+		for (s = text; *s != '\0'; s++)
+		{
+			if (*s == LF)
+				count++;
+		}
+		gchar *newtext = g_malloc (s - text + count + 1);
+		gchar *d = newtext;
+		for (s = text; *s != '\0'; s++)
+		{
+			//added text may contain CR+LF already
+			if (*s == LF && (s == text || *(s - 1) != CR))
+				*d++ = CR;
+			*d++ = *s;
+		}
+		*d = '\0';
+		g_free (text);
+		text = newtext;
 	}
 	return text;
 }

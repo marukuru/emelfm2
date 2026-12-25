@@ -229,6 +229,58 @@ static void check_unwritable_directory (void)
 	g_free (path);
 }
 
+/* Only the changed line differs */
+static void check_line_ends (void)
+{
+	const struct { const gchar *before, *shown, *after; } cases[] =
+	{
+		{"a\nb\n", "a\nb\n", "+a\nb\n"},
+		{"a\r\nb\r\n", "a\nb\n", "+a\r\nb\r\n"},
+		{"a\r\n\r\n\r\nlast", "a\n\n\nlast", "+a\r\n\r\n\r\nlast"},
+		{"\r\n", "\n", "+\r\n"},
+		{"a\rb\r", "a\nb\n", "+a\rb\r"},
+		/* nothing is converted if there are different ones */
+		{"a\r\nb\nc\r\n", NULL, "+a\r\nb\nc\r\n"},
+		{"a\nb\r\nc\n", NULL, "+a\nb\r\nc\n"},
+		{"a\rb\r\nc\n", NULL, "+a\rb\r\nc\n"},
+		{"a\r\nb\rc\r\n", NULL, "+a\r\nb\rc\r\n"},
+	};
+	guint i;
+	gchar *path = file ("lines"), *text;
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		write_file ("lines", cases[i].before, -1);
+		CHECK (open_file (path));
+		text = get_text ();
+		CHECK (cases[i].shown == NULL || !strcmp (text, cases[i].shown));
+		g_free (text);
+		type_text ("+");
+		save ();
+		/* the text isn't affected */
+		text = get_text ();
+		CHECK (cases[i].shown == NULL || !strcmp (text + 1, cases[i].shown));
+		g_free (text);
+		close_editor ();
+		CHECK_FILE ("lines", cases[i].after, -1);
+	}
+	/* many lines */
+	GString *before = g_string_new (""), *after = g_string_new ("+");
+	for (i = 0; i < 2000; i++)
+	{
+		g_string_append_printf (before, "%u%s\r\n", i, (i % 3) ? "" : "\303\244");
+		g_string_append_printf (after, "%u%s\r\n", i, (i % 3) ? "" : "\303\244");
+	}
+	write_file ("lines", before->str, -1);
+	CHECK (open_file (path));
+	type_text ("+");
+	save ();
+	close_editor ();
+	CHECK_FILE ("lines", after->str, -1);
+	g_string_free (before, TRUE);
+	g_string_free (after, TRUE);
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -237,6 +289,7 @@ static const struct
 {
 	{"saving", check_saving},
 	{"unwritable directory", check_unwritable_directory},
+	{"line ends", check_line_ends},
 };
 
 static gboolean tick (gpointer data)

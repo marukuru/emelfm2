@@ -105,7 +105,7 @@ gchar *e2_utils_color2str (GDKCOLOR *color) G_GNUC_MALLOC;
 gchar *e2_utils_get_markup (const gchar *text) G_GNUC_MALLOC;
 gchar *e2_utils_str_replace (const gchar *str, const gchar *old, const gchar *new) G_GNUC_MALLOC;
 gint e2_utils_LF_line_ends (gchar *text);
-gchar *e2_utils_revert_line_ends (gchar *text, guint linecount, gint separator);
+gchar *e2_utils_revert_line_ends (gchar *text, gint separator);
 #ifdef E2_MAGIC
 gboolean e2_utils_fill_magic_iface (MagicIface *iface);
 #endif
