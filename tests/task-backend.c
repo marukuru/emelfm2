@@ -17,6 +17,10 @@ static gchar *root;	/* directory for the items of one check */
  * be used for any other item */
 static const gchar *undeletable, *unrenamable, *irreplaceable;
 
+/* Name of an item which can only be copied, and of a file whose data can't be stored,
+ * which is detected when that's closed */
+static const gchar *foreign, *unstorable;
+
 static gboolean refuse (const char *name, const gchar *refused)
 {
 	const char *base = strrchr (name, G_DIR_SEPARATOR);
@@ -48,11 +52,42 @@ int rename (const char *from, const char *to)
 	static char aside[PATH_MAX];	/* where the irreplaceable item is now */
 	if (next == NULL)
 		next = dlsym (RTLD_NEXT, "rename");
+	if (refuse (from, foreign))
+	{
+		errno = EXDEV;
+		return -1;
+	}
 	if (refuse (from, unrenamable) || (strcmp (from, aside) && refuse (to, irreplaceable)))
 		return -1;
 	int result = next (from, to);
 	if (result == 0 && irreplaceable != NULL && refuse (from, irreplaceable))
 		g_strlcpy (aside, to, sizeof (aside));
+	return result;
+}
+
+int close (int fd)
+{
+	static int (*next) (int);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "close");
+	gboolean fail = FALSE;
+	if (unstorable != NULL)
+	{
+		char link[64], target[PATH_MAX];
+		g_snprintf (link, sizeof (link), "/proc/self/fd/%d", fd);
+		ssize_t length = readlink (link, target, sizeof (target) - 1);
+		if (length > 0)
+		{
+			target[length] = '\0';
+			fail = refuse (target, unstorable);
+		}
+	}
+	int result = next (fd);
+	if (fail)
+	{
+		errno = EDQUOT;
+		result = -1;
+	}
 	return result;
 }
 
@@ -435,6 +470,25 @@ static void check_private_directory (void)
 	g_free (item);
 }
 
+/* The original must remain if there's no complete copy */
+static void check_incomplete_copy (void)
+{
+	create ("file", "text");
+	create ("place", "*");
+	foreign = "file";
+	unstorable = "copy";
+	g_assert_false (perform (COPY, "file", "place/copy"));
+	expect_count ("place", 0);
+	g_assert_false (perform (MOVE, "file", "place/copy"));
+	expect ("file", "text");
+	expect_count ("place", 0);
+	unstorable = NULL;
+	g_assert_true (perform (MOVE, "file", "place/copy"));
+	expect ("file", NULL);
+	expect ("place/copy", "text");
+	foreign = NULL;
+}
+
 static const struct
 {
 	const gchar *name;
@@ -451,6 +505,7 @@ static const struct
 	{"relative links", check_relative_links},
 	{"special permissions", check_special_permissions},
 	{"private directory", check_private_directory},
+	{"incomplete copy", check_incomplete_copy},
 };
 
 static gboolean run (gpointer unused)

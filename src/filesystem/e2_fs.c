@@ -3076,9 +3076,11 @@ is needed
 */
 gint e2_fs_safeclose (gint file_desc)
 {
-	gint res;
-	do res = (gint) close (file_desc);
-		while (res == -1 && errno == EINTR);
+	gint res = close (file_desc);
+	//don't try again, the descriptor has been released already and might have
+	//been assigned to another file, by another thread
+	if (res == -1 && errno == EINTR)
+		res = 0;
 	return res;
 }
 /**
@@ -3170,7 +3172,7 @@ gboolean e2_fs_copy_file (VPATH *src, const struct stat *src_sb,
 			e2_fs_error_local (_("Cannot create file %s"),
 				dest E2_ERR_MSGC());
 			E2_ERR_CLEARBACKUP (localerr);
-			TEMP_FAILURE_RETRY (close (src_desc));
+			e2_fs_safeclose (src_desc);
 			return FALSE;
 		}
 		if (e2_fs_fstat (dest_desc, &dest_sb))
@@ -3181,8 +3183,8 @@ gboolean e2_fs_copy_file (VPATH *src, const struct stat *src_sb,
 			e2_fs_error_local (_("Cannot get information about %s"),
 				dest E2_ERR_MSGC());
 			E2_ERR_CLEARBACKUP (localerr);
-			TEMP_FAILURE_RETRY (close (src_desc));
-			TEMP_FAILURE_RETRY (close (dest_desc));
+			e2_fs_safeclose (src_desc);
+			e2_fs_safeclose (dest_desc);
 			return FALSE;
 		}
 	//	use blocks the same size as dest block (like cp)
@@ -3208,8 +3210,8 @@ gboolean e2_fs_copy_file (VPATH *src, const struct stat *src_sb,
 				CLOSEBGL
 				e2_utils_show_memory_message ();
 				OPENBGL
-				TEMP_FAILURE_RETRY (close (src_desc));
-				TEMP_FAILURE_RETRY (close (dest_desc));
+				e2_fs_safeclose (src_desc);
+				e2_fs_safeclose (dest_desc);
 				return FALSE;
 			}
 			buf_size /= 2;
@@ -3251,8 +3253,17 @@ gboolean e2_fs_copy_file (VPATH *src, const struct stat *src_sb,
 			}
 //			pthread_testcancel ();	//swap threads, cancel if instructed (leaks if so)
 		}
-		TEMP_FAILURE_RETRY (close (src_desc));
-		TEMP_FAILURE_RETRY (close (dest_desc));
+		e2_fs_safeclose (src_desc);
+		//some filesystems report only now that the data can't be stored
+		if (e2_fs_safeclose (dest_desc) != 0 && retval)
+		{
+#ifdef E2_VFS
+			e2_fs_set_error_from_errno (E2_ERR_NAME);
+#endif
+			e2_fs_error_local (_("Error writing file %s"),
+				dest E2_ERR_MSGC());
+			retval = FALSE;
+		}
 		if (!retval)
 		{
 			E2_ERR_CLEARBACKUP (localerr);
