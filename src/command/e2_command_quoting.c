@@ -256,3 +256,17 @@ gchar *e2_command_quote_name (const gchar *name, gchar context)
 	g_string_append_c (out, '\'');
 	return g_string_free (out, FALSE);
 }
+
+const gchar *e2_command_get_cd_macro (const gchar *command)
+{
+	if (strncmp (command, "cd", 2) != 0 || (command[2] != ' ' && command[2] != '\t'))
+		return NULL;
+	const gchar *macro = command + 3;
+	while (*macro == ' ' || *macro == '\t') macro++;
+	if (macro[0] != '%' || macro[1] != '%' || macro[2] == '\0'
+		|| strchr ("dDfFpP", macro[2]) == NULL)
+		return NULL;
+	const gchar *end = macro + 3;
+	while (*end == ' ' || *end == '\t') end++;
+	return *end == '\0' ? macro : NULL;
+}

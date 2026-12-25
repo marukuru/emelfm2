@@ -940,7 +940,7 @@ static gboolean _e2p_unpack (gpointer from, E2_ActionRuntime *art)
 		return FALSE;
 	}
 	//now go see it
-	e2_pane_change_dir (NULL, data->workdir);
+	e2_pane_change_dir_literal (NULL, data->workdir);
 
 	if (uptype == DEB || uptype == RPM)
 	{

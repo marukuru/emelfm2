@@ -840,7 +840,7 @@ static gboolean show_folder (gpointer from, E2_ActionRuntime *art)
     e2_terminal_restore_tools ();
     gchar *utf = F_FILENAME_FROM_LOCALE (directory);
     CLOSEBGL_IF_OPEN
-    e2_pane_change_dir (curr_pane, utf);
+    e2_pane_change_dir_literal (curr_pane, utf);
     OPENBGL_IF_CLOSED
     F_FREE (utf, directory);
     g_free (directory);

@@ -1599,7 +1599,7 @@ static gpointer _e2_filestore_update (ViewInfo *view)
 		e2_pane_change_space_pointer (rt, spacedata);
 #endif
 		g_atomic_int_set (&view->listcontrols.refresh_working, 0);
-		e2_pane_change_dir (rt, utf);
+		e2_pane_change_dir_literal (rt, utf);
 		g_free (utf);
 		return GINT_TO_POINTER (2);	//non-NULL to signal no more refresh needed
 	}

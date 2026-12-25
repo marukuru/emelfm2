@@ -692,7 +692,7 @@ MACROS
 
 Quoted names, paths and text are normally put inside "". If they contain any of " $ % ` \ or a control character, or begin with ~, they are written like $'100%d' instead (see above). Either way, nothing in them is interpreted as another macro, a variable or something for the shell. Inside '' in the command, e.g. xterm -e sh -c 'less %f; read', they are quoted for the shell which gets that argument.
 
-Prepending an extra '%' to the above produces the same result but without quotes. The names are then interpreted like the rest of the command.
+Prepending an extra '%' to the above produces the same result but without quotes. The names are then interpreted like the rest of the command. The exception is a command which only changes directory e.g. cd %%f, that always opens the directory with the exact name.
 
 %t = substitute absolute path of a unique sub-directory in the default temp directory
 

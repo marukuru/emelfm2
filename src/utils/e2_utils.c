@@ -1907,7 +1907,17 @@ the quoted path is appended.
 */
 gchar *e2_utils_get_item_command (const gchar *command, const gchar *itempath)
 {
-	gchar *retval = e2_utils_replace_name_macros (command, itempath);
+	gchar *retval;
+	const gchar *macro = e2_command_get_cd_macro (command);
+	if (macro != NULL && (macro[2] == 'f' || macro[2] == 'p'))
+	{
+		//the whole path is for one directory, but don't expand anything in it
+		gchar *qp = e2_command_quote_name (itempath, '\0');
+		retval = g_strconcat ("cd ", qp, NULL);
+		g_free (qp);
+		return retval;
+	}
+	retval = e2_utils_replace_name_macros (command, itempath);
 	if (retval == command)
 	{
 		//CHECKME may be bad if the command is an action e.g. file.view

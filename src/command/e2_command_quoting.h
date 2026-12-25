@@ -27,4 +27,7 @@ gchar e2_command_open_quote (const gchar *text);
  * argument in which nothing is taken as a macro, a variable or shell syntax.
  * context is the quote character which is open where the result will be put. */
 gchar *e2_command_quote_name (const gchar *name, gchar context);
+/* Get the macro, if command only changes the directory to an unquoted name or
+ * path e.g. "cd %%f", or else NULL. */
+const gchar *e2_command_get_cd_macro (const gchar *command);
 #endif

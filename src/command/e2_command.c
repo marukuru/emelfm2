@@ -2746,6 +2746,11 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 		else if (*command2 == ' ' || *command2 == '\t')
 		{
 			command_is_cd = TRUE;
+			//a single unquoted name or path is the same as a quoted one, but the
+			//latter is protected from more expansion
+			gchar *macro = (gchar *) e2_command_get_cd_macro (command1);
+			if (macro != NULL)
+				memmove (macro, macro + 1, strlen (macro));
 			//FIXME support macros other than with english letters
 			if (strstr (command2, "%f") != NULL || strstr (command2, "%p") != NULL
 #ifdef E2_BADQUOTES

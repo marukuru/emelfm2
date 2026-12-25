@@ -690,8 +690,8 @@ static gboolean _e2_confdlg_apply (gboolean close, E2_ConfigDialogRuntime *rt)
 		WAIT_FOR_EVENTS; //make sure pane parameters are set, before connecting cb's
 		e2_window_pane_cb_setup (&app.window);
 
-		e2_pane_change_dir (&app.pane1, app.pane1.path);
-		e2_pane_change_dir (&app.pane2, app.pane2.path);
+		e2_pane_change_dir_literal (&app.pane1, app.pane1.path);
+		e2_pane_change_dir_literal (&app.pane2, app.pane2.path);
 */
 	}
 	else

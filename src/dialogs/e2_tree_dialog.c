@@ -1307,7 +1307,7 @@ static void _e2_treedlg_row_activated_cb (
 			//show that in associated filepane
 			E2_PaneRuntime *rt = (E2_PaneRuntime *)view;
 //			NEEDCLOSEBGL
-			e2_pane_change_dir (rt, newpath);
+			e2_pane_change_dir_literal (rt, newpath);
 //			NEEDOPENBGL
 			g_free (newpath);
 		}

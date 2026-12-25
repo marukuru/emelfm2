@@ -163,6 +163,47 @@ static void check_executables (const gchar *start)
 	}
 }
 
+static void check_directories (const gchar *start)
+{
+	gchar *other = g_strdup (other_view->dir);
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		gchar *path = g_strconcat (start, names[i], "/", NULL);
+		g_assert_true (select_name (names[i]));
+		run_action ("file.open");
+		expect_directory ("open", curr_view, path);
+		run_action ("pane.go_back");
+		expect_directory ("back", curr_view, start);
+		run_action ("pane.go_forward");
+		expect_directory ("forward", curr_view, path);
+		run_action ("panes.sync");
+		expect_directory ("sync", other_view, path);
+		run_action ("pane.go_up");
+		expect_directory ("up", curr_view, start);
+		run_action ("pane.mirror");
+		expect_directory ("mirror", curr_view, path);
+		/* the same as at the start of a session */
+		e2_pane_goto_accessible_path (curr_pane);
+		wait_for_list ();
+		expect_directory ("accessible", curr_view, path);
+		run_action ("pane.go_up");
+		expect_directory ("up", curr_view, start);
+		e2_pane_change_dir_literal (other_pane, other);
+		expect_directory ("other", other_view, other);
+		g_assert_true (select_name (names[i]));
+		run_action ("file.open_in_other");
+		expect_directory ("open in other", other_view, path);
+		g_assert_true (select_name (names[i]));
+		run_command ("cd %f");
+		expect_directory ("command", curr_view, path);
+		e2_pane_change_dir_literal (curr_pane, start);
+		expect_directory ("start", curr_view, start);
+		g_free (path);
+	}
+	g_free (other);
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -173,7 +214,7 @@ static gboolean tick (gpointer data)
 	{
 		const gchar *name;
 		void (*run) (const gchar *);
-	} checks[] = {{"files", check_files}, {"executables", check_executables}};
+	} checks[] = {{"files", check_files}, {"executables", check_executables}, {"directories", check_directories}};
 	const gchar *wanted = g_getenv ("E2_ITEM_NAMES_CHECK");
 	guint i;
 	CLOSEBGL

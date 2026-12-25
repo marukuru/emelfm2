@@ -628,7 +628,7 @@ gboolean e2_pane_goto_accessible_path (E2_PaneRuntime *rt)
 		e2_output_print_error (msg, TRUE);
 	}
 	gboolean history = (rt->opendirs == NULL);	//start history if cached one not present
-	_e2_pane_change_dir (rt, checkpath, history, TRUE);
+	_e2_pane_change_dir_full (rt, checkpath, history, TRUE, TRUE);
 	g_free (checkpath);
 	return retval;
 }
@@ -759,10 +759,40 @@ static void _e2_pane_change_dir (E2_PaneRuntime *rt, const gchar *newpath,
 	_e2_pane_change_dir_full (rt, newpath, history, hook, FALSE);
 }
 
-/* A parsed command argument must not undergo a second macro/variable expansion. */
+/* For the path of an existing directory, and for parsed command arguments, which
+ * must not undergo a second macro/variable expansion. */
 void e2_pane_change_dir_literal (E2_PaneRuntime *rt, const gchar *path)
 {
 	_e2_pane_change_dir_full (rt, path, TRUE, TRUE, TRUE);
+}
+
+/**
+@brief check whether something which could be expanded in @a path is a part of the
+name of an existing directory e.g. in a bookmark or directory line
+
+@param currpath UTF-8 path of the directory in the pane, with trailing /
+@param path UTF-8 absolute path, or path relative to @a currpath
+
+@return TRUE if there are such characters and the directory exists
+*/
+static gboolean _e2_pane_is_dir (const gchar *currpath, const gchar *path)
+{
+	if (strpbrk (path, "%$~") == NULL)
+		return FALSE;	//nothing would be expanded, don't access any filesystem
+	if (strchr ("%$~", *path) != NULL)
+		return FALSE;	//e.g. ~ is always the home directory
+	gchar *fullpath = (g_path_is_absolute (path)) ?
+		g_strdup (path) : g_strconcat (currpath, path, NULL);
+	gchar *local = F_FILENAME_TO_LOCALE (fullpath);
+#ifdef E2_VFS
+	VPATH ddata = { local, curr_view->spacedata };
+	gboolean retval = e2_fs_is_dir3 (&ddata E2_ERR_NONE());
+#else
+	gboolean retval = e2_fs_is_dir3 (local E2_ERR_NONE());
+#endif
+	F_FREE (local, fullpath);
+	g_free (fullpath);
+	return retval;
 }
 
 static void _e2_pane_change_dir_full (E2_PaneRuntime *rt, const gchar *newpath,
@@ -778,7 +808,6 @@ static void _e2_pane_change_dir_full (E2_PaneRuntime *rt, const gchar *newpath,
 	path = literal ? g_strdup (newpath) : e2_utils_unquote_string (newpath);
 	if (path == NULL)	//only whitespace
 		return;
-	if (!literal) g_strchug (path);	//trailing whitespace may be deliberate
 
 	if (*path == '\0')
 	{
@@ -823,7 +852,7 @@ static void _e2_pane_change_dir_full (E2_PaneRuntime *rt, const gchar *newpath,
 		if (path != freeme)
 			g_free (freeme);
 	}
-	else if (!literal)
+	else if (!literal && !_e2_pane_is_dir (currpath, path))
 	{
 		//this may be a directly-entered cd, or path-completion may be turned off
 		//so we interpret here too, but with limited "~" handling
@@ -977,7 +1006,7 @@ gboolean e2_pane_choose_new_dir (E2_PaneRuntime *rt, GtkWidget *entry)
 	g_free (dir);
 	if (newdir != NULL)
 	{	//something was selected
-		_e2_pane_change_dir (rt, newdir, TRUE, TRUE);
+		e2_pane_change_dir_literal (rt, newdir);
 		g_free (newdir);
 		return TRUE;
 	}
@@ -1157,7 +1186,7 @@ static void _e2_pane_history_activated_cb (GtkMenuItem *menuitem, E2_PaneRuntime
 	const gchar* dir = gtk_label_get_label (GTK_LABEL (label));
 	NEEDOPENBGL
 	printd (DEBUG, "Selected history menu item for %s", dir);
-	_e2_pane_change_dir (rt, (gchar *)dir, TRUE, TRUE);
+	e2_pane_change_dir_literal (rt, dir);
 }
 
   /*******************/
@@ -1375,10 +1404,11 @@ static gboolean _e2_pane_go_forward (gpointer from, E2_ActionRuntime *art)
 	{
 		rt->opendir_cur++;
 	//	gchar *dir = F_FILENAME_TO_LOCALE ();
-		gchar *dir = g_list_nth_data (rt->opendirs, len - 1 - rt->opendir_cur);
+		gchar *dir = g_strdup (g_list_nth_data (rt->opendirs, len - 1 - rt->opendir_cur));
 		HISTORY_UNLOCK
-		_e2_pane_change_dir (rt, dir, FALSE, TRUE);
+		_e2_pane_change_dir_full (rt, dir, FALSE, TRUE, TRUE);
 	//	F_FREE (dir, );
+		g_free (dir);
 	}
 
 	return TRUE;
@@ -1526,9 +1556,10 @@ static gboolean _e2_pane_go_back (gpointer from, E2_ActionRuntime *art)
 	else
 	{
 		rt->opendir_cur--;
-		gchar *dir = g_list_nth_data (rt->opendirs, len - 1 - rt->opendir_cur);
+		gchar *dir = g_strdup (g_list_nth_data (rt->opendirs, len - 1 - rt->opendir_cur));
 		HISTORY_UNLOCK
-		_e2_pane_change_dir (rt, dir, FALSE, TRUE);
+		_e2_pane_change_dir_full (rt, dir, FALSE, TRUE, TRUE);
+		g_free (dir);
 	}
 
 	return TRUE;
@@ -1654,7 +1685,7 @@ static gboolean _e2_pane_mirror (gpointer from, E2_ActionRuntime *art)
 	LISTS_LOCK
 	gchar *pathcopy = g_strdup (ort->path);
 	LISTS_UNLOCK
-	_e2_pane_change_dir (rt, pathcopy, TRUE, TRUE);
+	e2_pane_change_dir_literal (rt, pathcopy);
 	g_free (pathcopy);
 	return TRUE;
 }
@@ -1668,7 +1699,11 @@ Unqueued. Downstream function expects BGL to be closed
 */
 static gboolean _e2_pane_sync (gpointer from, E2_ActionRuntime *art)
 {
-	_e2_pane_change_dir (other_pane, curr_pane->path, TRUE, TRUE);
+	LISTS_LOCK
+	gchar *pathcopy = g_strdup (curr_pane->path);
+	LISTS_UNLOCK
+	e2_pane_change_dir_literal (other_pane, pathcopy);
+	g_free (pathcopy);
 	return TRUE;
 }
 /**
@@ -1764,7 +1799,7 @@ static gboolean _e2_pane_goto_trash (gpointer from, E2_ActionRuntime *art)
 				break;
 			}
 		}
-		_e2_pane_change_dir (other_pane, tp, TRUE, FALSE);	//NOTE no hook so no change of dirline !
+		_e2_pane_change_dir_full (other_pane, tp, TRUE, FALSE, TRUE);	//NOTE no hook so no change of dirline !
 		g_free (tp);
 		return TRUE;
 	}

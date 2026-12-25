@@ -4490,7 +4490,7 @@ static gboolean _e2_task_open_in_other_pane (gpointer from, E2_ActionRuntime *ar
 	}
 	else
 #endif
-		e2_pane_change_dir (other_pane, path);
+		e2_pane_change_dir_literal (other_pane, path);
 	g_free (name);
 	g_free (path);
 	e2_filestore_enable_refresh ();
