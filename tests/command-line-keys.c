@@ -55,6 +55,16 @@ static void complete (const gchar *text, const gchar *expected)
 	assert_entry (expected);
 }
 
+static gboolean history_action (guint label)
+{
+	gchar *name = g_strconcat (_A(1), ".", _A(label), NULL);
+	OPENBGL
+	gboolean result = e2_action_run_simple_from (name, NULL, app.main_window);
+	CLOSEBGL
+	g_free (name);
+	return result;
+}
+
 static gboolean tick (gpointer data)
 {
 	if (app.main_window == NULL || curr_view == NULL || !app.pane1.view.dir[0]
@@ -177,6 +187,35 @@ static gboolean tick (gpointer data)
 	g_assert_false (shown);
 	assert_entry ("cat unique-fi");
 	complete ("cat unique-fi", "cat unique-file.txt ");
+
+	/* Inserted text isn't only ASCII. The cursor goes to its end. */
+	set_text ("cat  end");
+	gtk_editable_set_position (GTK_EDITABLE (entry), 4);
+	g_assert_true (e2_command_line_insert ("\303\244\303\266/\346\227\245 \303\274"));
+	assert_entry ("cat \303\244\303\266/\346\227\245 \303\274 end");
+	g_assert_cmpint (gtk_editable_get_position (GTK_EDITABLE (entry)), ==, 10);
+
+	/* All matching items are removed from the history, also adjacent ones */
+	guint i;
+	GtkListStore *store = GTK_LIST_STORE (command->model);
+	const gchar *lines[] = {"same", "same", "same", "other", "same", "last", "same", "same"};
+	gtk_list_store_clear (store);
+	for (i = 0; i < G_N_ELEMENTS (lines); i++)
+		gtk_list_store_insert_with_values (store, NULL, -1, 0, lines[i], -1);
+	set_text ("same");
+	g_assert_true (history_action (44));
+	g_assert_cmpint (gtk_tree_model_iter_n_children (command->model, NULL), ==, 2);
+	g_assert_false (history_action (44));
+	/* This depends on the current history, not on the one at the start */
+	g_assert_true (history_action (37));
+	g_assert_cmpint (gtk_tree_model_iter_n_children (command->model, NULL), ==, 0);
+	g_assert_false (history_action (37));
+	/* The toolbars may be without any command line */
+	GList *saved = app.command_lines;
+	app.command_lines = NULL;
+	g_assert_false (history_action (44));
+	g_assert_false (history_action (37));
+	app.command_lines = saved;
 
 	g_print ("command-line completion and Escape navigation toggle passed\n");
 	OPENBGL

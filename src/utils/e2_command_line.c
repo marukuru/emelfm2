@@ -1157,7 +1157,6 @@ static void _e2_commmand_line_child_menu_cb (GtkMenuItem *item, E2_TaskRuntime *
 				GTK_BIN (clrt->combo)->child
 #endif
 			);
-			gint newlen;
 			gint oldcursor = gtk_editable_get_position (GTK_EDITABLE (entry));
 			if (oldcursor == 0 ||
 #ifdef USE_GTK3_0
@@ -1169,18 +1168,18 @@ static void _e2_commmand_line_child_menu_cb (GtkMenuItem *item, E2_TaskRuntime *
 			{
 				gint newpos = 0;
 				gchar *newtext = g_strconcat (rt->pidstr, ":", NULL);
-				newlen = strlen (newtext);
 				gtk_editable_insert_text (GTK_EDITABLE (entry), newtext,
-					newlen, &newpos);
+					-1, &newpos);
 				g_free (newtext);
+				oldcursor += newpos;
 			}
 			else
 			{
-				newlen = strlen (rt->pidstr);
+				//this moves the position, too
 				gtk_editable_insert_text (GTK_EDITABLE (entry), rt->pidstr,
-					newlen, &oldcursor);
+					-1, &oldcursor);
 			}
-			gtk_editable_set_position (GTK_EDITABLE (entry), oldcursor+newlen);
+			gtk_editable_set_position (GTK_EDITABLE (entry), oldcursor);
 
 			if (rt->status != E2_TASK_RUNNING)
 			{
@@ -1261,9 +1260,9 @@ gboolean e2_command_line_insert (const gchar *newtext)
 #endif
 		);
 		gint oldcursor = gtk_editable_get_position (GTK_EDITABLE (entry));
-		gint newlen = g_utf8_strlen (newtext, -1);
-		gtk_editable_insert_text (GTK_EDITABLE (entry), newtext, newlen, &oldcursor);
-		gtk_editable_set_position (GTK_EDITABLE (entry), oldcursor + newlen);
+		//this moves the position, too
+		gtk_editable_insert_text (GTK_EDITABLE (entry), newtext, -1, &oldcursor);
+		gtk_editable_set_position (GTK_EDITABLE (entry), oldcursor);
 		return TRUE;
 	}
 	return FALSE;
