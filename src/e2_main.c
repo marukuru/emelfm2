@@ -188,9 +188,21 @@ void e2_main_close_uilock (void)
 		pthread_setcancelstate (PTHREAD_CANCEL_DISABLE, &lock_cancelstate);
 }
 
+/**
+@brief close BGL, unless the current thread has done that already
+
+@return TRUE if BGL was closed here, so that it must be opened again
+*/
+gboolean e2_main_close_uilock_if_open (void)
+{
+	if (lock_depth > 0)
+		return FALSE;
+	e2_main_close_uilock ();
+	return TRUE;
+}
+
 void e2_main_open_uilock (void)
 {
-	//the count is 0 if BGL was closed by CLOSEBGL_IF_OPEN
 	gboolean restore = (lock_depth > 0 && --lock_depth == 0);
 	if (pthread_mutex_unlock (&display_mutex) == EPERM)
 		printd (DEBUG, "bad attempt to open BGL");

@@ -870,22 +870,15 @@ extern pthread_mutex_t display_mutex;	//BGL replacement
 # define OPENBGL e2_main_open_uilock ();
 # define OPENBGL_NAME e2_main_open_uilock
 
-//not locked now and not already locked - this should never happen
-//prevent unlock
+//for code which is called with the BGL either open or closed. Another level of
+//lock mustn't be added if it's closed already, because then waiting for a dialog
+//wouldn't open it for other threads
 #define CLOSEBGL_IF_OPEN \
-	gint _lockres; \
-	_lockres = pthread_mutex_trylock (&display_mutex); \
-	printd (DEBUG, "%s BGL trylock result %d", __PRETTY_FUNCTION__, _lockres); \
-	if (!(_lockres == 0 || _lockres == EBUSY)) \
-	{ \
-		printd (WARN, "close BGL failed"); \
-		WAIT_FOR_EVENTS_UNLOCKED \
-		_lockres = 1; \
-	}
+	gboolean _bglclosed = e2_main_close_uilock_if_open ();
 
 #define OPENBGL_IF_CLOSED \
-	if (_lockres == 0) \
-		pthread_mutex_unlock (&display_mutex);
+	if (_bglclosed) \
+		OPENBGL
 
 #endif //ndef DISPLAYTHREADSAFE
 
@@ -968,6 +961,7 @@ CLOSEBGL
 //void e2_main_cleanup_uilock (gpointer data);
 #ifndef DISPLAYTHREADSAFE
 void e2_main_close_uilock (void);
+gboolean e2_main_close_uilock_if_open (void);
 void e2_main_open_uilock (void);
 #endif
 

@@ -346,6 +346,7 @@ static void session_exited (gint status, gboolean known, gpointer data)
 {
     TerminalSession *session = data;
     if (session->disposed) return;
+    CLOSEBGL_IF_OPEN
     session_refresh_title (session);
     session->pid = 0;
     session->exited = TRUE;
@@ -359,6 +360,7 @@ static void session_exited (gint status, gboolean known, gpointer data)
         text = g_strdup (_("Shell exited (exit status unavailable). Use Restart to start another shell."));
     gtk_label_set_text (GTK_LABEL (session->status), text);
     gtk_widget_show (session->statusbar);
+    OPENBGL_IF_CLOSED
     g_free (text);
 }
 static void session_spawned (GPid pid, const GError *error, gpointer data)
@@ -367,6 +369,7 @@ static void session_spawned (GPid pid, const GError *error, gpointer data)
     session->pending = FALSE;
     if (!session->disposed)
     {
+        CLOSEBGL_IF_OPEN
         if (error != NULL)
         {
             session_label (session, _("failed"));
@@ -380,6 +383,7 @@ static void session_spawned (GPid pid, const GError *error, gpointer data)
             gtk_label_set_text (GTK_LABEL (session->status), "");
             gtk_widget_hide (session->statusbar);
         }
+        OPENBGL_IF_CLOSED
     }
     /* On destruction VTE owns cancellation, hangup and child reaping. A PID
      * returned after disposal must not be signalled: it may already be reaped. */
@@ -933,7 +937,9 @@ static void button_action (GtkWidget *button, gpointer data)
 }
 static gboolean dispatch_action (gpointer data)
 {
+    CLOSEBGL_IF_OPEN
     if (workspace != NULL) button_action (NULL, data);
+    OPENBGL_IF_CLOSED
     return FALSE;
 }
 static void tools_menu (GtkWidget *button, TerminalPane *pane)
