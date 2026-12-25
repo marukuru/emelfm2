@@ -572,7 +572,7 @@ When extension sorting is active, the column-header arrow changes to point right
 
 This opens a dialog window showing thumbnails of all recognised images in the active-pane directory. More than one such dialog may be opened, for either or both filepanes.
 
-Images whose maximum dimension is less than 32 pixels are scaled up. Images whose maximum dimension is more than 128 pixels are scaled down.
+Images whose maximum dimension is more than 128 pixels are scaled down. That size can be changed, and the scaling disabled, in the plugin's options.
 
 No file operations (copy, delete etc) may be performed directly on items in this dialog. However, selections are normally echoed back to the associated filelist, and operations may be performed from there. Sorting of the images using the normal fields is possible via a menu opened when the Sort button is clicked.
 

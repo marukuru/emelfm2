@@ -66,6 +66,7 @@ tests/run-rename.sh
 tests/run-find.sh
 tests/run-compare.sh
 tests/run-shred.sh
+tests/run-thumbnails.sh
 tests/run-tree-walk.sh
 tests/run-editor.sh
 tests/run-config-files.sh

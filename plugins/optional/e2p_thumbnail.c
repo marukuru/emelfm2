@@ -81,17 +81,23 @@ typedef struct _E2_ThumbDialogRuntime
 	E2_OptionSet *clampset;	//holds value TRUE to clamp image display into range 32..128 px
 	gboolean replicate;		//TRUE to cause iconview selections to be replicated in related treeview
 	gint sort_type;			//to determine the correct sort func, corresponds to column in original store
-	gint filtercount;		//for matching whether parent filelist has been re-filtered
 	GtkSortType sort_order;
-	gint blocked;			//0 when no refresh in progress, prevents recursive refreshing
-	guint timer_id;			//id of refresh-deferral timer
-#ifdef E2_VFSTMP
-	//FIXME path when dir not mounted local
-#else
+	//the following are used only with BGL closed, except stop
+	gboolean loading;		//TRUE when a thread for loading images exists
+	gboolean outdated;		//TRUE when the images are to be loaded (again)
+	gboolean closed;		//TRUE when the dialog is gone, but not yet the thread, which then frees this
+	gint stop;				//non-0 to stop loading the current images
 	gchar *path;			//path of dir currently displayed, same format as view->dir
-#endif
-	GSList *oldstores;
 } E2_ThumbDialogRuntime;
+
+//data for an item while its image is loaded
+typedef struct _E2_ThumbItem
+{
+	gchar *filename;	//as displayed, utf-8 string
+	gchar *namekey;		//for i18n name sorts
+	FileInfo *info;		//copy of the filelist's data
+	GdkPixbuf *pxb;		//the image, NULL if there's none
+} E2_ThumbItem;
 
 static PluginIface iface;
 
@@ -120,6 +126,13 @@ static void	_e2p_thumbs_mousegestures (E2_OptionSet *set);
 static void _e2p_thumbs_selection_change_cb (GtkIconView *iconview,
 	E2_ThumbDialogRuntime *rt);
 static void _e2p_thumbs_response_cb (GtkDialog *dialog, gint response,
+	E2_ThumbDialogRuntime *rt);
+static void _e2p_thumbs_destroy_cb (
+#ifdef USE_GTK3_0
+	GtkWidget *object,
+#else
+	GtkObject *object,
+#endif
 	E2_ThumbDialogRuntime *rt);
 
   /*********************/
@@ -162,603 +175,354 @@ static GtkListStore *_e2p_thumbs_make_store (void)
 	return store;
 }
 /**
-@brief empty and destroy list store
+@brief free the data of the items in a liststore, when the store is finalized
 
-@param store pointer to the liststore to be killed
+@param infos list of FileInfo's
 
 @return
 */
-static void _e2p_thumbs_clear_store (GtkListStore *store)
+static void _e2p_thumbs_free_infos (GSList *infos)
 {
-	printd (DEBUG, "_e2p_thumbs_clear_store");
-	GtkTreeModel *mdl = GTK_TREE_MODEL (store);	//FIXME BAD model warning
-	GtkTreeIter iter;
-	if (gtk_tree_model_get_iter_first (mdl, &iter))
-	{	//it's not empty already
-		//clear data in the store
-		//CHECKME need to clear anything else?
-		FileInfo *info;
-		GdkPixbuf *pxb;
-#if 0	//thumbnail data is needed
-		GimpThumbnail *thumbnail;
-#endif
-		do
-		{
-			gtk_tree_model_get (mdl, &iter, PIXBUF, &pxb,
-#if 0
-			THUMBNAIL, &thumbnail,
-#endif
-			FINFO, &info, -1);
-			DEALLOCATE (FileInfo, info);
-//			if (pxb != NULL)
-				g_object_unref (G_OBJECT (pxb));
-			//CHECKME cache the pixbufs here instead of when filling the store
-#if 0
-			if (thumbnail != NULL)
-# ifdef THUMB_OBJECT
-				g_object_unref (G_OBJECT (thumbnail));
-# else
-				gimp_thumbnail_destroy (thumbnail);
-# endif
-#endif
-		} while (gtk_tree_model_iter_next (mdl, &iter));
-		gtk_list_store_clear (store);	//NEEDED ??
-	}
-	g_object_unref (G_OBJECT (store));
+	GSList *member;
+	for (member = infos; member != NULL; member = member->next)
+		DEALLOCATE (FileInfo, member->data);
+	g_slist_free (infos);
 }
 /**
-@brief idle function to clear and eliminate old liststores
+@brief free @a items
 
-@param oldstores list of superseded liststores to be cleaned
+@param items list of E2_ThumbItem's
 
-@return FALSE, to stop the callbacks
+@return
 */
-static gboolean _e2p_thumbs_clear_old_stores (GSList *oldstores)
+static void _e2p_thumbs_free_items (GSList *items)
 {
-#ifdef DEBUG_MESSAGES
-	gint debug = g_slist_length (oldstores);
-#endif
 	GSList *member;
-	for (member = oldstores; member != NULL; member = member->next)
+	for (member = items; member != NULL; member = member->next)
 	{
-		_e2p_thumbs_clear_store ((GtkListStore *)member->data);
+		E2_ThumbItem *item = (E2_ThumbItem *)member->data;
+		g_free (item->filename);
+		g_free (item->namekey);
+		if (item->info != NULL)
+			DEALLOCATE (FileInfo, item->info);
+		if (item->pxb != NULL)
+			g_object_unref (G_OBJECT (item->pxb));
+		DEALLOCATE (E2_ThumbItem, item);
 	}
-	g_slist_free (oldstores);
-	printd (DEBUG, "%d old images-liststore(s) cleared", debug);
-	return FALSE;
+	g_slist_free (items);
+}
+/**
+@brief free @a rt
+The dialog must be destroyed already, and no thread may use @a rt any more
+@param rt pointer to data struct for dialog
+
+@return
+*/
+static void _e2p_thumbs_free_runtime (E2_ThumbDialogRuntime *rt)
+{
+	g_free (rt->path);
+	DEALLOCATE (E2_ThumbDialogRuntime, rt);
+}
+/**
+@brief copy the data of the relevant items in the filelist
+The rows of the filelist and their data may be replaced whenever BGL is open
+Expects BGL closed
+@param rt pointer to data struct for dialog
+
+@return list of E2_ThumbItem's, NULL if there's no relevant item
+*/
+static GSList *_e2p_thumbs_get_items (E2_ThumbDialogRuntime *rt)
+{
+	GSList *items = NULL;
+	GtkTreeIter iter;
+	GtkTreeModel *mdl = rt->view->model;	//the filter-model
+
+	if (mdl != NULL && gtk_tree_model_get_iter_first (mdl, &iter))
+	{
+		do
+		{
+			FileInfo *info;
+			gtk_tree_model_get (mdl, &iter, FINFO, &info, -1);
+			//do a bit of filtering to reduce irrelevant pixbuf attempts ...
+			if (info == NULL
+				|| !(S_ISREG (info->statbuf.st_mode) || S_ISLNK (info->statbuf.st_mode)))
+				continue;
+			E2_ThumbItem *item = ALLOCATE0 (E2_ThumbItem);
+			CHECKALLOCATEDWARN (item, break;);
+			items = g_slist_prepend (items, item);
+			item->info = ALLOCATE (FileInfo);
+			CHECKALLOCATEDWARN (item->info, break;);
+			*item->info = *info;
+			gtk_tree_model_get (mdl, &iter, FILENAME, &item->filename,
+				NAMEKEY, &item->namekey, -1);
+		} while (gtk_tree_model_iter_next (mdl, &iter));
+	}
+	return g_slist_reverse (items);
+}
+/**
+@brief get the image to show for a file
+Expects BGL open
+@param localpath absolute path of the file, localised string
+@param limit the maximum width and height of the image, 0 for any size
+
+@return the image, NULL if the file isn't a readable image
+*/
+static GdkPixbuf *_e2p_thumbs_get_image (const gchar *localpath, gint limit)
+{
+	struct stat sb;
+	//links may lead to anything, and reading from e.g. a pipe could take forever
+	if (e2_fs_stat (localpath, &sb E2_ERR_NONE()) || !S_ISREG (sb.st_mode))
+		return NULL;
+
+	gint width, height;
+	if (gdk_pixbuf_get_file_info (localpath, &width, &height) == NULL)
+		return NULL;
+
+	GdkPixbuf *pxb = NULL;
+	GimpThumbnail *thumbnail = gimp_thumbnail_new ();
+	if (!gimp_thumbnail_set_filename (thumbnail, localpath, NULL))
+	{
+#ifdef THUMB_OBJECT
+		g_object_unref (G_OBJECT (thumbnail));
+#else
+		gimp_thumbnail_destroy (thumbnail);
+#endif
+		return NULL;
+	}
+
+	if (limit > 0)
+	{
+		gboolean scaled = (width > limit || height > limit);
+		gint size = (scaled) ? limit : MAX (width, height);
+		if (gimp_thumbnail_check_thumb (handle, thumbnail, size) == GIMP_THUMB_STATE_OK)
+		{
+			pxb = gimp_thumbnail_load_thumb (handle, thumbnail, size, NULL);
+			if (pxb != NULL
+				&& MAX (gdk_pixbuf_get_width (pxb), gdk_pixbuf_get_height (pxb)) != size)
+			{	//the cached image is made for some other size
+				g_object_unref (G_OBJECT (pxb));
+				pxb = NULL;
+			}
+		}
+		if (pxb == NULL)
+		{
+			pxb = (scaled) ?
+				gdk_pixbuf_new_from_file_at_scale (localpath, size, size, TRUE, NULL):
+				gdk_pixbuf_new_from_file (localpath, NULL);
+			//other programs use the cache too, and expect images of standard size there
+			//It doesn't matter if the image can't be saved
+			if (pxb != NULL && (!scaled
+				|| size == GIMP_THUMB_SIZE_NORMAL || size == GIMP_THUMB_SIZE_LARGE))
+				gimp_thumbnail_save_thumb (handle, thumbnail, pxb, E2_SOFTWARE_ID, NULL);
+		}
+	}
+	else
+		//a cached image would be useful only if it's as big as the original one
+		pxb = gdk_pixbuf_new_from_file (localpath, NULL);
+
+#ifdef THUMB_OBJECT
+	g_object_unref (G_OBJECT (thumbnail));
+#else
+	gimp_thumbnail_destroy (thumbnail);
+#endif
+	return pxb;
 }
 /**
 @brief create, populate and apply an iconview-compatible liststore
-Rows are added for each relevant non-dir item in the corresponding filelist's
-liststore.
-The existing liststore is replaced, and queued for cleanup.
-Expects BGL open/off
+The existing liststore is replaced. Items which are selected remain so.
+Expects BGL closed
 @param rt pointer to data struct for dialog
-
-@return pointer to the liststore, or NULL if there's a problem
-*/
-static GtkListStore *_e2p_thumbs_replace_store (E2_ThumbDialogRuntime *rt)
-{
-	if (!g_atomic_int_compare_and_exchange (&rt->blocked, 0, 1)) //prevent re-entrance
-		return NULL;
-//	printd (DEBUG, "start store fill");
-	GtkListStore *store = _e2p_thumbs_make_store ();
-	if (store == NULL)
-	{
-		g_atomic_int_add (&rt->blocked, -1);
-		return NULL;
-	}
-
-	E2_ListChoice pane = (rt->view == &app.pane1.view) ? PANE1 : PANE2;
-	e2_filestore_disable_one_refresh (pane);
-
-	//transfer data from filelist store to iconview store
-	GtkTreeIter itert;
-	GtkTreeModel *mdlt = rt->view->model;	//the filter-model
-
-	if (gtk_tree_model_get_iter_first (mdlt, &itert))
-	{
-		FileInfo *info;
-		GdkPixbuf *pxb;
-		GimpThumbnail* thumbnail;
-		GError *error;
-		gboolean makepxb;
-		gchar *filename, *namekey, *dlocal, *localpath;
-		GtkTreeIter iteri;
-		gboolean doscale = e2_option_bool_get_direct (rt->clampset);
-		GimpThumbSize threshold = (doscale) ? e2_option_int_get ("thumb-limit") : 0;
-
-		GtkTreeSortable *sortablei = GTK_TREE_SORTABLE (store);
-
-		//limit FAM to prevent 'self-perpetuation' of refreshing
-		e2_fs_FAM_less_monitor_dir (rt->view->dir);
-
-		CLOSEBGL
-		e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
-
-		//make new model unsorted to speed up addition
-		gtk_tree_sortable_set_sort_column_id (sortablei,
-			GTK_TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, GTK_SORT_ASCENDING);
-		OPENBGL
-
-		do
-		{
-			gtk_tree_model_get (mdlt, &itert,
-				FILENAME, &filename,
-				NAMEKEY, &namekey,
-				FINFO, &info,	//FIXME handle refreshing which changes the address of info's
-				-1);
-			//do a bit of filtering to reduce irrelevant pixbuf attempts ...
-			switch (info->statbuf.st_mode & S_IFMT)
-			{
-				case S_IFLNK:
-/*			//no special treatment needed for links
-#ifdef E2_VFSTMP
-		//FIXME vfs
-#else
-					dlocal = D_FILENAME_TO_LOCALE (rt->view->dir); //always dup, to avoid dirchange race
-#endif
-					localpath = e2_utils_strcat (dlocal, info->filename);
-					len = strlen (localpath) - sizeof(gchar);
-					if (len > 0 && localpath[len] == G_DIR_SEPARATOR)
-						localpath[len] = '\0';
-			FIXME use e2_fs_walk_link ();
-					len = e2_fs_readlink (localpath, target, sizeof (target));
-					if (len <= 0)
-					{
-						g_free (dlocal);
-						g_free (localpath);
-						break;
-					}
-					//check the real target, looking thru chained links
-					if (e2_fs_stat (target, &statbuf2 E2_ERR_NONE())	//stat failed
-						|| !S_ISREG(statbuf2.st_mode))
-					{
-						g_free (dlocal);
-						g_free (localpath);
-						break;
-					}
-					makepxb = TRUE;
-					break;
-*/
-				case S_IFREG:
-#ifdef E2_VFSTMP
-		//FIXME vfs
-#else
-					dlocal = D_FILENAME_TO_LOCALE (rt->view->dir); //always dup, to avoid dirchange race
-#endif
-					localpath = e2_utils_strcat (dlocal, info->filename);
-					makepxb = TRUE;
-					break;
-				default:
-					makepxb = FALSE;
-					break;
-			}
-
-			if (makepxb)
-			{
-				GimpThumbState status;
-				gint width, height;
-
-				thumbnail = gimp_thumbnail_new ();
-				error = NULL;
-				if (!gimp_thumbnail_set_filename (thumbnail, localpath, &error))
-				{
-					if (error != NULL)
-					{
-						//FIXME warn the user
-						g_error_free (error);
-					}
-					makepxb = FALSE;
-				}
-
-				if (makepxb)
-				{
-					if (doscale)
-					{
-						if (gdk_pixbuf_get_file_info (localpath, &width, &height) != NULL)
-						{
-							gboolean scaled;
-							GimpThumbSize scaleto;
-recreate:
-/*							if (width < E2_SCALEUP_SIZE && height < E2_SCALEUP_SIZE)
-							{
-								scaled = TRUE;
-								scaleto = E2_SCALEUP_SIZE;
-							}
-							else
-*/
-								if (width > threshold || height > threshold)
-							{
-								scaled = TRUE;
-								scaleto = threshold;
-							}
-							else
-							{
-								scaled = FALSE;
-								scaleto = MAX (width, height);
-							}
-
-							status = gimp_thumbnail_check_thumb (handle, thumbnail, scaleto); //ensure thumb is current
-							if (status != GIMP_THUMB_STATE_OK)
-							{
-								if (scaled)
-									pxb = gdk_pixbuf_new_from_file_at_scale (localpath,
-										scaleto, scaleto, TRUE, &error);
-								else
-									pxb = gdk_pixbuf_new_from_file (localpath, &error);
-
-								if (pxb != NULL)
-								{
-#ifdef DEBUG_MESSAGES
-									if (scaled)
-									{
-										gint wide = gdk_pixbuf_get_width (pxb);
-										printd (DEBUG, "width of scaled pixbuf %s is %u", localpath, wide);
-										gint high = gdk_pixbuf_get_height (pxb);
-										printd (DEBUG, "and width of scaled pixbuf %s is %u", localpath, high);
-									}
-#endif
-//									local save >> into CWD/.thumblocal/normal, maybe not creatable ?! BUG?
-//									if (!gimp_thumbnail_save_thumb_local (handle, thumbnail, pxb,
-									//CHECKME save pixbuf later, so we can startup more quickly
-									if (!gimp_thumbnail_save_thumb (handle, thumbnail, pxb,
-										E2_SOFTWARE_ID, &error))
-									{
-										//warn the user
-										if (error != NULL)
-											g_error_free (error);
-										g_object_unref (G_OBJECT (pxb));
-										makepxb = FALSE;
-									}
-								}
-								else	//pixbuf creation failed
-								{
-									//warn the user
-									if (error != NULL)
-										g_error_free (error);
-									makepxb = FALSE;
-								}
-							}
-							else	//a probably-valid cached image found
-							{
-								pxb = gimp_thumbnail_load_thumb (handle, thumbnail, scaleto, &error);
-								if (pxb != NULL)
-								{
-									width = gdk_pixbuf_get_width (pxb);
-									height = gdk_pixbuf_get_height (pxb);
-									if (height > width)
-										width = height;
-									if (//width < E2_SCALEUP_SIZE ||
-										(doscale && width > threshold)
-									  || width != scaleto)
-									{
-										g_object_unref (G_OBJECT (pxb));
-										height = width;
-										goto recreate;
-									}
-								}
-								else
-								{
-									//warn the user
-									if (error != NULL)
-										g_error_free (error);
-									makepxb = FALSE;
-								}
-							}
-						}
-						else //no file info
-						{
-//							printd (DEBUG, "skipping %s, no pixbuf file info", localpath);
-							//FIXME warn the user if it does seem to be an image
-							makepxb = FALSE;
-						}
-					}
-					else //un-scaled image wanted
-					{
-						pxb = gimp_thumbnail_load_thumb (handle, thumbnail,
-														GIMP_THUMB_SIZE_LARGE, NULL); /* try for any size */
-						if (pxb)
-						{
-							// check for unscaled
-							if (G_LIKELY(gdk_pixbuf_get_file_info
-								(thumbnail->thumb_filename, &width, &height) != NULL))
-							{
-								if (thumbnail->image_width == width && thumbnail->image_height == height)
-									goto create;
-							}
-							g_object_unref (G_OBJECT (pxb));
-						}
-
-						error = NULL;
-						pxb = gdk_pixbuf_new_from_file (localpath, &error);
-						if (pxb == NULL)	// pixbuf creation failed
-						{
-							//warn the user
-							if (error != NULL)
-								g_error_free (error);
-							makepxb = FALSE;
-						}
-						else if (G_LIKELY(gdk_pixbuf_get_file_info
-								(localpath, &width, &height) != NULL))
-						{
-							if (width <= GIMP_THUMB_SIZE_LARGE && height <= GIMP_THUMB_SIZE_LARGE)
-								gimp_thumbnail_save_thumb (handle, thumbnail, pxb,
-										E2_SOFTWARE_ID, NULL);
-#if 0 //thumbnail is needed
-# ifdef THUMB_OBJECT
-							//set non-standard thumbnail details
-							g_object_set (G_OBJECT (thumbnail),
-										  "image-state",      GIMP_THUMB_STATE_OK,
-										  "image-filesize",   0,
-										  "image-mtime",      0,
-										  "image-mimetype",   NULL,
-										  "image-width",      width,
-										  "image-height",     height,
-										  "image-type",       NULL,
-										  "image-num-layers", 0,
-										  "thumb-state",      GIMP_THUMB_STATE_FAILED, //?
-										  NULL);
-# else
-							thumbnail->image_state = GIMP_THUMB_STATE_OK;
-							thumbnail->image_filesize = 0;
-							thumbnail->image_mtime = 0;
-							thumbnail->image_mimetype = NULL;
-							thumbnail->image_width = width;
-							thumbnail->image_height = height;
-							thumbnail->image_type = NULL;
-							thumbnail->image_num_layers = 0;
-							thumbnail->thumb_state = GIMP_THUMB_STATE_FAILED;
-# endif
-#endif //0
-						}
-					}
-				}
-create:
-				if (makepxb)
-				{
-					//copy the FileInfo, in case a refresh clobbers the original
-					FileInfo *info2 = ALLOCATE (FileInfo);
-					CHECKALLOCATEDWARN (info2, return NULL;);
-					*info2 = *info;
-					//store the data
-					gtk_list_store_insert_with_values (store, &iteri, -1,
-						FILENAME, filename,
-						PIXBUF, pxb,
-#if 0 //thumbnail is needed
-						THUMBNAIL, thumbnail,
-#endif
-						NAMEKEY, namekey,
-						FINFO, info2,
-						-1);
-				}
-#if 0 //thumbnail is needed
-				else
-#endif
-					if (thumbnail != NULL)
-#ifdef THUMB_OBJECT
-					g_object_unref (G_OBJECT (thumbnail));
-#else
-					gimp_thumbnail_destroy (thumbnail);
-#endif
-				g_free (dlocal);
-				g_free (localpath);
-			}
-			g_free (filename);
-			g_free (namekey);
-		} while (gtk_tree_model_iter_next (mdlt, &itert));
-
-		//arrange to sort new store same as old one
-		gtk_tree_sortable_set_sort_func (sortablei, FILENAME,
-			e2_all_columns[rt->sort_type].sort_func, &rt->sort_order, NULL);
-		//do the sort
-		gtk_tree_sortable_set_sort_column_id (sortablei, FILENAME, rt->sort_order);
-
-		g_object_ref (G_OBJECT (rt->store));	//preserve the store for proper cleanup in idle
-		CLOSEBGL
-		//connect view to new model
-		gtk_icon_view_set_model (GTK_ICON_VIEW (rt->iconview), GTK_TREE_MODEL (store));
-
-		e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
-		OPENBGL
-		g_object_unref (G_OBJECT (store));	//kill the ref from model assignment
-
-		//reinstate standard FAM
-		e2_fs_FAM_more_monitor_dir (rt->view->dir);
-
-		//arrange to cleanup old store, later
-		//FIXME manage shared access to superseded-stores list
-		rt->oldstores = g_slist_append (rt->oldstores, rt->store); //&& some test for cleanup not underway now)
-		g_idle_add ((GSourceFunc) _e2p_thumbs_clear_old_stores, rt->oldstores);
-		rt->store = store;
-		rt->oldstores = NULL;	//start afresh
-	}
-
-//	rt->dir_mtime = rt->view->dir_mtime;	//update refresh guides
-	rt->filtercount = rt->view->filtercount;
-/*#ifdef E2_FAM
-# ifdef E2_VFSTMP
-	//FIXME
-# else
-#  ifdef E2_FAM_KERNEL
-	//this is a bad hack to prevent extra refresh
-	if (!ref)
-		e2_fs_FAM_clean_reports (rt->view->dir);
-#  endif
-# endif
-#endif */
-	e2_filestore_enable_one_refresh (pane);
-
-	g_atomic_int_set (&rt->blocked, 0);
-	//	printd (DEBUG, "finish icons store fill");
-	return store;
-}
-/**
-@brief refresh icons-view liststore
-The existing liststore is replaced, and queued for cleanup.
-Expects BGL open/off
-@param rt pointer to data struct for dialog
+@param items list of E2_ThumbItem's, those with an image are added to the store
 
 @return
 */
-static void _e2p_thumbs_refresh_store (E2_ThumbDialogRuntime *rt)
+static void _e2p_thumbs_replace_store (E2_ThumbDialogRuntime *rt, GSList *items)
 {
-	gchar *name;
-	GtkTreePath *tp;
+	GtkListStore *store = _e2p_thumbs_make_store ();
 	GtkTreeModel *mdl = GTK_TREE_MODEL (rt->store);
+	GtkIconView *iconview = GTK_ICON_VIEW (rt->iconview);
 	GtkTreeIter iter;
-	GList *member, *selnames = NULL;
-	GList *selpaths = gtk_icon_view_get_selected_items (GTK_ICON_VIEW (rt->iconview));
-	if (g_list_length (selpaths) > 0)
+	GSList *member, *infos = NULL;
+
+	//record currently-selected data so we can re-select in new store
+	GHashTable *selected = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+	GList *node, *selpaths = gtk_icon_view_get_selected_items (iconview);
+	for (node = selpaths; node != NULL; node = node->next)
 	{
-		//record currently-selected data so we can re-select in new store
-		for (member = selpaths; member != NULL; member = member->next)
+		gchar *name;
+		if (gtk_tree_model_get_iter (mdl, &iter, (GtkTreePath *)node->data))
 		{
-			tp = (GtkTreePath *)member->data;
-			gtk_tree_model_get_iter (mdl, &iter, tp);
 			gtk_tree_model_get (mdl, &iter, FILENAME, &name, -1);
-			selnames = g_list_append (selnames, name);
-			gtk_tree_path_free (tp);
+			g_hash_table_insert (selected, name, name);
 		}
-		g_list_free (selpaths);
+		gtk_tree_path_free ((GtkTreePath *)node->data);
 	}
+	g_list_free (selpaths);
 
-	//disable dialog close-button while replacing the thumbnails liststore
-	//Closing during this process, which may take a noticeable period, will likely
-	//crash
-	CLOSEBGL
-	gtk_dialog_set_response_sensitive (GTK_DIALOG(rt->dialog), GTK_RESPONSE_CLOSE, FALSE);
-	OPENBGL
-
-	//update the store
-	_e2p_thumbs_replace_store (rt);
-
-	CLOSEBGL
-	gtk_dialog_set_response_sensitive (GTK_DIALOG(rt->dialog), GTK_RESPONSE_CLOSE, TRUE);
-	OPENBGL
-
-	//reselect things FIXME do this smarter
-	if (g_list_length (selnames) > 0)
+	for (member = items; member != NULL; member = member->next)
 	{
-		mdl = GTK_TREE_MODEL (rt->store);
-		if (gtk_tree_model_iter_n_children (mdl, NULL))
+		E2_ThumbItem *item = (E2_ThumbItem *)member->data;
+		if (item->pxb == NULL)
+			continue;
+		gtk_list_store_insert_with_values (store, &iter, -1,
+			FILENAME, item->filename,
+			PIXBUF, item->pxb,
+			NAMEKEY, item->namekey,
+			FINFO, item->info,
+			-1);
+		infos = g_slist_prepend (infos, item->info);
+		item->info = NULL;	//belongs to the store now
+	}
+	g_object_set_data_full (G_OBJECT (store), "e2-thumb-infos", infos,
+		(GDestroyNotify) _e2p_thumbs_free_infos);
+
+	//arrange to sort new store same as old one
+	GtkTreeSortable *sortable = GTK_TREE_SORTABLE (store);
+	gtk_tree_sortable_set_sort_func (sortable, FILENAME,
+		e2_all_columns[rt->sort_type].sort_func, &rt->sort_order, NULL);
+	//do the sort
+	gtk_tree_sortable_set_sort_column_id (sortable, FILENAME, rt->sort_order);
+
+	//the selection in the filelist isn't affected by this
+	g_signal_handlers_block_by_func (G_OBJECT (rt->iconview),
+		_e2p_thumbs_selection_change_cb, rt);
+	//connect view to new model, this drops the old one
+	gtk_icon_view_set_model (iconview, GTK_TREE_MODEL (store));
+	g_object_unref (G_OBJECT (store));	//kill the extra ref
+	rt->store = store;
+
+	mdl = GTK_TREE_MODEL (store);
+	if (g_hash_table_size (selected) > 0 && gtk_tree_model_get_iter_first (mdl, &iter))
+	{
+		do
 		{
-			//reselect all paths where we can
-			gtk_tree_model_get_iter_first (mdl, &iter);
-			for (member = selnames; member != NULL; member = member->next)
+			gchar *name;
+			gtk_tree_model_get (mdl, &iter, FILENAME, &name, -1);
+			if (g_hash_table_lookup (selected, name) != NULL)
 			{
-				name = (gchar *)member->data;
-				if (e2_tree_find_iter_from_str_same (mdl, FILENAME, name, &iter))
-				{
-					tp = gtk_tree_model_get_path (mdl, &iter);
-					CLOSEBGL
-					gtk_icon_view_select_path (GTK_ICON_VIEW (rt->iconview), tp);
-					OPENBGL
-					gtk_tree_path_free (tp);
-					gtk_tree_model_get_iter_first (mdl, &iter); //ready for next search
-				}
-				g_free (name);
+				GtkTreePath *tp = gtk_tree_model_get_path (mdl, &iter);
+				gtk_icon_view_select_path (iconview, tp);
+				gtk_tree_path_free (tp);
 			}
-/*			//goto former position
-			if (0) //FIXME
-			{
-				tp = (GtkTreePath *) selpaths->data;
-				gtk_icon_view_scroll_to_path (GTK_ICON_VIEW (rt->iconview),
-					tp, TRUE, 0.3, 0.5);
-			} */
-		}
-		else
-			g_list_foreach (selnames, (GFunc) g_free, NULL);
-		g_list_free (selnames);
+			g_free (name);
+		} while (gtk_tree_model_iter_next (mdl, &iter));
 	}
+	g_hash_table_destroy (selected);
+	g_signal_handlers_unblock_by_func (G_OBJECT (rt->iconview),
+		_e2p_thumbs_selection_change_cb, rt);
 }
-/* *
-@brief timer callback to do a store refresh if the dir looks dirty
-@param rt pointer to dialog's data struct
-@return TRUE unless the dialog is destroyed already
-*/
-/*static gboolean _e2p_thumbs_check_dirty (E2_ThumbDialogRuntime *rt)
-{
-	printd (DEBUG, "_e2p_thumbs_check_dirty");
-	if (!GTK_IS_WIDGET (rt->dialog))
-		return FALSE;
-	static gboolean busy = FALSE;
-	if (!busy)
-	{
-		//FIXME handle change of hidden/filter state: hooklist ?
-#ifdef E2_VFSTMP
-	//FIXME when dir is not mounted local
-#endif
-		if ((rt->dir_mtime < rt->view->dir_mtime || rt->filtercount != rt->view->filtercount)
-			&& g_atomic_int_get (&rt->blocked) == 0
-			&& strcmp (rt->path, rt->view->dir) == 0)
-		{
-			busy = TRUE;
-			_e2p_thumbs_refresh_store (rt);
-			busy = FALSE;
-		}
-	}
-	return TRUE;
-}
-*/
 /**
-@brief timer callback to do a store refresh after blockage is removed
-@param rt pointer to dialog's data struct
-@return TRUE if the 'blockage' from the main-window process is still present, or a local busy flag is set
-*/
-static gboolean _e2p_thumbs_wait_to_refresh (E2_ThumbDialogRuntime *rt)
-{
-	if (GTK_IS_WIDGET (rt->dialog))
-	{
-		static gboolean working = FALSE;	//simple blocker instead of killing timer
+@brief thread function which loads images and shows them
+There's one such thread at most for each dialog. It ends when the displayed images
+are up to date, or when the dialog is closed.
+BGL is open here
+@param rt pointer to data struct for dialog
 
-		if (working
-		 || g_atomic_int_get (&rt->blocked) //another blocker, set downstream
-		 || g_atomic_int_get (&rt->view->listcontrols.refresh_working)
+@return NULL
+*/
+static gpointer _e2p_thumbs_load (E2_ThumbDialogRuntime *rt)
+{
+	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
+
+	CLOSEBGL
+	while (!rt->closed && rt->outdated)
+	{
+		//wait for any process which will affect the filelist
+		if (g_atomic_int_get (&rt->view->listcontrols.refresh_working)
 		 || g_atomic_int_get (&rt->view->listcontrols.cd_working))
-			return TRUE; //wait more
-		working = TRUE;
-		printd (DEBUG, "deferred replication of icons liststore");
-		_e2p_thumbs_refresh_store (rt);
-		working = FALSE;
+		{
+			OPENBGL
+			g_usleep (100000);
+			CLOSEBGL
+			continue;
+		}
+
+		rt->outdated = FALSE;
+		g_atomic_int_set (&rt->stop, 0);
+#ifdef E2_VFSTMP
+		//FIXME path when dir not mounted local
+#endif
+		gchar *path = g_strdup (rt->view->dir);
+		gint limit = (e2_option_bool_get_direct (rt->clampset)) ?
+			e2_option_int_get ("thumb-limit") : 0;
+		GSList *member, *items = _e2p_thumbs_get_items (rt);
+		e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
+		OPENBGL
+
+		gchar *dlocal = D_FILENAME_TO_LOCALE (path);
+		for (member = items; member != NULL; member = member->next)
+		{
+			if (g_atomic_int_get (&rt->stop))
+				break;
+			E2_ThumbItem *item = (E2_ThumbItem *)member->data;
+			gchar *localpath = e2_utils_strcat (dlocal, item->info->filename);
+			item->pxb = _e2p_thumbs_get_image (localpath, limit);
+			g_free (localpath);
+		}
+		g_free (dlocal);
+
+		CLOSEBGL
+		if (!rt->closed)
+		{
+			if (!g_atomic_int_get (&rt->stop))
+			{
+				_e2p_thumbs_replace_store (rt, items);
+				g_free (rt->path);
+				rt->path = path;
+				path = NULL;
+			}
+			e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
+		}
+		g_free (path);
+		_e2p_thumbs_free_items (items);
 	}
-	rt->timer_id = 0;
-	return FALSE; //kill the timer
+
+	rt->loading = FALSE;
+	if (rt->closed)
+		_e2p_thumbs_free_runtime (rt);
+	OPENBGL
+	return NULL;
+}
+/**
+@brief arrange to show the current content of the filelist
+Loading of images can take long, so that's done by a thread.
+Expects BGL closed
+@param rt pointer to data struct for dialog
+@param restart TRUE to forget the images which are being loaded now
+
+@return
+*/
+static void _e2p_thumbs_update (E2_ThumbDialogRuntime *rt, gboolean restart)
+{
+	rt->outdated = TRUE;
+	if (restart)
+		g_atomic_int_set (&rt->stop, 1);
+	if (rt->loading)
+		return;	//the thread will do this too
+
+	GThread *thread;
+#ifdef USE_GLIB2_32
+	thread = g_thread_try_new ("thumbnails", (GThreadFunc) _e2p_thumbs_load, rt, NULL);
+	if (thread != NULL)
+		g_thread_unref (thread);
+#else
+	thread = g_thread_create ((GThreadFunc) _e2p_thumbs_load, rt, FALSE, NULL);
+#endif
+	//that thread can't do anything before BGL is opened
+	rt->loading = (thread != NULL);
 }
 /**
 @brief hook function to do a store refresh after filelist for @a view is refreshed
 This is initiated from an idle-callback, with BGL closed
 @param view UNUSED pointer to data struct for refreshed pane
 @param rt pointer to dialog's data struct
-@return TRUE unless the dialog is destroyed already
+@return TRUE always
 */
 static gboolean _e2p_thumbs_refresh_hook (ViewInfo *view,
 	E2_ThumbDialogRuntime *rt)
 {
-	static gboolean working = FALSE;
-
-	if (!GTK_IS_WIDGET (rt->dialog))
-		return FALSE; //kill the callback
-	//see API text for _e2_fileview_more_refresh() for advice about race-checks here
-	if (g_atomic_int_get (&rt->view->listcontrols.refresh_working)
-	 || g_atomic_int_get (&rt->view->listcontrols.cd_working))
-	//something which will affect the display has started
-		return TRUE;	//ignore this refresh, wait for the new process to finish
-	if (working)
-	{
-		printd (DEBUG, "defer refresh until current refresh is finished");
-		if (rt->timer_id == 0)
-			rt->timer_id = g_timeout_add (300, (GSourceFunc)_e2p_thumbs_wait_to_refresh, rt);
-	}
-	else
-	{
-		working = TRUE;
-		printd (DEBUG, "replicating REFRESH of icons liststore");
-		OPENBGL
-		_e2p_thumbs_refresh_store (rt);
-		CLOSEBGL
-		working = FALSE;
-	}
+	printd (DEBUG, "replicating REFRESH of icons liststore");
+	_e2p_thumbs_update (rt, FALSE);
 	return TRUE;
 }
 /**
@@ -771,25 +535,7 @@ This is initiated from cd thread, with BGL closed
 static gboolean _e2p_thumbs_change_dir_hook (gchar *newpath, E2_ThumbDialogRuntime *rt)
 {
 	printd (DEBUG, "replicating CHANGE-DIR for icons liststore");
-	//grab new path
-	g_free (rt->path);
-	rt->path = g_strdup (newpath);
-	/* Hooklist is run towards end of _e2_fileview_change_dir() thread-func
-	   In principle, another cd could have beein initiated while the current one
-	   is being processed, but such can be ignored here */
-	if (g_atomic_int_get (&rt->view->listcontrols.refresh_working)) //this is probably impossible here
-	{
-		printd (DEBUG, "defer cd until the current filelist refresh is finished");
-		if (rt->timer_id == 0)
-			rt->timer_id = g_timeout_add (300, (GSourceFunc)_e2p_thumbs_wait_to_refresh, rt);
-	}
-	else
-	{
-		OPENBGL
-		_e2p_thumbs_refresh_store (rt);
-		CLOSEBGL
-	}
-
+	_e2p_thumbs_update (rt, TRUE);
 	return TRUE;
 }
 /**
@@ -1012,9 +758,8 @@ static void _e2p_thumbs_menu_choose_filetype_action_cb (GtkMenuItem *item,
 			gtk_tree_model_get_iter (mdl, &iter, tp);
 			gtk_tree_path_free (tp);
 			gtk_tree_model_get (mdl, &iter, FILENAME, &name, -1);
-			//FIXME there's a small chance that the dir may have changed
-			//without syncing to the dialog content
-			thispath = e2_utils_strcat (rt->view->dir, name);
+			//not view->dir, that may have changed already
+			thispath = e2_utils_strcat (rt->path, name);
 			g_free (name);
 			qp = e2_command_quote_name (thispath, '\0');
 			g_free (thispath);
@@ -1051,20 +796,9 @@ static void _e2p_thumbs_unselect_all_cb (GtkMenuItem *widget, E2_ThumbDialogRunt
 */
 static void _e2p_thumbs_refresh_cb (GtkMenuItem *widget, E2_ThumbDialogRuntime *rt)
 {
-	if (g_atomic_int_get (&rt->view->listcontrols.refresh_working))
-	{
-		if (rt->timer_id == 0)
-			rt->timer_id = g_timeout_add (300, (GSourceFunc)_e2p_thumbs_wait_to_refresh, rt);
-	}
-	else if (!g_atomic_int_get (&rt->view->listcontrols.cd_working))
-	{
-//		NEEDCLOSEBGL
-		OPENBGL
-		_e2p_thumbs_refresh_store (rt);
-		CLOSEBGL
-//		NEEDOPENBGL
-	}
-	//if cd is happening already, ignore the refresh request
+	NEEDCLOSEBGL
+	_e2p_thumbs_update (rt, TRUE);
+	NEEDOPENBGL
 }
 /**
 @brief rotate selected thumbnails 90 degrees clockwise
@@ -1181,7 +915,8 @@ static void _e2p_thumbs_menu_filetype_actions (GtkWidget *menu,
 				_e2p_thumbs_menu_choose_filetype_action_cb, rt);
 		}
 		//some activation-code wants the command, from the menu item
-		g_object_set_data (G_OBJECT (menu_item), "action-cmd-key", s);
+		g_object_set_data_full (G_OBJECT (menu_item), "action-cmd-key",
+			g_strdup (s), g_free);
 
 		actions++;
 	}
@@ -1376,12 +1111,12 @@ Activation is triggered when <Enter> is pressed or when a double-click happens
 This causes the activated item to be opened
 @param iconview the widget where the activation happened
 @param path model path to the clicked item
-@param view data struct for the view to be worked on
+@param rt pointer to dialog data struct
 
 @return
 */
 static void _e2p_thumbs_item_activated_cb (GtkIconView *iconview,
-	GtkTreePath *tpath, ViewInfo *view)
+	GtkTreePath *tpath, E2_ThumbDialogRuntime *rt)
 {
 	printd (DEBUG, "callback: _e2p_thumbs_item_activated");
 	GtkTreeIter iter;
@@ -1389,13 +1124,16 @@ static void _e2p_thumbs_item_activated_cb (GtkIconView *iconview,
     if (gtk_tree_model_get_iter (model, &iter, tpath))
 	{
 		//get the activated item
-		gchar *localpath;
+		gchar *dlocal, *localpath;
 		FileInfo *info;
 		gtk_tree_model_get (model, &iter, FINFO, &info, -1);
-		localpath = e2_utils_dircat (view, info->filename, TRUE);
+		//not view->dir, that may have changed already
+		dlocal = F_FILENAME_TO_LOCALE (rt->path);
+		localpath = e2_utils_strcat (dlocal, info->filename);
+		F_FREE (dlocal, rt->path);
 		NEEDCLOSEBGL
 #ifdef E2_VFS
-		VPATH ddata = { localpath, view->spacedata };
+		VPATH ddata = { localpath, rt->view->spacedata };
 		e2_task_backend_open (&ddata, TRUE);
 #else
 		e2_task_backend_open (localpath, TRUE);
@@ -1538,6 +1276,38 @@ static void _e2p_thumbs_set_sortmenu_position (GtkMenu *menu, gint *x, gint *y,
 }
 #endif
 /**
+@brief close dialog and clean up
+Expects BGL closed
+@param rt pointer to data struct for the dialog, invalid after this
+
+@return
+*/
+static void _e2p_thumbs_close (E2_ThumbDialogRuntime *rt)
+{
+	e2_hook_unregister ((rt->view == &app.pane1.view) ?
+		&app.pane1.hook_change_dir : &app.pane2.hook_change_dir,
+		(HookFunc)_e2p_thumbs_change_dir_hook, rt, TRUE);
+	e2_hook_unregister (&rt->view->hook_refresh,
+		(HookFunc)_e2p_thumbs_refresh_hook, rt, TRUE);
+	g_signal_handlers_disconnect_by_func ((gpointer)rt->view->treeview,
+		_e2p_thumbs_destroy_cb, rt);
+	thumbslist = g_slist_remove (thumbslist, rt);
+
+	//the end of the selection here doesn't affect the filelist
+	g_signal_handlers_disconnect_by_func (G_OBJECT (rt->iconview),
+		_e2p_thumbs_selection_change_cb, rt);
+	//NOTE all bindings removed during destruction
+	gtk_widget_destroy (rt->dialog);
+
+	if (rt->loading)
+	{	//the thread will clean up
+		rt->closed = TRUE;
+		g_atomic_int_set (&rt->stop, 1);
+	}
+	else
+		_e2p_thumbs_free_runtime (rt);
+}
+/**
 @brief cleanup during the destruction of the view related to a dialog
 @param object UNUSED the view-related object being destroyed
 @param rt pointer to data struct for the dialog
@@ -1596,15 +1366,6 @@ static void _e2p_thumbs_response_cb (GtkDialog *dialog, gint response,
 		}
 			break;
 		default:
-			if (g_atomic_int_get (&rt->blocked))
-			{
-				if (response != GTK_RESPONSE_CANCEL)
-					break;
-					//TODO support a "cancel" UI and refresh-cancel-mechanism
-			}
-
-			if (rt->timer_id != 0)
-				g_source_remove (rt->timer_id);
 			NEEDCLOSEBGL
 #ifdef USE_GTK2_18
 			GtkAllocation alloc;
@@ -1615,29 +1376,8 @@ static void _e2p_thumbs_response_cb (GtkDialog *dialog, gint response,
 			window_width = rt->dialog->allocation.width;
 			window_height = rt->dialog->allocation.height;
 #endif
-			//NOTE all bindings removed during destruction
-
-			//to prevent leaks, ensure underlying store is not zapped with the dialog
-			g_object_ref (G_OBJECT (rt->store));
-			gtk_widget_destroy (rt->dialog);
+			_e2p_thumbs_close (rt);
 			NEEDOPENBGL
-			e2_hook_unregister ((rt->view == &app.pane1.view) ?
-				&app.pane1.hook_change_dir : &app.pane2.hook_change_dir,
-				(HookFunc)_e2p_thumbs_change_dir_hook, rt, TRUE);
-			e2_hook_unregister (&rt->view->hook_refresh,
-				(HookFunc)_e2p_thumbs_refresh_hook, rt, TRUE);
-
-			g_signal_handlers_disconnect_by_func ((gpointer)rt->view->treeview,
-				_e2p_thumbs_destroy_cb, rt);
-
-			thumbslist = g_slist_remove (thumbslist, rt);
-
-//			show_hidden = rt->show_hidden;	//backups for later use this session
-			//FIXME manage shared access to this list
-			rt->oldstores = g_slist_append (rt->oldstores, rt->store);
-			//NOTE crash if the plugin is unloaded before this cb happens !
-			g_idle_add ((GSourceFunc) _e2p_thumbs_clear_old_stores, rt->oldstores);
-			DEALLOCATE (E2_ThumbDialogRuntime, rt);
 			break;
 	}
 }
@@ -1645,33 +1385,25 @@ static void _e2p_thumbs_response_cb (GtkDialog *dialog, gint response,
 /**
 @brief establish and show icons view for contents of dir associated with @a view
 
-This is a thread function i.e. BGL open
+Expects BGL closed
 
 @param view data struct for file pane with which the iconview is to be associated
 
-@return NULL
+@return
 */
-static gpointer _e2p_thumbs_dialog_run (ViewInfo *view)
+static void _e2p_thumbs_dialog_run (ViewInfo *view)
 {
 	printd (DEBUG, "create images preview dialog");
-	E2_ThumbDialogRuntime *rt = ALLOCATE (E2_ThumbDialogRuntime);
-	CHECKALLOCATEDWARN (rt, return NULL;);
+	E2_ThumbDialogRuntime *rt = ALLOCATE0 (E2_ThumbDialogRuntime);
+	CHECKALLOCATEDWARN (rt, return;);
 
 	//create empty liststore framework for the dialog
 	rt->store = _e2p_thumbs_make_store ();
-	if (rt->store == NULL)
-	{
-		//FIXME warn user
-		DEALLOCATE (E2_ThumbDialogRuntime, rt);
-		return NULL;
-	}
 
 //	rt->show_hidden = show_hidden;	//before dialog is filled CHECKME use view->show_hidden ?
 	rt->replicate = TRUE;	//cause iconview selections to be replicated in related treeview
 	rt->sort_type = view->sort_column;
 	rt->sort_order = view->sort_order;
-	rt->filtercount = view->filtercount;
-	rt->blocked = 0;
 /* no need for this, before the store is initially filled
 	GtkTreeSortable *sortable = GTK_TREE_SORTABLE (rt->store);
 	gtk_tree_sortable_set_sort_func (sortable, FILENAME,
@@ -1682,12 +1414,9 @@ static gpointer _e2p_thumbs_dialog_run (ViewInfo *view)
 	rt->view = view;
 	rt->path = g_strdup (view->dir);
 	rt->clampset = e2_option_get ("thumb-scale");
-	rt->oldstores = NULL;
 
 	gchar *title = (view == &app.pane1.view) ? _("pane 1 images") : _("pane 2 images") ;
-	CLOSEBGL
 	rt->dialog = e2_dialog_create (title, NULL, (ResponseFunc)_e2p_thumbs_response_cb, rt, NULL);
-	OPENBGL
 
 	e2_dialog_set_negative_response (rt->dialog, GTK_RESPONSE_CLOSE); //override default
 
@@ -1773,7 +1502,7 @@ static gpointer _e2p_thumbs_dialog_run (ViewInfo *view)
 //	g_signal_connect_after (G_OBJECT (rt->iconview), "key-press-event",
 //		G_CALLBACK (_e2_treedlg_key_press_cb), rt);
 	g_signal_connect (G_OBJECT (rt->iconview), "item-activated",
-		G_CALLBACK (_e2p_thumbs_item_activated_cb), view);
+		G_CALLBACK (_e2p_thumbs_item_activated_cb), rt);
 	g_signal_connect (G_OBJECT (rt->iconview), "selection-changed",
 		G_CALLBACK (_e2p_thumbs_selection_change_cb), rt);
 
@@ -1860,24 +1589,8 @@ static gpointer _e2p_thumbs_dialog_run (ViewInfo *view)
 		STOCK_NAME_SORT_DESCENDING : STOCK_NAME_SORT_ASCENDING, NULL, NULL, NULL);
 
 	E2_BUTTON_CLOSE.showflags |= E2_BTN_DEFAULT; //set default button
-	e2_dialog_show (rt->dialog, app.main_window, E2_DIALOG_CLOSELOCK,
+	e2_dialog_show (rt->dialog, app.main_window, 0,
 		&E2_BUTTON_CLOSE, NULL);
-
-	//populate the actual data for the iconview, as soon as we can
-	gboolean busy =
-		g_atomic_int_get (&rt->view->listcontrols.refresh_working)
-	 || g_atomic_int_get (&rt->view->listcontrols.cd_working);
-	if (busy)
-		rt->timer_id = g_timeout_add_full (G_PRIORITY_HIGH, 100,
-			(GSourceFunc)_e2p_thumbs_wait_to_refresh, rt, NULL);
-	else
-	{
-		rt->timer_id = 0;
-		_e2p_thumbs_replace_store (rt);
-	}
-
-	//show and select the startup row corresponding to displayed dir
-//	_e2_treedlg_show_path (rt->view.dir, TRUE, rt);
 
 	e2_hook_register ((view == &app.pane1.view) ?
 		&app.pane1.hook_change_dir : &app.pane2.hook_change_dir,
@@ -1887,12 +1600,11 @@ static gpointer _e2p_thumbs_dialog_run (ViewInfo *view)
 
 	thumbslist = g_slist_prepend (thumbslist, rt);
 
-	return NULL;
+	//populate the actual data for the iconview, as soon as we can
+	_e2p_thumbs_update (rt, TRUE);
 }
 /**
-@brief show tree dialog action
-This creates a thread to produce the dialog, because the directories scan
-can be slow
+@brief show thumbnails dialog action
 
 @param from UNUSED the button, menu item etc which was activated
 @param art UNUSED action runtime data
@@ -1906,11 +1618,7 @@ static gboolean _e2p_thumbs_show_action (gpointer from, E2_ActionRuntime *art)
 	if (handle != NULL)
 	{
 		E2_PaneRuntime *rt = e2_pane_get_runtime (from, art->data, NULL);
-#ifdef USE_GLIB2_32
-		g_thread_unref (g_thread_new ("", (GThreadFunc) _e2p_thumbs_dialog_run, &rt->view));
-#else
-		g_thread_create ((GThreadFunc) _e2p_thumbs_dialog_run, &rt->view, FALSE, NULL);
-#endif
+		_e2p_thumbs_dialog_run (&rt->view);
 		return TRUE;
 	}
 	return FALSE;
@@ -2027,29 +1735,9 @@ Plugin *init_plugin (E2PInit mode)
 */
 gboolean clean_plugin (Plugin *p)
 {
-	if (thumbslist != NULL)
-	{	//clean up open dialog(s)
-		//we can't re-use the response cb as it has an idle cb which will be
-		//unavailable after the unload now underway
-		GSList *member;
-		for (member = thumbslist; member != NULL; member = member->next)
-		{
-			E2_ThumbDialogRuntime *rt = (E2_ThumbDialogRuntime *)member->data;
-			gtk_widget_destroy (rt->dialog);
-
-			e2_hook_unregister ((rt->view == &app.pane1.view) ?
-				&app.pane1.hook_change_dir : &app.pane2.hook_change_dir,
-				(HookFunc)_e2p_thumbs_change_dir_hook, rt, TRUE);
-			e2_hook_unregister (&rt->view->hook_refresh,
-				(HookFunc)_e2p_thumbs_refresh_hook, rt, TRUE);
-			g_signal_handlers_disconnect_by_func ((gpointer)rt->view->treeview,
-				_e2p_thumbs_destroy_cb, rt);
-
-			DEALLOCATE (E2_ThumbDialogRuntime, rt);
-		}
-		g_slist_free (thumbslist);
-		thumbslist = NULL;
-	}
+	//clean up open dialog(s)
+	while (thumbslist != NULL)
+		_e2p_thumbs_close ((E2_ThumbDialogRuntime *)thumbslist->data);
 
 #ifdef E2_TRANSIENTBINDINGS
 	gchar *category = g_strconcat (_C(17), ".",_C(11), ".", aname, NULL);	//_(general.dialogs.thumbs
@@ -2068,11 +1756,8 @@ gboolean clean_plugin (Plugin *p)
 		ret = e2_plugins_option_unregister ("thumb-scale");
 	if (ret)
 		ret = e2_plugins_option_unregister ("thumb-limit");
-	if (ret && handle != NULL)
-	{
-		gimp_thumbconnection_destroy (handle);
-		handle = NULL;
-	}
+	//NOTE handle remains, for any thread which is still loading an image and for
+	//the next use of the plugin
 
 	return ret;
 }

@@ -160,7 +160,7 @@ filelist.glob			O	select (with <Control> extra) items using rules similar to fil
 filelist.sort_by_ext	O	sort filelist by filename extension Arg may be 1 or 2 or missing
 filelist.retag			O	re-select any previously-logged item(s) now in a pane Arg may be 1 or 2 or missing
 filelist.selmatch       O   select items already selected in the other pane Arg may be 1 or 2 or missing
-filelist.thumbs			O	open thumbnails dialog for a pane Arg may be 1 or 2 or missing
+filelist.thumbnail		O	open thumbnails dialog for a pane Arg may be 1 or 2 or missing
 panes.compare			N	select items in active pane which are matched in inactive pane
 
 UI-RELATED "PSEUDO ACTIONS" which don't actually do anything
