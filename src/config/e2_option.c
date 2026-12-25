@@ -271,6 +271,8 @@ void e2_option_set_trash_dir (void)
 @brief dump all current configuration data and recreate it, with window content updates as appropriate
 This may be called from within a timer function, or manually
 It must not be run when e2_config_dialog_is_open(), as that uses the data
+Events are processed while the window is recreated, so this may be requested
+again before it's finished. Such a request is ignored.
 Probably needs BGL closed upon arrival here.
 @param reload TRUE to reload the config file before recreating config data
 @param recreate TRUE to recreate main window in accord with updated data,
@@ -280,6 +282,10 @@ Probably needs BGL closed upon arrival here.
 */
 void e2_option_refresh (gboolean reload, gboolean recreate)
 {
+	static gboolean busy = FALSE;	//only used with BGL closed
+	if (busy)
+		return;
+	busy = TRUE;
 	e2_option_disable_config_checks (); //block recursion
 	//this is the one option that we want to keep ...
 	gboolean advanced = e2_option_bool_get ("advanced-config");
@@ -332,6 +338,7 @@ void e2_option_refresh (gboolean reload, gboolean recreate)
 	e2_single_instance_sync ();
 
 	e2_option_enable_config_checks (); //unblock
+	busy = FALSE;
 }
 /**
 @brief disable checking for changed config file, if that is in effect

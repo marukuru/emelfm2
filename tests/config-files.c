@@ -476,6 +476,25 @@ static void check_reload (void)
 	check_date (FALSE, 4);
 }
 
+static gboolean reset_again (gpointer count)
+{
+	run_action (3, 43);	/* configure.default */
+	return (++*(guint *)count < 3);
+}
+
+/* The user may be too quick */
+static void check_nested (void)
+{
+	guint count = 0;
+	g_idle_add_full (G_PRIORITY_HIGH, reset_again, &count, NULL);
+	run_action (3, 43);
+	while (count < 3)
+		pump ();
+	g_assert_cmpint (e2_option_int_get ("command-line-history-max"), >, 0);
+	run_action (3, 43);
+	pump ();
+}
+
 /* Get the check item for an option in any menu */
 static GtkWidget *find_option_item (const gchar *option)
 {
@@ -946,6 +965,7 @@ static gboolean tick (gpointer data)
 		{"import", check_import},
 		{"reload", check_reload},
 		{"dialogs", check_dialogs},
+		{"nested", check_nested},
 		{"menus", check_menus},
 		{"renewal", check_renewal},
 		{"full", check_full},
