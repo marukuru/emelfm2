@@ -1,0 +1,437 @@
+/* The find plugin: what is found, and the course of a search */
+#include "emelfm2.h"
+#include "e2_action.h"
+#include "e2_cl_option.h"
+#include "e2_dialog.h"
+#include "e2_filestore.h"
+#include "e2_option.h"
+#include "e2_option_tree.h"
+#include "e2_plugins.h"
+#include <glib/gstdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static gint64 deadline;
+
+/* Expects BGL closed, like all functions here */
+static void pump (void)
+{
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	OPENBGL
+	g_usleep (2000);
+	CLOSEBGL
+}
+
+/* Stop with the text of the output pane */
+static void fail (gint line, const gchar *condition, const gchar *detail)
+{
+	GtkTextIter start, end;
+	gchar *text;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+	text = gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE);
+	g_error ("line %d: %s, %s, output:\n%s", line, condition, detail, text);
+}
+
+static const gchar *current = "start";
+#define CHECK(condition) do { if (!(condition)) fail (__LINE__, #condition, current); } while (0)
+#define WAIT_FOR(condition) do { \
+	deadline = g_get_monotonic_time () + 8 * G_TIME_SPAN_SECOND; \
+	while (!(condition)) \
+	{ \
+		if (g_get_monotonic_time () > deadline) \
+			fail (__LINE__, #condition, current); \
+		pump (); \
+	} } while (0)
+
+static gboolean busy (ViewInfo *view)
+{
+	return g_atomic_int_get (&view->listcontrols.cd_working)
+		|| g_atomic_int_get (&view->listcontrols.refresh_working);
+}
+
+static void configure (void)
+{
+	GtkTreeStore *store = GTK_TREE_STORE (e2_option_get_simple ("plugins")->ex.tree.model);
+	gtk_tree_store_clear (store);
+	gtk_tree_store_insert_with_values (store, NULL, NULL, -1,
+		LOAD_COL, TRUE, MENU_COL, TRUE, LABEL_COL, "", ICON_COL, "", TIP_COL, "",
+		FILE_COL, "e2p_find.so", PATH_COL, g_getenv ("E2_PLUGINS_DIR"), SIG_COL, "find", -1);
+	e2_plugins_update_configured ();
+}
+
+static GtkWidget *find_widget (GtkWidget *widget, const gchar *text, GType type)
+{
+	GtkWidget *found = NULL;
+	if (GTK_IS_LABEL (widget) && (g_str_has_suffix (text, "*") ?
+		!strncmp (gtk_label_get_text (GTK_LABEL (widget)), text, strlen (text) - 1):
+		!strcmp (gtk_label_get_text (GTK_LABEL (widget)), text)))
+		found = (type == GTK_TYPE_LABEL) ? widget : gtk_widget_get_ancestor (widget, type);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && found == NULL; child = child->next)
+			found = find_widget (child->data, text, type);
+		g_list_free (children);
+	}
+	return found;
+}
+
+/* The visible dialog which contains a text */
+static GtkWidget *find_dialog (const gchar *text)
+{
+	GList *windows = gtk_window_list_toplevels (), *item;
+	GtkWidget *found = NULL;
+	for (item = windows; item != NULL && found == NULL; item = item->next)
+		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data)
+			&& find_widget (item->data, text, GTK_TYPE_LABEL) != NULL)
+			found = item->data;
+	g_list_free (windows);
+	return found;
+}
+
+/* Is the display's lock available for others ? */
+static gpointer try_lock (gpointer data)
+{
+	CLOSEBGL
+	OPENBGL
+	g_atomic_int_set ((gint *) data, 1);
+	return NULL;
+}
+
+static void check_lock (void)
+{
+	static gint done;
+	g_atomic_int_set (&done, 0);
+	g_thread_unref (g_thread_new ("lock", try_lock, &done));
+	WAIT_FOR (g_atomic_int_get (&done));
+}
+
+static void close_window (GtkWidget *dialog)
+{
+	GdkEvent *event = gdk_event_new (GDK_DELETE);
+	event->any.window = g_object_ref (gtk_widget_get_window (dialog));
+	gtk_main_do_event (event);
+	gdk_event_free (event);
+}
+
+#define MAIN "Find items:"
+
+static GtkWidget *get_button (const gchar *text)
+{
+	GtkWidget *found = find_dialog (MAIN);
+	return (found != NULL) ? find_widget (found, text, GTK_TYPE_BUTTON) : NULL;
+}
+
+static GtkWidget *find_type (GtkWidget *widget, GType type, guint *index)
+{
+	GtkWidget *found = NULL;
+	if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type)
+		&& (type != GTK_TYPE_ENTRY || !GTK_IS_SPIN_BUTTON (widget)))
+		return ((*index)-- == 0) ? widget : NULL;
+	if (GTK_IS_CONTAINER (widget) && !(type == GTK_TYPE_ENTRY && GTK_IS_NOTEBOOK (widget)))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && found == NULL; child = child->next)
+			found = find_type (child->data, type, index);
+		g_list_free (children);
+	}
+	return found;
+}
+
+static GtkWidget *get_widget (GtkWidget *parent, GType type, guint index)
+{
+	GtkWidget *found = find_type (parent, type, &index);
+	CHECK (found != NULL);
+	return found;
+}
+
+/* The page of the notebook which has a certain label */
+static GtkWidget *get_page (const gchar *name)
+{
+	gint i;
+	GtkNotebook *book = GTK_NOTEBOOK (get_widget (find_dialog (MAIN), GTK_TYPE_NOTEBOOK, 0));
+	for (i = 0; i < gtk_notebook_get_n_pages (book); i++)
+	{
+		GtkWidget *page = gtk_notebook_get_nth_page (book, i);
+		if (!strcmp (gtk_notebook_get_tab_label_text (book, page), name))
+			return page;
+	}
+	fail (__LINE__, name, current);
+	return NULL;
+}
+
+static void set_option (GtkWidget *parent, const gchar *text, gboolean state)
+{
+	GtkWidget *button = find_widget (parent, text, GTK_TYPE_TOGGLE_BUTTON);
+	if (button == NULL)
+		fail (__LINE__, text, current);
+	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), state);
+}
+
+static void set_text (const gchar *page, guint index, const gchar *text)
+{
+	gtk_entry_set_text (GTK_ENTRY (get_widget (get_page (page), GTK_TYPE_ENTRY, index)), text);
+}
+
+/* The options are like "page/label|page/label" */
+static void set_options (const gchar *options)
+{
+	gchar **names = g_strsplit (options, "|", -1), **name;
+	for (name = names; *name != NULL; name++)
+		if (**name != '\0')
+		{
+			gchar *label = strchr (*name, '/');
+			*label++ = '\0';
+			set_option ((**name == '\0') ? find_dialog (MAIN) : get_page (*name), label, TRUE);
+		}
+	g_strfreev (names);
+}
+
+static void open_dialog (void)
+{
+	if (find_dialog (MAIN) == NULL)
+	{
+		OPENBGL
+		e2_action_run_simple_from ("command.detfind", NULL, app.main_window);
+		CLOSEBGL
+		WAIT_FOR (find_dialog (MAIN) != NULL && gtk_widget_get_mapped (find_dialog (MAIN)));
+		pump ();
+	}
+}
+
+static void close_dialog (void)
+{
+	if (find_dialog (MAIN) != NULL)
+		gtk_dialog_response (GTK_DIALOG (find_dialog (MAIN)), GTK_RESPONSE_CLOSE);
+	WAIT_FOR (find_dialog (MAIN) == NULL);
+}
+
+static gboolean is_idle (void)
+{
+	return find_dialog (MAIN) == NULL || gtk_widget_get_sensitive (get_button ("Find"));
+}
+
+static gchar *root (const gchar *name)
+{
+	return g_build_filename (g_getenv ("E2_FIND_TEST"), name, NULL);
+}
+
+static void run (const gchar *command)
+{
+	gint status = -1;
+	gchar *arguments[] = {"sh", "-ec", (gchar *) command, NULL};
+	CHECK (g_spawn_sync (g_getenv ("E2_FIND_TEST"), arguments, NULL, G_SPAWN_SEARCH_PATH,
+		NULL, NULL, NULL, NULL, &status, NULL));
+	if (status != 0)
+		fail (__LINE__, command, current);
+}
+
+/* Start with the default options for everything but the start directory */
+static void prepare (const gchar *directory)
+{
+	open_dialog ();
+	gtk_button_clicked (GTK_BUTTON (get_button ("Clear")));
+	set_option (find_dialog (MAIN), "in directory", TRUE);
+	gchar *path = root (directory);
+	gtk_entry_set_text (GTK_ENTRY (get_widget (find_dialog (MAIN), GTK_TYPE_ENTRY, 0)), path);
+	g_free (path);
+}
+
+static void start (void)
+{
+	gtk_text_buffer_set_text (app.tab.buffer, "", -1);
+	gtk_button_clicked (GTK_BUTTON (get_button ("Find")));
+	pump ();
+}
+
+static gint compare (gconstpointer a, gconstpointer b)
+{
+	return strcmp (*(const gchar **) a, *(const gchar **) b);
+}
+
+static gchar *get_output (void)
+{
+	GtkTextIter first, last;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &first, &last);
+	return gtk_text_buffer_get_text (app.tab.buffer, &first, &last, FALSE);
+}
+
+/* The sorted names of the items found, relative to the start directory, and other
+  messages with a ! before them */
+static gchar *get_found (const gchar *directory)
+{
+	GPtrArray *names = g_ptr_array_new_with_free_func (g_free);
+	gchar *text = get_output (), **lines = g_strsplit (text, "\n", -1), **line;
+	gchar *path = root (directory);
+	for (line = lines; *line != NULL; line++)
+	{
+		if (g_str_has_prefix (*line, path))
+			g_ptr_array_add (names, g_strdup (((*line)[strlen (path)] == '/') ?
+				*line + strlen (path) + 1 : "."));
+		else if (**line != '\0' && strcmp (*line, "-- end-of-output --"))
+			g_ptr_array_add (names, g_strconcat ("!", *line, NULL));
+	}
+	g_ptr_array_sort (names, compare);
+	g_ptr_array_add (names, NULL);
+	gchar *joined = g_strjoinv ("|", (gchar **) names->pdata);
+	g_ptr_array_free (names, TRUE);
+	g_strfreev (lines);
+	g_free (path);
+	g_free (text);
+	return joined;
+}
+
+/* Several differences are reported at once */
+static gboolean wrong;
+
+static void expect (const gchar *directory, const gchar *expected)
+{
+	start ();
+	WAIT_FOR (is_idle ());
+	gchar *found = get_found (directory);
+	if (strcmp (found, expected))
+	{
+		g_printerr ("%s: \"%s\" instead of \"%s\"\n", current, found, expected);
+		wrong = TRUE;
+	}
+	g_free (found);
+	check_lock ();
+}
+
+static gboolean opened (const gchar *name)
+{
+	gchar *path = root (name);
+	gboolean found = g_file_test (path, G_FILE_TEST_EXISTS);
+	g_free (path);
+	return found;
+}
+
+/* A search which lasts until it's stopped: grep waits for more of a file */
+static void check_course (void)
+{
+	guint i;
+	run ("mkdir course; cd course; for i in $(seq 300); do echo x > $i; done; "
+		"mkdir ../bin; printf '#!/bin/sh\\n: > \"$E2_FIND_TEST/started\"\\nexec sleep 300\\n' > ../bin/grep; "
+		"chmod 755 ../bin/grep");
+	gchar *path = g_strconcat (g_getenv ("E2_FIND_TEST"), "/bin:", g_getenv ("PATH"), NULL);
+	gchar *before = g_strdup (g_getenv ("PATH"));
+	for (i = 0; i < 6; i++)
+	{
+		static const gchar *names[] = {"stopping", "closing", "closing the window", "stopping at once",
+			"closing at once", "closing and opening again"};
+		current = names[i];
+		prepare ("course");
+		set_text ("content", 0, "x");
+		run ("rm -f started");
+		g_setenv ("PATH", path, TRUE);
+		start ();
+		if (i < 3 || i == 5)
+			WAIT_FOR (opened ("started"));
+		CHECK (!gtk_widget_get_sensitive (get_button ("Find")));
+		if (i == 0 || i == 3)
+		{
+			CHECK (gtk_widget_get_sensitive (get_button ("Stop")));
+			gtk_button_clicked (GTK_BUTTON (get_button ("Stop")));
+			WAIT_FOR (is_idle ());
+			CHECK (!gtk_widget_get_sensitive (get_button ("Stop")));
+		}
+		else
+		{
+			if (i == 2)
+				close_window (find_dialog (MAIN));
+			else
+				close_dialog ();
+			WAIT_FOR (find_dialog (MAIN) == NULL);
+			if (i == 5)
+				open_dialog ();
+		}
+		check_lock ();
+		g_setenv ("PATH", before, TRUE);
+	}
+	current = "after stopping";
+	prepare ("course");
+	set_text ("content", 0, "x");
+	set_text ("name", 0, "30?");
+	expect ("course", "300");
+
+	/* stopping while the results are being shown */
+	for (i = 0; i < 30; i++)
+	{
+		current = "stopping a fast search";
+		prepare ("course");
+		set_text ("name", 0, "*");
+		start ();
+		guint wait = i;
+		while (wait-- > 0)
+			pump ();
+		gtk_button_clicked (GTK_BUTTON (get_button ("Stop")));
+		WAIT_FOR (is_idle ());
+		check_lock ();
+	}
+	g_free (path);
+	g_free (before);
+}
+
+/* The choices are kept for the next dialog */
+static void check_remembered (void)
+{
+	current = "remembered choices";
+	prepare ("one");
+	set_options ("name/is like|type/fifo|size/more than");
+	set_text ("name", 0, "abc");
+	set_text ("size", 0, "12");
+	close_dialog ();
+	open_dialog ();
+	CHECK (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (find_widget (get_page ("name"), "is like", GTK_TYPE_TOGGLE_BUTTON))));
+	CHECK (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (find_widget (get_page ("type"), "fifo", GTK_TYPE_TOGGLE_BUTTON))));
+	CHECK (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (find_widget (get_page ("size"), "more than", GTK_TYPE_TOGGLE_BUTTON))));
+	CHECK (!strcmp (gtk_entry_get_text (GTK_ENTRY (get_widget (get_page ("name"), GTK_TYPE_ENTRY, 0))), "abc"));
+	CHECK (!strcmp (gtk_entry_get_text (GTK_ENTRY (get_widget (get_page ("size"), GTK_TYPE_ENTRY, 0))), "12"));
+	/* only one dialog at a time */
+	OPENBGL
+	e2_action_run_simple_from ("command.detfind", NULL, app.main_window);
+	CLOSEBGL
+	close_dialog ();
+}
+
+static const struct
+{
+	const gchar *name;
+	void (*run) (void);
+} checks[] =
+{
+	{"remembered", check_remembered},
+	{"course", check_course},
+};
+
+static gboolean tick (gpointer data)
+{
+	/* the start directories are cleared at the end of the deferred start tasks */
+	if (app.main_window == NULL || curr_view == NULL || e2_cl_options.pane1_path != NULL
+		|| busy (&app.pane1.view) || busy (&app.pane2.view))
+		return TRUE;
+	guint i;
+	const gchar *only = g_getenv ("E2_FIND_CHECK");
+	CLOSEBGL
+	configure ();
+	for (i = 0; i < G_N_ELEMENTS (checks); i++)
+		if (only == NULL || !strcmp (checks[i].name, only))
+		{
+			checks[i].run ();
+			close_dialog ();
+			if (wrong)
+				g_error ("wrong results");
+			g_print ("%s: checked\n", checks[i].name);
+		}
+	OPENBGL
+	g_print ("find checks passed\n");
+	e2_action_run_simple_from ("command.quit", NULL, app.main_window);
+	return FALSE;
+}
+
+__attribute__((constructor)) static void schedule (void)
+{
+	unsetenv ("LD_PRELOAD");
+	g_timeout_add (500, tick, NULL);
+}

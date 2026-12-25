@@ -58,6 +58,7 @@ tests/run-styles.sh
 tests/run-plugins.sh
 tests/run-unpack.sh
 tests/run-rename.sh
+tests/run-find.sh
 tests/run-editor.sh
 tests/run-config-files.sh
 tests/run-quick-search.sh

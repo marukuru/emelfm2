@@ -47,6 +47,9 @@ check tracker usage
 #include <fnmatch.h>
 #include <regex.h>
 #include <time.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/wait.h>
 #ifdef TM_IN_SYS_TIME
 # include <sys/time.h>
 #endif
@@ -189,8 +192,10 @@ typedef struct _E2P_FindTargets
 #ifdef E2_VFS
 	GError **operr;
 #endif
-	pthread_t findID;
-	gboolean aborted;	//TRUE after STOP button clicked
+	struct _E2_FindDialogRuntime *rt;	//the dialog, NULL after that's closed, only
+		//for use with BGL closed
+	gint aborted;	//TRUE after the search is stopped or its dialog is closed,
+		//set and checked by g_atomic_int_...()
 } findtargets;
 
 typedef struct _E2P_Spinners
@@ -390,8 +395,7 @@ static gchar *periods[PERIODCOUNT] =
 	N_("years")
 };
 
-//mutex to prevent racing when dialog is closed
-pthread_mutex_t find_mutex;
+//data for the dialog, if that's open, like all data in there only used with BGL closed
 static E2_FindDialogRuntime *find_rt;
 static local_dt current;
 static gboolean nocacheflags;
@@ -406,8 +410,7 @@ static GList *strings = NULL;
 
 static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	findtargets *data);
-static gpointer _e2p_find_dofind (E2_FindDialogRuntime *rt);
-static void _e2p_find_cleanfind (E2_FindDialogRuntime *rt);
+static gpointer _e2p_find_dofind (findtargets *fdata);
 static void _e2p_find_make_name_tab (GtkWidget *notebook, E2_FindDialogRuntime *rt);
 static void _e2p_find_make_size_tab (GtkWidget *notebook, E2_FindDialogRuntime *rt);
 #ifdef MIMEFIND
@@ -738,6 +741,53 @@ static gboolean _e2p_find_fuzzy_match (gchar *haystack, gchar *needle, gint need
 	return (similarity >= E2_ENOUGHLIKE);
 }
 /**
+@brief determine whether the content of @a localpath matches the pattern in @a data
+This runs grep(1), which is killed if the search is stopped
+@param localpath absolute localised path of an item
+@param data ptr to search parameters
+
+@return TRUE if there is a match
+*/
+static gboolean _e2p_find_grep (VPATH *localpath, findtargets *data)
+{
+	GPid pid;
+	gint fd, status;
+	GError *error = NULL;
+	//CHECKME is localising the UTF-8 UI string sufficient ?
+	gchar *pattern = e2_utf8_to_locale (data->contenttarget);
+	gchar *argv[] = { "grep", (data->content_anycase) ? "-qEiszZ" : "-qEszZ",
+		"-d", "skip", "-D", "skip", "-e", pattern, "--", (gchar *) VPCSTR (localpath), NULL };
+	gboolean started = g_spawn_async_with_pipes (NULL, argv, NULL,
+		G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDERR_TO_DEV_NULL,
+		NULL, NULL, &pid, NULL, &fd, NULL, &error);
+	g_free (pattern);
+	if (!started)
+	{	//it would be the same for all other items
+		g_atomic_int_set (&data->aborted, TRUE);
+		CLOSEBGL
+		e2_output_print_error (error->message, FALSE);
+		OPENBGL
+		g_error_free (error);
+		return FALSE;
+	}
+
+	//there's no output, so this is just for waiting until the command ends
+	struct pollfd ended = { fd, POLLIN, 0 };
+	while (!g_atomic_int_get (&data->aborted))
+	{
+		gint result = poll (&ended, 1, 100);
+		if (result > 0 || (result == -1 && errno != EINTR))
+			break;
+	}
+	if (g_atomic_int_get (&data->aborted))
+		kill (pid, SIGKILL);
+	close (fd);
+	pid_t waited;
+	while ((waited = waitpid (pid, &status, 0)) == -1 && errno == EINTR);
+	g_spawn_close_pid (pid);
+	return (waited == pid && WIFEXITED (status) && WEXITSTATUS (status) == 0);
+}
+/**
 @brief determine whether @a localpath matches all relevant search paramters in @a data
 Uses file(1) to get mime string, uses grep(1) to check content
 The path of each item that passes all tests is printed
@@ -1055,34 +1105,11 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 #endif
 	}
 
-	if (data->contentop != ISNA)
-	{
-		const gchar *tmp3 = (data->content_anycase) ? "i":"";
-		//CHECKME is localising the UTF-8 UI string sufficient ?
-		gchar *local = e2_utf8_to_locale (data->contenttarget);
-		gchar *tmp4 = g_shell_quote (local);
-		g_free (local);
-		gchar *qp = g_shell_quote (VPCSTR (localpath));
-		gchar *command = g_strdup_printf (
-			"grep -El%ssZ -d skip -D skip -e %s %s", tmp3, tmp4, qp);
-		g_free (tmp4);
-		g_free (qp);
-		gpointer output;
-		if (e2_fs_get_command_output (command, &output))
-		{
-			g_free (command);
-			//this will probably always succeed, mismatches should be failed commands
-			matched = (*(gchar *)output != '\0');
-			g_free (output);
-			if (!matched)
-				return FALSE;
-		}
-		else
-		{
-			g_free (command);
-			return FALSE;
-		}
-	}
+	if (data->contentop != ISNA && !_e2p_find_grep (localpath, data))
+		return FALSE;
+
+	if (g_atomic_int_get (&data->aborted))
+		return FALSE;	//no more messages after that
 
 	gchar *utf = F_FILENAME_FROM_LOCALE (VPSTR(localpath));
 	CLOSEBGL
@@ -1092,41 +1119,29 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 
 	return TRUE;
 }
-/* *
+/**
 @brief cleanup find parameters in @a data, and @a data itself
-This grabs find_mutex lock
-@param data ptr to search parameters data struct, may be NULL
+
+@param data ptr to search parameters data struct
 
 @return
 */
-/* now inline
 static void _e2p_find_clear_match_data (findtargets *data)
 {
-	pthread_mutex_lock (&find_mutex);
-	if (data != NULL)
-	{
-		if (data->nametarget != NULL)
-			g_free (data->nametarget);
-		if (data->nameop == REGX)
-			regfree (&data->compiledname);
+	g_free (data->nametarget);
+	if (data->nameop == REGX)
+		regfree (&data->compiledname);
 #ifdef MIMEFIND
-		if (data->mimetarget != NULL)
-			g_free (data->mimetarget);
+	g_free (data->mimetarget);
 #endif
-		if (data->contenttarget != NULL)
-			g_free (data->contenttarget);
-	//	if (data->contentop == REGX)
-	//		regfree (&data.compiledcontent);
+	g_free (data->contenttarget);
 #ifdef E2_VFS
-		g_free (VPSTR(data->sdata));
+	g_free (VPSTR(&data->sdata));
 #else
-		g_free (data->localstartpath);
+	g_free (data->localstartpath);
 #endif
-		DEALLOCATE (findtargets, data);
-	}
-	pthread_mutex_unlock (&find_mutex);
+	DEALLOCATE (findtargets, data);
 }
-*/
 /**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
 
@@ -2117,8 +2132,8 @@ Error messages expect BGL open
 static E2_TwResult _e2p_find_twcb (VPATH *localpath,
 	const struct stat *statptr, E2_TwStatus status, findtargets *user_data)
 {
-	if (user_data->aborted)
-		return E2TW_STOP;	//probably irrelevant now, with thread cancellation
+	if (g_atomic_int_get (&user_data->aborted))
+		return E2TW_STOP;
 
 	E2_TwResult retval;
 	E2_ERR_DECLARE
@@ -2201,8 +2216,8 @@ static E2_TwResult _e2p_find_twcb (VPATH *localpath,
 		E2_ERR_CLEAR
 #endif
 
-	if (user_data->aborted)
-		return E2TW_STOP;	//probably irrelevant now, with thread cancellation
+	if (g_atomic_int_get (&user_data->aborted))
+		return E2TW_STOP;
 //	if (retval & E2TW_SKIPSUB)
 //		user_data->continued_after_problem = TRUE;
 	if (retval & E2TW_FIXME)
@@ -2242,27 +2257,9 @@ static gboolean _e2p_find_key_press_cb (GtkWidget *entry, GdkEventKey *event,
 	return FALSE;
 }
 /**
-@brief idle-callack for deferred cleanup of runtime data
-
-@param rt pointer to data to be cleaned
-
-@return FALSE after cleanup has been done
-*/
-static gboolean _e2p_find_deferclean (E2_FindDialogRuntime *rt)
-{
-	if (rt->matchdata != NULL)	//search thread still going
-	{
-		usleep (50000);
-		return TRUE;
-	}
-	DEALLOCATE (E2_FindDialogRuntime, rt);
-	return FALSE;
-}
-/**
 @brief cleanup after cancel button is pressed. or window has been closed
 Dialog destruction requires BGL closed upon arrival here
-Note that when closing the dialog during a running search, this func can
-operate in parallel with _e2p_find_cleanfind()
+A running search is stopped, its thread cleans up its own data
 @param widget clicked button, UNUSED
 @param rt ptr to dialog data struct
 
@@ -2316,18 +2313,14 @@ static void _e2p_find_quit_cb (GtkWidget *widget, E2_FindDialogRuntime *rt)
 		}
 		g_slist_free (rt->groups);
 	}
-	pthread_mutex_lock (&find_mutex);
-	if (GTK_IS_WIDGET (rt->dialog))	//maybe the dialog window has been closed already
-		gtk_widget_destroy (rt->dialog);
-	if (rt->matchdata == NULL)	//search thread has finished cleaning up
-	{
-		DEALLOCATE (E2_FindDialogRuntime, rt);
+	if (rt->matchdata != NULL)
+	{	//a search is in progress
+		g_atomic_int_set (&rt->matchdata->aborted, TRUE);
+		rt->matchdata->rt = NULL;
 	}
-	else
-		g_idle_add ((GSourceFunc) _e2p_find_deferclean, rt);	//cleanup later
-//	rt = NULL;	useless
+	gtk_widget_destroy (rt->dialog);
+	DEALLOCATE (E2_FindDialogRuntime, rt);
 	find_rt = NULL;
-	pthread_mutex_unlock (&find_mutex);
 //	gtk_widget_grab_focus (curr_view->treeview);
 	NEEDOPENBGL
 }
@@ -2348,16 +2341,6 @@ static void _e2p_find_response_cb (GtkDialog *dialog, gint response, E2_FindDial
 		case GTK_RESPONSE_CLOSE:
 		case GTK_RESPONSE_DELETE_EVENT:
 		case GTK_RESPONSE_NONE:
-			NEEDCLOSEBGL
-			pthread_mutex_lock (&find_mutex);
-			//cancel running search, if any, no buttons update
-			if (rt->matchdata != NULL)
-			{	//a search is in progress
-				rt->matchdata->aborted = TRUE;	//probably irrelevant now, with thread cancellation
-				pthread_cancel (rt->matchdata->findID);
-			}
-			pthread_mutex_unlock (&find_mutex);
-			NEEDOPENBGL
 			_e2p_find_quit_cb (NULL, rt);	//cleanup rt data
 		default:
 			break;
@@ -2576,23 +2559,19 @@ static void _e2p_find_clear_find_cb (GtkWidget *w, E2_FindDialogRuntime *rt)
 	NEEDOPENBGL
 }
 /**
-@brief revert dialog widgets ready for a new search
-Expects BGL open on arrival here
+@brief change dialog widgets when a search begins or ends
+Expects BGL closed on arrival here
 @param rt ptr to dialog data struct
+@param searching TRUE when a search begins
 
 @return
 */
-static void _e2p_find_reset_widgets (E2_FindDialogRuntime *rt)
+static void _e2p_find_set_searching (E2_FindDialogRuntime *rt, gboolean searching)
 {
-	if (GTK_IS_WIDGET (rt->dialog))	//sometimes we're cleaning up after a close-button click
-	{
-		CLOSEBGL
-		e2_dialog_set_cursor (rt->dialog, GDK_LEFT_PTR);
-		gtk_widget_set_sensitive (rt->help_button, TRUE);
-		gtk_widget_set_sensitive (rt->start_button, TRUE);
-		gtk_widget_set_sensitive (rt->stop_button, FALSE);
-		OPENBGL
-	}
+	e2_dialog_set_cursor (rt->dialog, (searching) ? GDK_WATCH : GDK_LEFT_PTR);
+	gtk_widget_set_sensitive (rt->help_button, !searching);
+	gtk_widget_set_sensitive (rt->start_button, !searching);
+	gtk_widget_set_sensitive (rt->stop_button, searching);
 }
 /**
 @brief callback for find button click
@@ -2600,7 +2579,7 @@ static void _e2p_find_reset_widgets (E2_FindDialogRuntime *rt)
 Parses the selected options and initiates search in a separate thread
 
 @param button clicked widget
-@param rt ptr to search dialog data struct (in case of a bad race, rt could be NULL)
+@param rt ptr to search dialog data struct
 
 @return
 */
@@ -2610,12 +2589,8 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 	gchar *dlocal;
 	findtargets data;
 
-	pthread_mutex_lock (&find_mutex);
-	if (rt == NULL)
-	{
-		pthread_mutex_unlock (&find_mutex);
-		return;
-	}
+	if (rt->matchdata != NULL)
+		return;	//a search is in progress
 
 	NEEDCLOSEBGL
 	//setup search parameters
@@ -2637,7 +2612,6 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 		)
 	{
 		NEEDOPENBGL
-		pthread_mutex_unlock (&find_mutex);
 		return;
 	}
 
@@ -2718,24 +2692,29 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 	else
 		data.searchdepth = 1;
 
-	pthread_mutex_unlock (&find_mutex);
-	rt->matchdata = ALLOCATE (findtargets);
-	CHECKALLOCATEDWARN (rt->matchdata, g_free (dlocal);return;)
-	*rt->matchdata = data;	//save data for use while searching
-	gtk_widget_set_sensitive (rt->help_button, FALSE);
-	gtk_widget_set_sensitive (rt->start_button, FALSE);
-	gtk_widget_set_sensitive (rt->stop_button, TRUE);
-	e2_dialog_set_cursor (rt->dialog, GDK_WATCH);
-
-	NEEDOPENBGL
+	findtargets *fdata = ALLOCATE (findtargets);
+	CHECKALLOCATEDWARN (fdata, g_free (dlocal);return;)
+	*fdata = data;	//save data for use while searching
+	fdata->rt = rt;
 
 	//do it - separate thread allows the search to proceed without blocking the UI
+	pthread_t findID;
 	pthread_attr_t attr;
 	pthread_attr_init (&attr);
 	pthread_attr_setdetachstate (&attr, PTHREAD_CREATE_DETACHED);
-	pthread_create (&rt->matchdata->findID, &attr,
-		(gpointer(*)(gpointer))_e2p_find_dofind, rt);
+	if (pthread_create (&findID, &attr,
+		(gpointer(*)(gpointer))_e2p_find_dofind, fdata) == 0)
+	{
+		rt->matchdata = fdata;
+		_e2p_find_set_searching (rt, TRUE);
+	}
+	else
+	{
+		_e2p_find_clear_match_data (fdata);
+		e2_output_print_error (_("Cannot create thread to run task"), FALSE);
+	}
 	pthread_attr_destroy (&attr);
+	NEEDOPENBGL
 }
 /**
 @brief helper function to perform searching
@@ -2809,20 +2788,13 @@ static void _e2p_find_work (findtargets *fdata)
 /**
 @brief thread function to perform search
 Uses grep and/or ?? for mimetype, content
-@param rt ptr to search dialog data struct (in case of a bad race, rt could be NULL)
+@param fdata ptr to search parameters, which are freed here
 
 @return NULL
 */
-static gpointer _e2p_find_dofind (E2_FindDialogRuntime *rt)
+static gpointer _e2p_find_dofind (findtargets *fdata)
 {
-	if (rt == NULL)
-		return NULL;
-
-	pthread_cleanup_push ((gpointer)_e2p_find_cleanfind, (gpointer)rt);
-	pthread_setcanceltype (PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
-
-	findtargets *fdata = rt->matchdata;	//get a copy in case rt goes during search
 
 	//is this a search in trash ?
 	//could also re-check SEARCH_SUBDIRS_P flag but that's static
@@ -2872,54 +2844,15 @@ static gpointer _e2p_find_dofind (E2_FindDialogRuntime *rt)
 
 	CLOSEBGL
 	e2_output_print_end (&app.tab, FALSE);
+	if (fdata->rt != NULL)
+	{	//the dialog is still open
+		fdata->rt->matchdata = NULL;
+		_e2p_find_set_searching (fdata->rt, FALSE);
+	}
 	OPENBGL
-	_e2p_find_reset_widgets (rt);	//if thread not aborted, get the buttons etc back to normal
-
-	pthread_cleanup_pop (1);	//cleanup match data
+	_e2p_find_clear_match_data (fdata);
 
 	return NULL;
-}
-/**
-@brief end-of-thread function to cleanup match data
-Note that when closing the dialog during a running search, this func can
-operate in parallel with _e2p_find_quit_cb()
-@param rt ptr to search dialog data struct (in case of a bad race, rt could be NULL)
-
-@return
-*/
-static void _e2p_find_cleanfind (E2_FindDialogRuntime *rt)
-{
-	printd (DEBUG, "cleanup after find thread finish");
-	pthread_mutex_lock (&find_mutex);
-	if (rt != NULL)
-	{	//dialog not closed during the search
-		//clear data ptr ASAP, minimise misuse of data by cleanup function
-		findtargets *fdata = rt->matchdata;
-		rt->matchdata = NULL;
-//		_e2p_find_clear_match_data (fdata);
-		if (fdata != NULL)
-		{
-			if (fdata->nametarget != NULL)
-				g_free (fdata->nametarget);
-			if (fdata->nameop == REGX)
-				regfree (&fdata->compiledname);
-#ifdef MIMEFIND
-			if (fdata->mimetarget != NULL)
-				g_free (fdata->mimetarget);
-#endif
-			if (fdata->contenttarget != NULL)
-				g_free (fdata->contenttarget);
-		//	if (fdata->contentop == REGX)
-		//		regfree (&fdata->compiledcontent);
-#ifdef E2_VFS
-			g_free (VPSTR(&fdata->sdata));
-#else
-			g_free (fdata->localstartpath);
-#endif
-			DEALLOCATE (findtargets, fdata);
-		}
-	}
-	pthread_mutex_unlock (&find_mutex);
 }
 /**
 @brief callback for stop find button click
@@ -2931,16 +2864,9 @@ static void _e2p_find_cleanfind (E2_FindDialogRuntime *rt)
 */
 static void _e2p_find_stop_find_cb (GtkWidget *w, E2_FindDialogRuntime *rt)
 {
-	pthread_mutex_lock (&find_mutex);
+	//the widgets are changed when the search has really ended
 	if (rt->matchdata != NULL)
-	{	//a search is in progress
-		rt->matchdata->aborted = TRUE;	//probably irrelevant now, with thread cancellation
-		pthread_cancel (rt->matchdata->findID);
-	}
-	NEEDOPENBGL
-	_e2p_find_reset_widgets (rt);
-	NEEDCLOSEBGL
-	pthread_mutex_unlock (&find_mutex);
+		g_atomic_int_set (&rt->matchdata->aborted, TRUE);
 }
 /**
 @brief callback for help button
@@ -4182,16 +4108,13 @@ either displayed filelist
 static gboolean _e2p_find_dialog_create (gpointer from, E2_ActionRuntime *art)
 {
 	//because we use static var's, check if there is already a config dialog opened
-	pthread_mutex_lock (&find_mutex);
 	if (find_rt != NULL)
 	{
 		gtk_window_present (GTK_WINDOW (find_rt->dialog));
-		pthread_mutex_unlock (&find_mutex);
 		return TRUE;
 	}
 	//init runtime object
 	find_rt = ALLOCATE (E2_FindDialogRuntime);
-	pthread_mutex_unlock (&find_mutex);
 	CHECKALLOCATEDWARN (find_rt, return FALSE;)
 	find_rt->groups = NULL;
 	find_rt->matchdata = NULL;	//for cleanups before any search is run
@@ -4321,18 +4244,6 @@ Plugin *init_plugin (E2PInit mode)
 	for (i = 0; i < ACTIVE_TRACKER_SERVICES; i++)
 		object_names [i] = gettext (object_names[i]);
 #endif
-
-	//setup mutex to protect threaded access to find data, once only as a search
-	//may still be running when this plugin is loaded again
-	static gboolean mutex_ready = FALSE;
-	if (!mutex_ready)
-	{
-		pthread_mutexattr_t attr;
-		pthread_mutexattr_init (&attr);
-		pthread_mutexattr_settype (&attr, PTHREAD_MUTEX_RECURSIVE);
-		pthread_mutex_init (&find_mutex, &attr);
-		mutex_ready = TRUE;
-	}
 
 	PLUGINIT_ONE_END
 }
