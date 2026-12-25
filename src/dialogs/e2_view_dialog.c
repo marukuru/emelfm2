@@ -2112,15 +2112,7 @@ static gboolean _e2_view_dialog_reviewQ (E2_ActionTaskData *qed)
 		if (*viewer != '\0')
 		{
 			gchar *utf = F_FILENAME_FROM_LOCALE (localpath);
-			gchar *command = e2_utils_replace_name_macros (viewer, utf);
-			if (command == viewer)	//no replacement of macro in viewer
-			{
-//tag E2_BADQUOTES
-				//CHECKME may be bad if a file.view action is supplied
-				gchar *qp = e2_utils_quote_string (utf);
-				command = g_strconcat (viewer, " ", qp, NULL);
-				g_free (qp);
-			}
+			gchar *command = e2_utils_get_item_command (viewer, utf);
 			gint res = e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, curr_view->treeview
 #ifdef E2_COMMANDQ
 			, TRUE

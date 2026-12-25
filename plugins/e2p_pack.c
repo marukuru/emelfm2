@@ -28,6 +28,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include "e2_plugins.h"
 #include "e2_dialog.h"
 #include "e2_command.h"
+#include "e2_command_quoting.h"
 #include "e2_task.h"
 #include "e2_filestore.h"
 
@@ -153,8 +154,7 @@ decompress UNICODE: 7za x archive.7z -odirname -aoa
 
 		if (flag)
 		{
-//tag E2_BADQUOTES
-			gchar *qp = e2_utils_quote_string (full_name);
+			gchar *qp = e2_command_quote_name (full_name, '\0');
 			gchar *command = g_strdup_printf (cmd_str [pkg_type], qp);
 			g_free (qp);
 //			e2_filestore_disable_one_refresh (PANEACTIVE);	//prevent changes to selected item data

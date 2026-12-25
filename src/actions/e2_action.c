@@ -1146,7 +1146,7 @@ void e2_actions_init (void)
 
 		{ g_strconcat(_A(3),".",_C(34),NULL), e2_plugins_configure, FALSE, E2_ACTION_TYPE_ITEM, 0, },
 		{ g_strdup(_A(20)), _e2_action_custom_command, TRUE, E2_ACTION_TYPE_ITEM,
-			E2_ACTION_EXCLUDE_GENERAL, },
+			E2_ACTION_EXCLUDE_GENERAL | E2_ACTION_INCLUDE_COMMAND, },
 		{ g_strconcat(_A(17),".",_A(118),NULL), _e2_action_do_toggle, TRUE, E2_ACTION_TYPE_TOGGLE,
 			E2_ACTION_EXCLUDE_ACCEL | E2_ACTION_EXCLUDE_TOGGLE, },
 		{ g_strconcat(_A(17),".",_A(119),NULL), _e2_action_do_toggle, TRUE, E2_ACTION_TYPE_TOGGLE,

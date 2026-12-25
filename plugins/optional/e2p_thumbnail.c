@@ -49,6 +49,7 @@ DnD ?
 # include "gimpthumb.c"
 #endif
 #include "e2_context_menu.h"
+#include "e2_command_quoting.h"
 #include "e2_filestore.h"
 #include "e2_task.h"
 #include "e2_filetype.h"
@@ -1014,8 +1015,7 @@ static void _e2p_thumbs_menu_choose_filetype_action_cb (GtkMenuItem *item,
 			//without syncing to the dialog content
 			thispath = e2_utils_strcat (rt->view->dir, name);
 			g_free (name);
-//tag E2_BADQUOTES
-			qp = e2_utils_quote_string (thispath);
+			qp = e2_command_quote_name (thispath, '\0');
 			g_free (thispath);
 			g_string_append_printf (command, " %s", qp);
 			g_free (qp);

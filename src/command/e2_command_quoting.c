@@ -3,6 +3,7 @@
 #include "emelfm2.h"
 #include "e2_command_quoting.h"
 #include "e2_utf8.h"
+#include "e2_utils.h"
 
 struct _E2_CommandQuotes
 {
@@ -154,8 +155,9 @@ gchar *e2_command_quotes_protect (const gchar *text, E2_CommandQuotes **quotes,
 gchar *e2_command_quotes_restore (E2_CommandQuotes *quotes, const gchar *text,
 	E2_CommandQuoteMode mode)
 {
+	gboolean utf = mode == E2_COMMAND_QUOTE_ORIGINAL || mode == E2_COMMAND_QUOTE_PLAIN;
 	if (quotes == NULL)
-		return mode == E2_COMMAND_QUOTE_ORIGINAL ? g_strdup (text) : D_FILENAME_TO_LOCALE (text);
+		return utf ? g_strdup (text) : D_FILENAME_TO_LOCALE (text);
 	gboolean parsed = mode == E2_COMMAND_QUOTE_ARGUMENT;
 	gchar *prefix = g_strconcat (parsed ? "" : "'", quotes->prefix, NULL);
 	GString *out = g_string_new (NULL);
@@ -167,12 +169,20 @@ gchar *e2_command_quotes_restore (E2_CommandQuotes *quotes, const gchar *text,
 		if (end == match + strlen (prefix) || *end != '_'
 			|| (!parsed && end[1] != '\'') || index >= quotes->source->len)
 			break;
-		if (mode == E2_COMMAND_QUOTE_ORIGINAL) g_string_append_len (out, p, match - p);
+		if (utf) g_string_append_len (out, p, match - p);
 		else append_native (out, p, match - p);
 		if (mode == E2_COMMAND_QUOTE_ORIGINAL)
 			g_string_append (out, g_ptr_array_index (quotes->source, index));
 		else if (parsed)
 			g_string_append (out, g_ptr_array_index (quotes->bytes, index));
+		else if (mode == E2_COMMAND_QUOTE_PLAIN)
+		{
+			gchar *name = D_FILENAME_FROM_LOCALE (g_ptr_array_index (quotes->bytes, index));
+			gchar *literal = e2_utils_quote_string (name);
+			g_string_append (out, literal);
+			g_free (literal);
+			g_free (name);
+		}
 		else
 		{
 			gchar *literal = g_shell_quote (g_ptr_array_index (quotes->bytes, index));
@@ -181,7 +191,7 @@ gchar *e2_command_quotes_restore (E2_CommandQuotes *quotes, const gchar *text,
 		}
 		p = end + (parsed ? 1 : 2);
 	}
-	if (mode == E2_COMMAND_QUOTE_ORIGINAL) g_string_append (out, p);
+	if (utf) g_string_append (out, p);
 	else append_native (out, p, strlen (p));
 	g_free (prefix);
 	return g_string_free (out, FALSE);
@@ -194,4 +204,55 @@ void e2_command_quotes_free (E2_CommandQuotes *quotes)
 	g_ptr_array_free (quotes->source, TRUE);
 	g_ptr_array_free (quotes->bytes, TRUE);
 	g_free (quotes);
+}
+
+gchar e2_command_open_quote (const gchar *text)
+{
+	gchar quote = '\0';
+	for (const gchar *p = text; *p != '\0'; p++)
+	{
+		if (*p == '\\' && quote != '\'' && p[1] != '\0') p++;
+		else if (quote != '\0') { if (*p == (quote == '$' ? '\'' : quote)) quote = '\0'; }
+		else if (*p == '$' && p[1] == '\'') { quote = '$'; p++; }
+		else if (*p == '\'' || *p == '"') quote = *p;
+	}
+	return quote;
+}
+
+gchar *e2_command_quote_name (const gchar *name, gchar context)
+{
+	const gchar *p;
+	GString *out;
+	if (context == '"') //these quotes end and restart the surrounding ones
+		return e2_utils_quote_string (name);
+	if (context == '\'')
+	{
+		//probably the argument of a shell or terminal, so quote for that
+		out = g_string_new ("\"");
+		for (p = name; *p != '\0'; p++)
+		{
+			if (*p == '\'') { g_string_append (out, "'\\''"); continue; }
+			if (strchr ("\"$`\\", *p) != NULL) g_string_append_c (out, '\\');
+			g_string_append_c (out, *p);
+		}
+		g_string_append_c (out, '"');
+		return g_string_free (out, FALSE);
+	}
+	for (p = name; *p != '\0'; p++)
+		if (strchr ("\"$%`\\", *p) != NULL || g_ascii_iscntrl (*p)) break;
+	if (*p == '\0' && *name != '~')
+		return g_strconcat ("\"", name, "\"", NULL);
+	out = g_string_new ("$'");
+	for (p = name; *p != '\0'; p++)
+	{
+		if (g_ascii_iscntrl (*p))
+			g_string_append_printf (out, "\\%03o", (guint)*p);
+		else
+		{
+			if (*p == '\'' || *p == '\\') g_string_append_c (out, '\\');
+			g_string_append_c (out, *p);
+		}
+	}
+	g_string_append_c (out, '\'');
+	return g_string_free (out, FALSE);
 }

@@ -2613,6 +2613,7 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 
 	E2_Action *action = e2_action_check (command1);
 	gboolean command_is_action = (action != NULL);
+	gboolean arg_is_command = command_is_action && (action->exclude & E2_ACTION_INCLUDE_COMMAND);
 	if (command_is_action)
 	{
 		if (action->exclude & E2_ACTION_EXCLUDE_ACCEL)
@@ -2770,7 +2771,7 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 	//expand macros, if wanted
 	if (expand_macros)
 	{
-		command2 = e2_utils_expand_macros (command1, NULL);
+		command2 = e2_utils_expand_command_macros (command1, NULL);
 		if (command2 == NULL)
 		{
 			e2_output_print_error (_("Failed to expand macros"), FALSE); //current tab
@@ -2784,6 +2785,12 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 		}
 		g_free (command1);
 		command1 = command2;
+		//names of items can be ANSI-C quoted arguments
+		if (!_e2_command_protect_quotes (&command1, &quotes))
+		{
+			result = 1;
+			goto cleanup;
+		}
 	}
 
 	//replace ~ and $variable[s]
@@ -3056,9 +3063,6 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 	}
 	else if (command_is_action)
 	{
-		freeme = command1;
-		command1 = e2_command_quotes_restore (quotes, freeme, E2_COMMAND_QUOTE_ORIGINAL);
-		g_free (freeme);
 		gchar *gap = e2_utils_find_whitespace (command1);
 		if (gap != NULL)
 		{
@@ -3076,9 +3080,12 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 					command2 = gap;
 					free1 = FALSE;
 				}
-				gap = e2_utf8_unescape (command2, ' ');	//actions don't expect escaped whitespace
+				freeme = e2_utf8_unescape (command2, ' ');	//actions don't expect escaped whitespace
 				if (free1)
 					g_free (command2);
+				gap = e2_command_quotes_restore (quotes, freeme,
+					(arg_is_command) ? E2_COMMAND_QUOTE_ORIGINAL : E2_COMMAND_QUOTE_PLAIN);
+				g_free (freeme);
 			}
 		}
 		//now gap points to args, or NULL

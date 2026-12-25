@@ -6,7 +6,8 @@
 typedef struct _E2_CommandQuotes E2_CommandQuotes;
 typedef enum
 {
-	E2_COMMAND_QUOTE_ORIGINAL, /* restore UTF-8 source for logs and actions */
+	E2_COMMAND_QUOTE_ORIGINAL, /* restore UTF-8 source for logs and nested commands */
+	E2_COMMAND_QUOTE_PLAIN,    /* UTF-8 in double quotes, for arguments of actions */
 	E2_COMMAND_QUOTE_SHELL,    /* native bytes, safely quoted for a shell */
 	E2_COMMAND_QUOTE_ARGUMENT  /* native bytes in an already parsed argument */
 } E2_CommandQuoteMode;
@@ -18,4 +19,12 @@ gchar *e2_command_quotes_protect (const gchar *text, E2_CommandQuotes **quotes,
 gchar *e2_command_quotes_restore (E2_CommandQuotes *quotes, const gchar *text,
 	E2_CommandQuoteMode mode);
 void e2_command_quotes_free (E2_CommandQuotes *quotes);
+
+/* Get the quote character which is still open at the end of text, '$' for a
+ * $'...' literal, or '\0'. */
+gchar e2_command_open_quote (const gchar *text);
+/* Quote the UTF-8 name or path of an item for use in a command, so that it's one
+ * argument in which nothing is taken as a macro, a variable or shell syntax.
+ * context is the quote character which is open where the result will be put. */
+gchar *e2_command_quote_name (const gchar *name, gchar context);
 #endif

@@ -1873,15 +1873,7 @@ static gboolean _e2_edit_dialog_reeditQ (E2_ActionTaskData *qed)
 		if (*editor != '\0')
 		{
 			gchar *utf = F_FILENAME_FROM_LOCALE (localpath);
-			gchar *command = e2_utils_replace_name_macros (editor, utf);
-			if (command == editor)	//no replacement of macro in editor
-			{
-//tag E2_BADQUOTES
-				//CHECKME may be bad if a file.view action is supplied
-				gchar *qp = e2_utils_quote_string (utf);
-				command = g_strconcat (editor, " ", qp, NULL);
-				g_free (qp);
-			}
+			gchar *command = e2_utils_get_item_command (editor, utf);
 			CLOSEBGL
 			gint res = e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, curr_view->treeview
 #ifdef E2_COMMANDQ

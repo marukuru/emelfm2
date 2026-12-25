@@ -68,6 +68,7 @@ typedef enum
 	E2_ACTION_EXCLUDE_TOGGLE = 1 << 6,
 
 	E2_ACTION_INCLUDE_FILES = 1 << 16,
+	E2_ACTION_INCLUDE_COMMAND = 1 << 17,	//the argument is another command
 } E2_ACTION_EXCLUDE;
 //all of the above
 #define E2_ACTION_EXCLUDE_ALL 0x3f

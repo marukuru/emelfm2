@@ -1383,28 +1383,14 @@ static void _e2_output_menu_create_filetype_actions_menu (gchar *text,
 			*sep = '\0';
 			menu_item = e2_menu_add (menu, (gchar *)*actions, icon, NULL,
 				_e2_output_choose_filetype_action_cb, NULL);
-			fullcmd = e2_utils_replace_name_macros (sep + sizeof (gchar), text);
-			if (fullcmd == sep + sizeof (gchar))	//no replaced macro in action-string
-			{
-//tag E2_BADQUOTES
-				gchar *qp = e2_utils_quote_string (text);
-				fullcmd = g_strconcat (sep + sizeof (gchar), " ", qp, NULL);
-				g_free (qp);
-			}
+			fullcmd = e2_utils_get_item_command (sep + sizeof (gchar), text);
 			*sep = '@';	//revert to original form (this is the 'source' data)
 		}
 		else
 		{
 			menu_item = e2_menu_add (menu, (gchar *)*actions, icon, NULL,
 				_e2_output_choose_filetype_action_cb, NULL);
-			fullcmd = e2_utils_replace_name_macros ((gchar *)*actions, text);
-			if (fullcmd == (gchar *)*actions)	//no replaced macro in *actions
-			{
-//tag E2_BADQUOTES
-				gchar *qp = e2_utils_quote_string (text);
-				fullcmd = g_strconcat (*actions, " ", qp, NULL);
-				g_free (qp);
-			}
+			fullcmd = e2_utils_get_item_command (*actions, text);
 		}
 		g_object_set_data_full (G_OBJECT (menu_item), "e2-file-operation", fullcmd,
 			g_free);

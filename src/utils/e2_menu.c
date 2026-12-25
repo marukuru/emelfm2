@@ -29,6 +29,7 @@ This file contains utility and helper functions for menus.
 
 #include "emelfm2.h"
 #include "e2_menu.h"
+#include "e2_command_quoting.h"
 #include "e2_dialog.h"
 #include "e2_plugins.h"
 #include "e2_task.h"
@@ -1140,8 +1141,7 @@ static void _e2_menu_mount_cb (GtkCheckMenuItem *item, gpointer from)
 	gboolean remove = e2_fs_mount_is_ejectable (mpoint);	//check this before unmount
 #endif
 	//CHECKME synchronous umount command to mimimize risk of CWD error
-//tag E2_BADQUOTES
-	gchar *qp = e2_utils_quote_string (mpoint);
+	gchar *qp = e2_command_quote_name (mpoint, '\0');
 	gchar *cmd = g_strconcat ((newstate) ? E2_MOUNTCOMMAND : "|"E2_UNMOUNTCOMMAND,
 		" ", qp, NULL);
 

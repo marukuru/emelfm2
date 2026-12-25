@@ -159,6 +159,9 @@ Plugin *init_plugin (E2PInit mode)
 		_("Execute an entered command on each selected item separately"),
 		"plugin-"ANAME E2ICONTB)
 
+	if (pa->action != NULL)
+		pa->action->exclude |= E2_ACTION_INCLUDE_COMMAND;
+
 	PLUGINIT_ONE_END
 }
 /**

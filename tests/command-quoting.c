@@ -5,6 +5,7 @@
 #include "e2_utils.h"
 
 gchar *(*e2_fname_dupto_locale) (const gchar *) = g_strdup;
+gchar *(*e2_fname_dupfrom_locale) (const gchar *) = g_strdup;
 int main (int argc, char **argv)
 {
 	if (argc != 3) return 2;
@@ -12,6 +13,19 @@ int main (int argc, char **argv)
 	{
 		gchar *found = e2_utils_bare_strchr (argv[2], ';');
 		printf ("%ld", found == NULL ? -1L : (long)(found - argv[2]));
+		return 0;
+	}
+	if (!strcmp (argv[1], "name") || !strcmp (argv[1], "nested"))
+	{
+		gchar *quoted = e2_command_quote_name (argv[2], (argv[1][2] == 's') ? '\'' : '\0');
+		printf ("%s", quoted);
+		g_free (quoted);
+		return 0;
+	}
+	if (!strcmp (argv[1], "open"))
+	{
+		gchar quote = e2_command_open_quote (argv[2]);
+		printf ("%c", (quote != '\0') ? quote : '-');
 		return 0;
 	}
 	E2_CommandQuotes *quotes = NULL;

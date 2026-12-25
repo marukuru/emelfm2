@@ -47,5 +47,25 @@ for case in [r'''cmd $'one\' ; "two" \\' ; next''',
              r'''cmd \\; next''', r'''cmd $'semi;colon' ; next''']:
     index = int(subprocess.run([parser, 'separator', case], check=True, capture_output=True).stdout)
     assert index == case.index('; next'), (case, index)
-print('ANSI-C quoting: Bash byte round trips, portable shell output, literal syntax, errors and separators passed')
+# Names of items are single arguments for the parser, for Bash, and for a shell run by the command.
+for name in ['plain', 'with space ', '100%d', '%{x@y}', '$HOME', 'a`id`b', '$(id)', "it's", '"x"', 'a"b\'c',
+             'back\\slash\\', '~', '~root', '*? [a]', 'new\nline', 'tab\t\x01\x7f', 'm\u00fcll', "$'x'", '; & | < > #']:
+    quoted = subprocess.run([parser, 'name', name], check=True, capture_output=True).stdout.decode()
+    assert '\n' not in quoted and '\t' not in quoted, quoted
+    assert ('$' == quoted[0]) == any(c in name for c in '%$`"\\\n\t~'), (name, quoted)
+    actual = subprocess.run([parser, 'direct', quoted], check=True, capture_output=True).stdout.decode()
+    assert actual == name + '\0', (name, quoted, actual)
+    actual = subprocess.run(['bash', '--noprofile', '--norc', '-c', "printf '%s\\0' " + quoted],
+        env=env, check=True, capture_output=True).stdout.decode()
+    assert actual == name + '\0', (name, quoted, actual)
+    quoted = subprocess.run([parser, 'nested', name], check=True, capture_output=True).stdout.decode()
+    args = subprocess.run([parser, 'direct', "/bin/sh -c 'printf %s " + quoted + "'"],
+        check=True, capture_output=True).stdout.decode().split('\0')[:-1]
+    actual = subprocess.run(args, env=env, check=True, capture_output=True).stdout.decode()
+    assert actual == name, (name, quoted, actual)
+for text, quote in [('', '-'), ('a "b" ', '-'), ('a "b', '"'), ("a 'b\\' ", '-'), ("a 'b\"", "'"), ('a "b\\" ', '"'),
+                    ("$'a\\' b", '$'), ("$'a' ", '-'), ("\\'", '-'), ('"$\'', '"')]:
+    actual = subprocess.run([parser, 'open', text], check=True, capture_output=True).stdout.decode()
+    assert actual == quote, (text, actual)
+print('ANSI-C quoting: Bash byte round trips, portable shell output, literal syntax, names, errors and separators passed')
 PY

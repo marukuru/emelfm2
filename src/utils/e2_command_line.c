@@ -26,6 +26,7 @@ This file contains functions for e2's command- and dir-lines.
 #include <string.h>
 #include <pthread.h>
 #include "e2_command_line.h"
+#include "e2_command_quoting.h"
 #include "e2_complete.h"
 #include "e2_filestore.h"
 #include "e2_task.h"
@@ -924,15 +925,12 @@ static gboolean _e2_command_line_insert_action
 					//not DISPLAY, always dup, to avoid refresh race
 					utf = D_FILENAME_FROM_LOCALE (((FileInfo *) tmp->data)->filename);
 					cmd = g_string_append_c (cmd, ' ');
-//tag E2_BADQUOTES
-					if (escape)
+					if (escape || quote)
 					{
-						gchar *qp = e2_utils_quote_string (utf);
+						gchar *qp = e2_command_quote_name (utf, '\0');
 						cmd = g_string_append (cmd, qp);
 						g_free (qp);
 					}
-					else if (quote)
-						g_string_append_printf (cmd, "\"%s\"", utf);
 					else
 						cmd = g_string_append (cmd, utf);
 					g_free (utf);

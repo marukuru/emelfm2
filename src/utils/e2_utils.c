@@ -28,6 +28,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 # include <dlfcn.h>
 #endif
 #include "e2_utils.h"
+#include "e2_command_quoting.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_task.h"
@@ -1095,6 +1096,9 @@ gchar *e2_utils_get_first_part (gchar *string, gboolean quoted)
 {
 	return gdk_keyval_name (gdk_keyval_to_lower (keyval));
 } */
+static gchar *_e2_utils_expand_macros (const gchar *text, const gchar *for_each,
+	gboolean command);
+
 static gchar *prefix = NULL;
 static gulong savecount = 0;	//so initial used value defaults to 1
 
@@ -1113,6 +1117,41 @@ Expects BGL on/closed
 @return newly allocated string, or NULL if failure, or 0x1 if prompt macro cancelled
 */
 gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
+{
+	return _e2_utils_expand_macros (text, for_each, FALSE);
+}
+/**
+@brief Replace macro(s) in a command which will be run
+This is the same as e2_utils_expand_macros(), except for the quoting of names,
+which protects everything in them from the further processing of the command.
+@param text UTF-8 command
+@param for_each UTF-8 string with name(s) or path(s) of item(s), or NULL to use selected items
+
+@return newly allocated string, or NULL if failure, or 0x1 if prompt macro cancelled
+*/
+gchar *e2_utils_expand_command_macros (const gchar *text, const gchar *for_each)
+{
+	return _e2_utils_expand_macros (text, for_each, TRUE);
+}
+/**
+@brief append quoted @a name to @a text, for macro expansion
+
+@param text the string to which the name is added
+@param name UTF-8 name
+@param command TRUE if @a text is a command which will be run
+
+@return
+*/
+static void _e2_utils_append_quoted (GString *text, const gchar *name, gboolean command)
+{
+	gchar *qp = (command) ?
+		e2_command_quote_name (name, e2_command_open_quote (text->str)) :
+		e2_utils_quote_string (name);
+	g_string_append (text, qp);
+	g_free (qp);
+}
+static gchar *_e2_utils_expand_macros (const gchar *text, const gchar *for_each,
+	gboolean command)
 {
 	GString *command_string = g_string_new ("");
 	gchar *s, *free_this, *command_copy, *utf;
@@ -1143,7 +1182,9 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 			case 'f':
 			case 'p':
 			{
+#ifdef E2_BADQUOTES
 				gchar *qp;
+#endif
 				if (for_each != NULL)	//use specified item name
 				{
 					gchar *name, *p;
@@ -1155,12 +1196,7 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 					else //path in for_each
 						p = (*s == 'p') ? (gchar *)for_each : name;
 					if (with_quotes)	//use existing "" or '' or added ""
-					{
-//tag E2_BADQUOTES
-						qp = e2_utils_quote_string (p);
-						command_string = g_string_append (command_string, qp);
-						g_free (qp);
-					}
+						_e2_utils_append_quoted (command_string, p, command);
 					else
 					{
 #ifdef E2_BADQUOTES
@@ -1214,12 +1250,7 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 								g_free (freeme);
 							}
 							if (with_quotes)
-							{
-//tag E2_BADQUOTES
-								qp = e2_utils_quote_string (replace);
-								command_string = g_string_append (command_string, qp);
-								g_free (qp);
-							}
+								_e2_utils_append_quoted (command_string, replace, command);
 							else
 							{
 #ifdef E2_BADQUOTES
@@ -1273,7 +1304,6 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 					GList *member;
 					for (member = sel; member != NULL; member = member->next)
 					{
-						gchar *qp;
 						//refresh disabled, no need for D_FILENAME_FROM_LOCALE
 						utf = F_FILENAME_FROM_LOCALE (((FileInfo *)member->data)->filename);
 						gchar *replace = (*s == 'P') ?
@@ -1286,18 +1316,13 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 							g_free (freeme);
 						}
 						if (with_quotes)
-						{
-//tag E2_BADQUOTES
-							gchar *qp = e2_utils_quote_string (replace);
-							command_string = g_string_append (command_string, qp);
-							g_free (qp);
-						}
+							_e2_utils_append_quoted (command_string, replace, command);
 						else
 						{
 #ifdef E2_BADQUOTES
 							if (*s == 'E')	//escape only
 							{
-								qp = e2_utils_quote_string (replace);
+								gchar *qp = e2_utils_quote_string (replace);
 								gchar *e = qp + strlen (qp) - sizeof (gchar);
 								*e = '\0';
 								command_string = g_string_append (command_string, qp + sizeof (gchar));
@@ -1329,8 +1354,10 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 					*s2 = '\0';
 				//no auto shell-style quoting/escaping for dir path as the user
 				//can manually quote a %d or %D
-				s2 = (with_quotes) ? "\"%s\"" : "%s" ;
-				g_string_append_printf (command_string, s2, s1);
+				if (with_quotes)
+					_e2_utils_append_quoted (command_string, s1, command);
+				else
+					g_string_append (command_string, s1);
 				g_free (s1);
 			}
 				break;
@@ -1341,12 +1368,15 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 				s1 = e2_output_get_active_text (*s == 'O');
 				if (s1 != NULL && *s1 != '\0')
 				{
-					gchar *s2;
-					s2 = (with_quotes) ?
-						e2_utils_quote_string (s1) : e2_utils_unquote_string (s1);
-					if (s2 != NULL)	//not only whitespace
-						command_string = g_string_append (command_string, s2);
-					g_free (s2);
+					if (with_quotes)
+						_e2_utils_append_quoted (command_string, s1, command);
+					else
+					{
+						gchar *s2 = e2_utils_unquote_string (s1);
+						if (s2 != NULL)	//not only whitespace
+							command_string = g_string_append (command_string, s2);
+						g_free (s2);
+					}
 				}
 				g_free (s1);
 			}
@@ -1720,7 +1750,7 @@ reswitch:
 					if (result == OK)
 					{	//a blank entry will not return OK
 						//re-enter to expand %f etc in input
-						gchar *expinput = e2_utils_expand_macros (user_input, for_each);
+						gchar *expinput = _e2_utils_expand_macros (user_input, for_each, command);
 						if (expinput > (gchar *)1)	//no check for 1 (no nested inputs)
 						{
 							g_string_append (command_string, expinput);
@@ -1758,7 +1788,7 @@ reswitch:
 						freepfx = FALSE;
 					command_copy = s+1;
 					//re-enter to expand %f etc in rest of string
-					gchar *expinput = e2_utils_expand_macros (command_copy, for_each);
+					gchar *expinput = _e2_utils_expand_macros (command_copy, for_each, command);
 					if (freepfx)
 						g_free (prefix);
 					prefix = NULL;
@@ -1787,63 +1817,68 @@ reswitch:
 }
 /**
 @brief helper function to do macro replacement
-@param text string to be processed
-@param unquoted string to replace any %p %f %e in @a text
-@param quoted string to replace any %%p %%f %%e in @a text
+All macros are replaced at once, so nothing in the names is taken as another one.
+@param text UTF-8 string, probably a command, to be processed
+@param names NULL-terminated array of UTF-8 names. For any %p %f %e in @a text,
+ they are quoted for use in a command, for any %%p %%f %%e they aren't
 
-@return newly-allocated string with any replacement(s) done
+@return newly-allocated string, or NULL if there is no macro to be replaced
 */
-static gchar *_e2_utils_replace_names (const gchar *text, const gchar *unquoted,
-	const gchar *quoted)
+static gchar *_e2_utils_replace_names (const gchar *text, gchar **names)
 {
-	gchar *freeme;
-	gchar *retval = g_strdup (text);
-	if (strstr (retval, "%%p") != NULL)
+	GString *retval = NULL;
+	const gchar *done = text;
+	const gchar *p = text;
+	while ((p = strchr (p, '%')) != NULL)	//if always ascii %, don't need g_utf8_strchr()
 	{
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%%p", unquoted);
-		g_free (freeme);
-	}
-	if (strstr (retval, "%p") != NULL)
-	{
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%p", quoted);
-		g_free (freeme);
-	}
-	if (strstr (retval, "%%f") != NULL)
-	{
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%%f", unquoted);
-		g_free (freeme);
-	}
-	if (strstr (retval, "%f") != NULL)
-	{
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%f", quoted);
-		g_free (freeme);
-	}
+		gboolean quoted = (*(p+1) != '%');
+		const gchar *code = (quoted) ? p+1 : p+2;
+		if (*code != 'p' && *code != 'f'
 #ifdef E2_BADQUOTES
-	if (strstr (retval, "%%e") != NULL)
-	{
-		//remove the quotes (of either sort) without un-escaping
-		gchar *qp = g_strdup (quoted);
-		gchar *p = qp + strlen (qp) - sizeof (gchar);
-		*p = '\0';
-
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%%e", qp + sizeof (gchar));
-		g_free (freeme);
-
-		g_free (qp);
-	}
-	if (strstr (retval, "%e") != NULL)
-	{
-		freeme = retval;
-		retval = e2_utils_str_replace (retval, "%e", quoted);
-		g_free (freeme);
-	}
+			&& *code != 'e'
 #endif
-	return retval;
+			)
+		{
+			p++;
+			continue;
+		}
+		if (retval == NULL)
+			retval = g_string_sized_new (256);
+		g_string_append_len (retval, done, p - done);
+		gchar context = e2_command_open_quote (retval->str);
+		done = p;
+		p = code + 1;
+		if (context == '$')	//literal text
+			continue;
+		done = p;
+		gchar **name;
+		for (name = names; *name != NULL; name++)
+		{
+			if (name != names)
+				g_string_append_c (retval, ' ');
+			if (quoted)
+			{
+				gchar *qp = e2_command_quote_name (*name, context);
+				g_string_append (retval, qp);
+				g_free (qp);
+			}
+#ifdef E2_BADQUOTES
+			else if (*code == 'e')
+			{
+				//remove the quotes without un-escaping
+				gchar *qp = e2_utils_quote_string (*name);
+				g_string_append_len (retval, qp + 1, strlen (qp) - 2);
+				g_free (qp);
+			}
+#endif
+			else
+				g_string_append (retval, *name);
+		}
+	}
+	if (retval == NULL)
+		return NULL;
+	g_string_append (retval, done);
+	return g_string_free (retval, FALSE);
 }
 /**
 @brief replace instance(s) of macros [%]%e [%]%f and [%]%p in @a text, with @a itempath
@@ -1857,22 +1892,34 @@ It differs from e2_utils_expand_macros() due to no distinction between [%]%p and
 */
 gchar *e2_utils_replace_name_macros (const gchar *text, const gchar *itempath)
 {
-//tag E2_BADQUOTES
-	gchar *quoted = e2_utils_quote_string (itempath);
-	gchar *retval = _e2_utils_replace_names (text, itempath, quoted);
-	g_free (quoted);
-	if (!strcmp (text, retval))
+	gchar *names[2] = { (gchar *)itempath, NULL };
+	gchar *retval = _e2_utils_replace_names (text, names);
+	return (retval != NULL) ? retval : (gchar *)text;	//maybe un-allocated version
+}
+/**
+@brief get the command which applies @a command to the item @a itempath
+Any macros [%]%e [%]%f and [%]%p in @a command are replaced. If there are none,
+the quoted path is appended.
+@param command UTF-8 string
+@param itempath absolute UTF-8 path of the item
+
+@return newly-allocated string
+*/
+gchar *e2_utils_get_item_command (const gchar *command, const gchar *itempath)
+{
+	gchar *retval = e2_utils_replace_name_macros (command, itempath);
+	if (retval == command)
 	{
-		g_free (retval);
-		retval = (gchar *)text;	//un-allocated version
+		//CHECKME may be bad if the command is an action e.g. file.view
+		gchar *qp = e2_command_quote_name (itempath, '\0');
+		retval = g_strconcat (command, " ", qp, NULL);
+		g_free (qp);
 	}
 	return retval;
 }
 /**
 @brief replace instance(s) of macros [%]%e [%]%f and [%]%p in @a text, with item(s) in @a names
-Any %p will force a path to always be prepended for any %f, %e, and also prevent
-escaping. Otherwise, any %e will force ecaping for any %f. The first-detected
-[p/e/f] macro will determine quoting.
+Any %p will force a path to always be prepended for any %f, %e.
 @param text UTF-8 string to be processed
 @param path absolute UTF-8 path (with or without trailer), or NULL to use active pane dir
 @param names array of selected items (localised)
@@ -1883,130 +1930,30 @@ escaping. Otherwise, any %e will force ecaping for any %f. The first-detected
 gchar *e2_utils_replace_multiname (const gchar *text, gchar *path, GPtrArray *names,
 	gboolean single)
 {
-	gboolean quoted, pathed;
-#ifdef E2_BADQUOTES
-	gboolean escaped;
-#endif
-	gchar *retval, *usepath, *utf, *s;
-	guint count;
-	GString *joined;
-
-	if (names->len == 0)
-		return (gchar *)text;
-	if ((s = strstr (text, "%p")) != NULL)
-	{
-		if (G_LIKELY (s > text))
-			quoted = *(s - sizeof (gchar)) != '%';
-		else
-			quoted = TRUE;
-		pathed = TRUE;
-#ifdef E2_BADQUOTES
-		escaped = FALSE;
-#endif
-	}
-#ifdef E2_BADQUOTES
-	else if ((s = strstr (text, "%e")) != NULL)
-	{
-		if (G_LIKELY (s > text))
-			quoted = *(s - sizeof (gchar)) != '%';
-		else
-			quoted = TRUE;
-		pathed = FALSE;
-		escaped = TRUE;
-	}
-#endif
-	else if ((s = strstr (text, "%f")) != NULL)
-	{
-		if (G_LIKELY (s > text))
-			quoted = *(s - sizeof (gchar)) != '%';
-		else
-			quoted = TRUE;
-		pathed = FALSE;
-#ifdef E2_BADQUOTES
-		escaped = FALSE;
-#endif
-	}
-	else
+	guint i, count = (single && names->len > 1) ? 1 : names->len;
+	if (count == 0)
 		return (gchar *)text;
 
-	//get path from supplied parameter, or active pane
-	if (pathed)
+	const gchar *prefix = "", *separator = "";
+	if (strstr (text, "%p") != NULL)
 	{
-		if (path != NULL)
-		{
-			usepath = g_strdup (path);
-			s = usepath + strlen (usepath) - sizeof(gchar);
-			if (s > usepath && *s != G_DIR_SEPARATOR)
-			{
-				s = usepath;
-				usepath = e2_utils_strcat (usepath, G_DIR_SEPARATOR_S);
-				g_free (s);
-			}
-		}
-		else
-			usepath = g_strdup (curr_view->dir);
+		//get path from supplied parameter, or active pane
+		prefix = (path != NULL) ? path : curr_view->dir;
+		if (!g_str_has_suffix (prefix, G_DIR_SEPARATOR_S))
+			separator = G_DIR_SEPARATOR_S;
 	}
-	else
-		usepath = NULL;	//warning prevention
 
-	joined = g_string_sized_new (256);
+	gchar **paths = g_new0 (gchar *, count + 1);
 	E2_SelectedItemInfo **iterator = (E2_SelectedItemInfo **) names->pdata;
-	for (count = 0; count < names->len; count++, iterator++)
+	for (i = 0; i < count; i++, iterator++)
 	{
-		utf = F_FILENAME_FROM_LOCALE ((*iterator)->filename);
-#ifdef E2_BADQUOTES
-		if (escaped)
-		{
-			s = (pathed) ? e2_utils_strcat (usepath, utf) : utf;
-			gchar *qp = e2_utils_quote_string (s);
-			if (pathed)
-				g_free (s);
-			if (quoted) //|| *qp != '"')
-				s = qp;
-			else
-			{
-				s = qp + strlen (qp) - sizeof (gchar);
-				*s = '\0';
-				s = qp + sizeof (gchar);
-			}
-			joined = g_string_append (joined, s);
-			g_free (qp);
-		}
-		else
-		{
-#endif
-			if (quoted)
-				joined = g_string_append_c (joined, '"');
-			if (pathed)
-				joined = g_string_append (joined, usepath);	//path + separator
-			joined = g_string_append (joined, utf);
-			if (quoted)
-				joined = g_string_append_c (joined, '"');
-#ifdef E2_BADQUOTES
-		}
-#endif
+		gchar *utf = F_FILENAME_FROM_LOCALE ((*iterator)->filename);
+		paths[i] = g_strconcat (prefix, separator, utf, NULL);
 		F_FREE (utf, (*iterator)->filename);
-		joined = g_string_append_c (joined, ' ');
-		if (single && (count == 0))
-			break;
 	}
-	joined = g_string_truncate (joined, joined->len - 1);	//clear last ' '
-
-	if (pathed)
-		g_free (usepath);
-#ifdef E2_BADQUOTES
-	if (escaped)
-		text = e2_utils_str_replace (text, "%e", "%f");	//don't want downstream escaping
-#endif
-
-	retval = _e2_utils_replace_names (text, joined->str, joined->str);
-
-	g_string_free (joined, TRUE);
-#ifdef E2_BADQUOTES
-	if (escaped)
-		g_free ((gchar *)text);
-#endif
-	return retval;
+	gchar *retval = _e2_utils_replace_names (text, paths);
+	g_strfreev (paths);
+	return (retval != NULL) ? retval : (gchar *)text;
 }
 /**
 @brief construct a temporary local itemname by adding a suffix to @a localpath
