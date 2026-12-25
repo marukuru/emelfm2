@@ -107,19 +107,34 @@ static void type_text (const gchar *text)
 	gtk_text_buffer_insert_interactive_at_cursor (BUFFER, text, -1, TRUE);
 }
 
-static void press_key (guint keyval, GdkModifierType state)
+static void press_key_at (GtkWidget *widget, guint keyval, GdkModifierType state)
 {
 	GdkEvent *event = gdk_event_new (GDK_KEY_PRESS);
-	event->key.window = g_object_ref (gtk_widget_get_window (GTK_WIDGET (editor)));
+	event->key.window = g_object_ref (gtk_widget_get_window (widget));
 	event->key.keyval = keyval;
 	event->key.state = state;
 	event->key.string = g_strdup ("");
+	/* the key bindings of GTK use this */
+	GdkKeymapKey *keys;
+	gint count;
+	if (gdk_keymap_get_entries_for_keyval (gdk_keymap_get_for_display (
+			gdk_display_get_default ()), keyval, &keys, &count))
+	{
+		event->key.hardware_keycode = keys[0].keycode;
+		event->key.group = keys[0].group;
+		g_free (keys);
+	}
 #ifdef USE_GTK3_0
 	gdk_event_set_device (event, gdk_seat_get_keyboard (
 		gdk_display_get_default_seat (gdk_display_get_default ())));
 #endif
-	gtk_widget_event (GTK_WIDGET (editor), event);
+	gtk_widget_event (widget, event);
 	gdk_event_free (event);
+}
+
+static void press_key (guint keyval, GdkModifierType state)
+{
+	press_key_at (GTK_WIDGET (editor), keyval, state);
 }
 
 static gchar *get_text (void)
@@ -493,6 +508,43 @@ static void check_undo (void)
 	g_free (path);
 }
 
+static void collect_entries (GtkWidget *widget, gpointer entries)
+{
+	if (GTK_IS_ENTRY (widget))
+		g_ptr_array_add (entries, widget);
+	else if (GTK_IS_CONTAINER (widget))
+		gtk_container_foreach (GTK_CONTAINER (widget), collect_entries, entries);
+}
+
+static GtkDialog *find_viewer (void)
+{
+	GtkDialog *viewer = NULL;
+	GList *windows = gtk_window_list_toplevels (), *item;
+	for (item = windows; item != NULL; item = item->next)
+		if (item->data != DIALOG && GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data))
+			viewer = item->data;
+	g_list_free (windows);
+	CHECK (viewer != NULL);
+	return viewer;
+}
+
+/* A viewer doesn't change the keys of an open editor */
+static void check_keys (void)
+{
+	gchar *path = file ("keys");
+	write_file ("keys", "text text", -1);
+	CHECK (open_file (path));
+	GtkWidget *panel = gtk_widget_get_ancestor (find_child (GTK_WIDGET (DIALOG), GTK_TYPE_ENTRY, NULL), GTK_TYPE_BOX);
+	CHECK (!gtk_widget_get_mapped (panel));
+	e2_view_dialog_create (path);
+	press_key (GDK_r, GDK_CONTROL_MASK);
+	pump ();
+	CHECK (gtk_widget_get_mapped (panel));
+	gtk_dialog_response (find_viewer (), GTK_RESPONSE_CLOSE);
+	close_editor ();
+	g_free (path);
+}
+
 static GtkWidget *toggle (const gchar *label)
 {
 	GtkWidget *found = find_shown (GTK_TYPE_LABEL, label);
@@ -503,14 +555,6 @@ static GtkWidget *toggle (const gchar *label)
 static void set_option (const gchar *label, gboolean state)
 {
 	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (toggle (label)), state);
-}
-
-static void collect_entries (GtkWidget *widget, gpointer entries)
-{
-	if (GTK_IS_ENTRY (widget))
-		g_ptr_array_add (entries, widget);
-	else if (GTK_IS_CONTAINER (widget))
-		gtk_container_foreach (GTK_CONTAINER (widget), collect_entries, entries);
 }
 
 /* Answer the questions about single replacements */
@@ -850,6 +894,7 @@ static const struct
 	{"encodings", check_encodings},
 	{"binary data", check_binary},
 	{"timers", check_timers},
+	{"keys", check_keys},
 	{"undone changes", check_undo},
 	{"replacing", check_replacing},
 	{"reverting", check_reverting},

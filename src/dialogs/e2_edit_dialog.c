@@ -1487,9 +1487,8 @@ gboolean e2_edit_dialog_key_press_cb (GtkWidget *textview,
 	return retval;
 }
 /**
-@brief replace combo-box key press callback
-This ensures that a <Return> keypress behaves like Ctrl-r, and handles some other
-special cases too
+@brief replace combo-box key release callback
+This handles key combinations which are supported also in the replace entry
 @param entry UNUSED the widget where the key was pressed
 @param event gdk event data
 @param rt rt data for the dialog
@@ -1500,12 +1499,7 @@ static gboolean _e2_edit_dialog_combokey_cb (GtkWidget *entry,
 	GdkEventKey *event, E2_ViewDialogRuntime *rt)
 {
 	guint lower;
-	if (event->keyval == GDK_Return
-	 || event->keyval == GDK_KP_Enter
-	 || event->keyval == GDK_ISO_Enter
-	 || event->keyval == GDK_3270_Enter)
-		lower = replace_keycode;
-	else if (event->keyval < 0xF000 || event->keyval > 0xFFFF)
+	if (event->keyval < 0xF000 || event->keyval > 0xFFFF)
 		lower = gdk_keyval_to_lower (event->keyval);
 	else
 		lower = 0; //ignore other controls
@@ -1833,7 +1827,9 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	//add replace-string combo
 	//cuz E2_COMBOBOX_MENU_STYLE flag is not set, on gtk2, downstream calls
 	//gtk_widget_set_name() which MAY? need BGL closed
-	rt->combo2 = e2_combobox_add (hbox, TRUE, 0, NULL, NULL, &replace_history,
+	//a <Return> keypress in the entry behaves like Ctrl-r
+	rt->combo2 = e2_combobox_add (hbox, TRUE, 0,
+		(void (*)(GtkEntry*, gpointer)) _e2_edit_dialog_replace_cb, rt, &replace_history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_FOCUS_ON_CHANGE);
 //	gtk_widget_set_size_request (rt->combo2, 230, -1);
 //	gtk_size_group_add_widget (group, rt->combo2);

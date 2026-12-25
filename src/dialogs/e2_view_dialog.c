@@ -1919,8 +1919,6 @@ static GtkWidget *_e2_view_dialog_create (VPATH *localpath,
 
 	//hard-code processing of localised <Ctrl>g for find-next
 	findnext_keycode = GDK_g;
-	//for a view dialog, we don't want to respond to replace keypresses
-	replace_keycode = 0;
 
 	rt->case_sensitive = case_sensitive;
 	rt->whole_words = whole_words;
