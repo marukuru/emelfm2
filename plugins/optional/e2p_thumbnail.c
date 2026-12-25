@@ -900,9 +900,10 @@ static void _e2p_thumbs_transform (GdkPixbufRotation type, E2_ThumbDialogRuntime
 			}
 			if (newpxb != NULL)
 			{
-				g_object_unref (G_OBJECT (oldpxb));
 				gtk_list_store_set (rt->store, &iter, PIXBUF, newpxb, -1);
+				g_object_unref (G_OBJECT (newpxb));	//the store has its own ref
 			}
+			g_object_unref (G_OBJECT (oldpxb));
 		}
 
 		gtk_icon_view_set_model (GTK_ICON_VIEW (rt->iconview), GTK_TREE_MODEL (rt->store));
@@ -1234,6 +1235,7 @@ static void _e2p_thumbs_show_context_menu (GtkWidget *iconview,
 		gchar *aname = g_strconcat (_A(6),".",_A(69), NULL);
 		e2_menu_add_action (menu, _("Open _with.."),"open_with"E2ICONTB, NULL,
 			aname, NULL);
+		g_free (aname);
 		e2_menu_add_separator (menu);
 
 		e2_menu_add (menu, _("Rotate _+"), NULL,
