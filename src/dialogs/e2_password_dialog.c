@@ -241,6 +241,7 @@ E2_PWDataRuntime *e2_password_dialog_setup (GtkWidget *box, gboolean confirm,
 		g_object_get (G_OBJECT (defs), "gtk-entry-password-hint-timeout", &msec, NULL);
 		if (++pwrefcount == 1)
 			hinttime = msec;
+		rt->hinting = TRUE;
 		msec =  (rt->hint) ? E2_HINT_MSEC : 0;
 		g_object_set (G_OBJECT (defs), "gtk-entry-password-hint-timeout", msec, NULL);
 #endif
@@ -375,7 +376,8 @@ void e2_password_dialog_backup (E2_PWDataRuntime *rt)
 	plaintext = rt->plain;
 	hidden = rt->hide;
 #ifdef USE_GTK2_10
-	if (--pwrefcount == 0)
+	//the setting wasn't changed if the text was visible at first
+	if (rt->hinting && --pwrefcount == 0)
 	{
 		GtkSettings *defs = gtk_settings_get_default ();
 		g_object_set (G_OBJECT (defs), "gtk-entry-password-hint-timeout",

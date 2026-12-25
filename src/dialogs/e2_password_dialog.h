@@ -53,6 +53,7 @@ typedef struct _E2_PWDataRuntime
 	gboolean hint;		//TRUE when the last char in either used entry is displayed as plaintext
 	gboolean hide;		//TRUE when no entered char is to be echoed
 	gboolean plain;		//TRUE when the entered text is displayed as is
+	gboolean hinting;	//TRUE when the gtk setting for hints was changed
 	gchar **passwd;		//place to store entered (and if relevant matched) plaintext password, or NULL
 } E2_PWDataRuntime;
 
