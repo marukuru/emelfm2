@@ -1001,29 +1001,18 @@ void e2_plugins_store_config_data (GtkTreeModel *model, GtkTreeIter *sibling,
 	GtkTreeIter *worker;
 	GtkTreeStore *store;
 	const gchar *label, *icon, *tip;
-	gchar *showdir, *sep = NULL;
-	gint len = strlen (PLUGINS_DIR); //no trailing /
-	if (strncmp (localpath, PLUGINS_DIR, len) == 0)
-	{
-		sep = strchr (localpath + len + 1, G_DIR_SEPARATOR);
-		if (sep == NULL)
-		{
-			sep = localpath + len;
-			showdir = "";
-		}
-		else
-			showdir = localpath;
-		*sep = '\0';
-	}
+	const gchar *showdir;
+	gchar *sep = strrchr (localpath, G_DIR_SEPARATOR);
+	*sep = '\0';
+	//the default directory, with no trailing /, is represented by an empty string
+	if (strcmp (localpath, PLUGINS_DIR) == 0)
+		showdir = "";
+	else if (sep == localpath)
+		showdir = G_DIR_SEPARATOR_S;
 	else
-	{
-		sep = strrchr (localpath, G_DIR_SEPARATOR);
-		if (sep > localpath)
-			*sep = '\0';
 		showdir = localpath;
-	}
 #ifdef SHOW_PLUGPATHS
-	utfdir = F_FILENAME_FROM_LOCALE (showdir);
+	gchar *utfdir = F_FILENAME_FROM_LOCALE (showdir);
 #endif
 
 	if (sibling != NULL)

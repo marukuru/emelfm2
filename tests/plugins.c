@@ -342,6 +342,41 @@ static void check_selection (void)
 	check_menu ("");
 }
 
+/* The directory of a plugin is recorded only if it's not the default one */
+static void check_paths (void)
+{
+	const struct
+	{
+		const gchar *path, *directory;
+	} plugins[] =
+	{
+		{PLUGINS_DIR "/e2p_du.so", ""},
+		{PLUGINS_DIR "/optional/e2p_du.so", PLUGINS_DIR "/optional"},
+		{PLUGINS_DIR "/my/own/e2p_du.so", PLUGINS_DIR "/my/own"},
+		{PLUGINS_DIR "-2/e2p_du.so", PLUGINS_DIR "-2"},
+		{"/home/e2p_du.so", "/home"},
+		{"/e2p_du.so", "/"},
+	};
+	const Row rows[] = {{"e2p_du.so", "du", TRUE, TRUE}};
+	guint i;
+	CONFIGURE (rows);
+	for (i = 0; i < G_N_ELEMENTS (plugins); i++)
+	{
+		gchar *path = g_strdup (plugins[i].path), *file, *directory;
+		GtkTreeIter iter;
+		gtk_tree_store_clear (GTK_TREE_STORE (get_rows ()));
+		e2_plugins_store_config_data (get_rows (), NULL, e2_plugins_get_installed ("du" VERSION), TRUE, path);
+		g_assert_cmpstr (path, ==, plugins[i].path);
+		g_assert_true (gtk_tree_model_get_iter_first (get_rows (), &iter));
+		gtk_tree_model_get (get_rows (), &iter, FILE_COL, &file, PATH_COL, &directory, -1);
+		g_assert_cmpstr (file, ==, "e2p_du.so");
+		g_assert_cmpstr (directory, ==, plugins[i].directory);
+		g_free (path);
+		g_free (file);
+		g_free (directory);
+	}
+}
+
 /* Toolbar buttons and tasks in the history refer to actions */
 static void check_actions (void)
 {
@@ -578,6 +613,7 @@ static const struct
 	{"partly loaded plugins", check_parts},
 	{"repeated and missing plugins", check_repetition},
 	{"selecting plugins", check_selection},
+	{"paths of plugins", check_paths},
 };
 
 static gboolean tick (gpointer data)
