@@ -291,7 +291,7 @@ void e2_pane_flag_active (void)
 #endif
 #ifdef USE_GTK3_16
 						//CHECKME set for :focus too?
-						e2_widget_override_style (header_button, "GtkButton { background-color:%s; }", color);
+						e2_widget_override_style (header_button, "button, GtkButton { background-image:none; background-color:%s; }", color);
 #elif defined (USE_GTK3_0)
 						gtk_widget_override_background_color (header_button, GTK_STATE_NORMAL, active_btncolor);
 #elif defined (USE_GTK2_14)

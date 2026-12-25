@@ -1590,24 +1590,7 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 		rt->textbuffer = buf;
 		//preserve appearance of output pane
 		const gchar *fntname = e2_utils_get_output_font ();
-#ifdef USE_GTK3_16
-		gchar *instring = strchr (fntname, ' ');
-		if (instring != NULL && *(instring+1) != '0')
-		{
-			gchar size[8];
-			gchar *base = g_strdup (fntname);
-			instring = base + (instring - fntname);
-			*instring = 0;
-			gfloat points = strtoul (instring+1, NULL, 10);
-			snprintf (size, 8, "%5.2f", points/12);
-			e2_widget_override_style (rt->textview, "GtkTexView { font-family:%s; font-size:%sem; }", base, size);
-			g_free (base);
-		}
-		else
-			e2_widget_override_style (rt->textview, "GtkTexView { font-family:%s; }", fntname);
-#else
 		e2_widget_set_font (rt->textview, fntname);
-#endif
 		e2_widget_get_font_pixels (rt->textview, &char_width, &char_height);
 	}
 	rt->textwrap = e2_option_bool_get ("dialog-view-wrap");

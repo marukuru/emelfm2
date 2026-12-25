@@ -1874,7 +1874,7 @@ static void _e2p_find_widget_changed_cb (GtkWidget *widget, gpointer user_data)
 	{
 		//CHECKME set for :focus too?
 		gchar *color = e2_utils_color2str(e2_option_color_get ("color-negative"));
-		e2_widget_override_style (label, "GtkLabel { color:%s; }", color);
+		e2_widget_override_style (label, "label, GtkLabel { color:%s; }", color);
 		g_free (color);
 	}
 #elif defined (USE_GTK3_0)
@@ -1934,7 +1934,7 @@ static void _e2p_find_update_tablabels (GtkWidget *notebook)
 			e2_widget_override_style (label, NULL);
 		else
 			//CHECKME set :focus too ?
-			e2_widget_override_style (label, "GtkLabel { color:%s; }", color);
+			e2_widget_override_style (label, "label, GtkLabel { color:%s; }", color);
 #elif defined (USE_GTK3_0)
 		if (clean)
 		{

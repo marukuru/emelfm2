@@ -86,9 +86,8 @@ GtkWidget *e2_widget_add_notebook_page (//GtkWidget *dialog,
 void e2_widget_get_font_pixels (GtkWidget *widget, int *width, int *height);
 #ifdef USE_GTK3_16
 void e2_widget_override_style (GtkWidget *widget, const gchar *template, ...) G_GNUC_PRINTF (2, 3);
-#else
-void e2_widget_set_font (GtkWidget *widget, const gchar *font_string);
 #endif
+void e2_widget_set_font (GtkWidget *widget, const gchar *font_string);
 GtkWidget *e2_widget_add_tied_check_button
 	(GtkWidget *box, E2_OptionSet *boolset, GtkWidget *controller) G_GNUC_MALLOC;
 void e2_widget_handle_depends (GtkWidget *widget, E2_OptionSet *boolset);

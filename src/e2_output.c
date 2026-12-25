@@ -1945,32 +1945,7 @@ static GtkWidget *_e2_output_create_view (E2_OutputTabRuntime *rt)
 		e2_option_int_get ("output-left-margin"));
 	gtk_text_view_set_right_margin (rt->text,
 		e2_option_int_get ("output-right-margin"));
-	const gchar *fntname = e2_utils_get_output_font ();
-#ifdef USE_GTK3_16
-	gchar *instring = strchr (fntname, ' ');
-	if (instring != NULL && *(instring+1) != '0')
-	{
-		gchar size[8];
-		gchar *base = g_strdup (fntname);
-		instring = base + (instring - fntname);
-		*instring = 0;
-		gfloat points = strtoul (instring+1, NULL, 10);
-		snprintf (size, 8, "%5.2f", points/12);
-		e2_widget_override_style (GTK_WIDGET (rt->text), "GtkTexView { font-family:%s;font-size:%sem; }", base, size);
-		g_free (base);
-	}
-	else
-		e2_widget_override_style (GTK_WIDGET (rt->text), "GtkTexView { font-family:%s; }", fntname);
-#else
-	PangoFontDescription *font_desc = pango_font_description_from_string
-			(fntname);
-# ifdef USE_GTK3_0
-	gtk_widget_override_font (GTK_WIDGET (rt->text), font_desc);
-# else
-	gtk_widget_modify_font (GTK_WIDGET (rt->text), font_desc);
-# endif
-	pango_font_description_free (font_desc);
-#endif
+	e2_widget_set_font (GTK_WIDGET (rt->text), e2_utils_get_output_font ());
 	//signal used for "links" in the output pane
 //	g_signal_connect (G_OBJECT (rt->text), "motion-notify-event",
 //		G_CALLBACK (test_cb), NULL);
@@ -4143,23 +4118,6 @@ void e2_output_update_style (void)
 	const gchar *fntname = e2_utils_get_output_font ();
 	PangoFontDescription *font_desc = pango_font_description_from_string (fntname);
 	app.output.font_size = pango_font_description_get_size (font_desc);	//(pixels or points) * PANGO_SCALE
-#ifdef USE_GTK3_16
-	gchar *cssdata;
-	gchar *instring = strchr (fntname, ' ');
-	if (instring != NULL)
-	{
-		gchar size[8];
-		gchar *base = g_strdup (fntname);
-		instring = base + (instring - fntname);
-		*instring = 0;
-		gfloat points = strtoul (instring+1, NULL, 10);
-		snprintf (size, 8, "%5.2f", points/12);
-		cssdata = g_strdup_printf ("GtkTexView { font-family:%s; font-size:%sem; }", base, size);
-		g_free (base);
-	}
-	else
-		cssdata = g_strdup_printf ("GtkTexView { font-family:%s; }", fntname);
-#endif
 	GList *member;
 	for (member = app.tabslist; member != NULL; member = member->next)
 	{
@@ -4171,13 +4129,7 @@ void e2_output_update_style (void)
 			e2_option_int_get ("output-left-margin"));
 		gtk_text_view_set_right_margin (tvw,
 			e2_option_int_get ("output-right-margin"));
-#ifdef USE_GTK3_16
-		e2_widget_override_style (GTK_WIDGET (tvw), "%s", cssdata);
-#elif defined (USE_GTK3_0)
-		gtk_widget_override_font (GTK_WIDGET (tvw), font_desc);
-#else
-		gtk_widget_modify_font (GTK_WIDGET (tvw), font_desc);
-#endif
+		e2_widget_set_font (GTK_WIDGET (tvw), fntname);
 		GtkTextBuffer *buf = ((E2_OutputTabRuntime *)member->data)->buffer;
 		GtkTextTagTable *table = gtk_text_buffer_get_tag_table (buf);
 
@@ -4198,9 +4150,6 @@ void e2_output_update_style (void)
 			(gint) (PANGO_SCALE_SMALL * app.output.font_size), NULL);
 	}
 	pango_font_description_free (font_desc);
-#ifdef USE_GTK3_16
-	g_free (cssdata);
-#endif
 }
 /**
 @brief create output pane

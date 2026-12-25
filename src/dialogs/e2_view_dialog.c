@@ -992,24 +992,7 @@ void e2_view_dialog_set_font (gint *char_width, gint *char_height, E2_ViewDialog
 			fntname = "Sans 10";
 		}
 	}
-#ifdef USE_GTK3_16
-	gchar *instring = strchr (fntname, ' ');
-	if (instring != NULL && *(instring+1) != '0')
-	{
-		gchar size[8];
-		gchar *base = g_strdup (fntname);
-		instring = base + (instring - fntname);
-		*instring = 0;
-		gfloat points = strtoul (instring+1, NULL, 10);
-		snprintf (size, 8, "%5.2f", points/12);
-		e2_widget_override_style (rt->textview, "GtkTexView { font-family:%s;font-size:%sem; }", base, size);
-		g_free (base);
-	}
-	else
-		e2_widget_override_style (rt->textview, "GtkTexView { font-family:%s; }", fntname);
-#else
 	e2_widget_set_font (rt->textview, fntname);
-#endif
 	e2_widget_get_font_pixels (rt->textview, char_width, char_height);
 }
 

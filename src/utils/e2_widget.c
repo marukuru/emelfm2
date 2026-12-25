@@ -906,12 +906,12 @@ void e2_widget_override_style (GtkWidget *widget, const gchar *template, ...)
 		g_free (cssdata);
 	}
 }
-#else
+#endif //def USE_GTK3_16
 /**
-@brief  set font for @a widget to @a font_string
+@brief set font for @a widget to @a font_string
 
 @param widget widget using the font
-@param font_string string naming the font
+@param font_string string naming the font, as for pango_font_description_from_string()
 
 @return
 */
@@ -926,7 +926,6 @@ void e2_widget_set_font (GtkWidget *widget, const gchar *font_string)
 #endif
 	pango_font_description_free (font_desc);
 }
-#endif //ndef USE_GTK3_16
 /**
 @brief get approximate size of a character used in @a widget
 

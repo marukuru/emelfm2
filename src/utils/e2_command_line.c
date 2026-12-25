@@ -288,7 +288,7 @@ void e2_command_line_highlight (GtkWidget *entry, gboolean on)
 #ifdef USE_GTK3_16
 		gchar *color = e2_utils_color2str(e2_option_color_get ("color-positive"));
 		//CHECKME set for :focus too?
-		e2_widget_override_style (entry, "GtkEntry { color:%s; }", color);
+		e2_widget_override_style (entry, "entry, GtkEntry { color:%s; }", color);
 		g_free (color);
 #elif defined (USE_GTK3_0)
 		gtk_widget_override_color (entry, GTK_STATE_NORMAL,
