@@ -97,6 +97,19 @@ static void check_truncated (void)
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "before-tree");
 }
 
+/* Key bindings without most of the categories, which have to be added then */
+static void check_categories (void)
+{
+	const gchar *categories[] = {_C(17), _C(23), _C(33), _C(12), _C(5), _C(28)};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (categories); i++)
+		g_assert_cmpuint (count_rows ("keybindings", 0, categories[i]), ==, 1);
+	/* that must not change the other rows */
+	g_assert_cmpuint (count_rows ("keybindings", 1, "F2"), ==, 1);
+	g_assert_cmpuint (count_rows ("keybindings", 0, "") + G_N_ELEMENTS (categories), ==,
+		count_rows ("keybindings", 0, NULL));
+}
+
 /* Data of a very old version are replaced by the defaults, after a question */
 static void check_defaults (void)
 {
@@ -142,7 +155,8 @@ static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
 		{"lines", check_lines}, {"truncated", check_truncated}, {"truncated-unknown", check_truncated},
-		{"defaults", check_defaults}};
+		{"defaults", check_defaults},
+		{"categories", check_categories}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

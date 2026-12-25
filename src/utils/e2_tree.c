@@ -162,32 +162,22 @@ gboolean e2_tree_get_lowest_iter_for_str (GtkTreeModel *model, gint column,
 	GtkTreeIter *iter, const gchar *search)
 {
 	gchar **split = g_strsplit (search, ".", -1);
-	gint i;
+	gint i, j;
 	GtkTreeIter child;
-	if (gtk_tree_model_get_iter_first (model, iter)
-		&& e2_tree_find_iter_from_str_simple (model, column, split[0], iter, FALSE))
+	GtkTreeIter *parent = NULL;	//the last segment found or created
+	if (gtk_tree_model_get_iter_first (model, &child)
+		&& e2_tree_find_iter_from_str_simple (model, column, split[0], &child, FALSE))
 	{	//at least the first level exists
+		*iter = child;
+		parent = iter;
 		for (i = 1; split[i] != NULL; i++)
 		{
 			if (*split[i] == '\0')
 				continue;	//ignore it
-			else if (gtk_tree_model_iter_children (model, &child, iter))
-			{
-				gboolean found = FALSE;
-				*iter = child;
-				do
-				{
-					gchar *value;
-					gtk_tree_model_get (model, iter, column, &value, -1);
-					found = (!strcmp (value, split[i]));
-					g_free (value);
-				} while (!found && gtk_tree_model_iter_next (model, iter));
-
-				if (!found)
-					break;
-			}
-			else
+			if (!gtk_tree_model_iter_children (model, &child, iter)
+				|| !e2_tree_find_iter_from_str_same (model, column, split[i], &child))
 				break;
+			*iter = child;
 		}
 		if (split[i] == NULL)
 		{	//we found everything
@@ -204,12 +194,13 @@ gboolean e2_tree_get_lowest_iter_for_str (GtkTreeModel *model, gint column,
 	{
 		if (*split[i] == '\0')
 			continue;	//ignore it
-		else if (i == 0)
-			gtk_tree_store_append (store, &child, NULL);
-		else
-			gtk_tree_store_append (store, &child, iter);
+		gtk_tree_store_append (store, &child, parent);
 		*iter = child;
-		gtk_tree_store_set (store, iter, column, split[i], -1);
+		parent = iter;
+		//as in rows from config data, there are no missing strings
+		for (j = 0; j < gtk_tree_model_get_n_columns (model); j++)
+			if (gtk_tree_model_get_column_type (model, j) == G_TYPE_STRING)
+				gtk_tree_store_set (store, iter, j, (j == column) ? split[i] : "", -1);
 	}
 	g_strfreev (split);
 	return FALSE;

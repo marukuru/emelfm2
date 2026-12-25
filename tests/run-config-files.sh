@@ -56,6 +56,13 @@ command-editor=after-unknown
 ''')
 run('truncated', current + 'command-xterm=before-tree\nbookmarks=<\none|||/first\ntwo|||/second')
 run('truncated-unknown', current + 'command-xterm=before-tree\nunknown-tree=<\none|||/first\n')
+run('categories', current + '''keybindings=<
+general||false||
+\tmain||false||
+\t\t|F2|false|file.rename|
+>
+''')
+
 ancient = '# emelFM2 (v 0.3.9)\ncommand-xterm=imported\n'
 text = run('defaults', ancient)
 assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
