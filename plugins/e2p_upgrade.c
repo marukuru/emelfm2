@@ -142,14 +142,19 @@ static gint _e2p_upgrade_dialog (const gchar *msg)
 	return choice;
 }
 
-static gboolean _e2p_upgrade_version_numbers (const gchar *localcfg, const gchar *sed)
+//in the functions which use sed, localcfg is quoted for the shell
+
+static gboolean _e2p_upgrade_version_numbers (const gchar *localcfg, const gchar *sed,
+	const gchar *version)
 {
 	if (sed != NULL)
 	{
+		//after the 1st line, only the version of e.g. a directory for documents
+		//is relevant, other data may include anything which looks like a version
 		gchar *command = g_strconcat (sed,
 			" -i"
-			" -e '1s/",app.cfgfile_version,"/"VERSION RELEASE"/'"
-			" -e '2,$s/0\\.[0-9]\\.[0-9]/"VERSION"/'"
+			" -e '1s/",version,"/"VERSION RELEASE"/'"
+			" -e '2,$s/\\("BINNAME"-\\)0\\.[0-9]\\.[0-9]/\\1"VERSION"/'"
 			" ",localcfg,NULL);
 		gboolean success = (system (command) == 0);
 		if (!success)
@@ -336,7 +341,7 @@ static gboolean _e2p_upgrade_0_7_2 (const gchar *localcfg, const gchar *sed)
 		gchar *newstr1 = g_strconcat(_("_History"),"|gtk-jump-to|false|false|",_A(8),".",_A(28),"|",NULL);
 
 		gchar *command = g_strconcat (sed,
-			" - i"
+			" -i"
 			" -e '/",oldstr1,"$/a\\\n",newstr1,"'"
 			" ",localcfg,NULL);
 
@@ -366,7 +371,7 @@ static gboolean _e2p_upgrade_0_8_2 (const gchar *localcfg, const gchar *sed)
 
 		gboolean success = (system (command) == 0);
 		if (!success)
-			printd (WARN, "failed to execute command to do upgrade 0.7.2");
+			printd (WARN, "failed to execute command to do upgrade 0.8.2");
 		g_free (oldstr1);
 		g_free (newstr1);
 		g_free (command);
@@ -480,6 +485,7 @@ static gboolean _e2p_upgrade_0_9_1 (const gchar *localcfg, const gchar *sed)
 		gchar *oldstr17 = "^\\t\\(.*\\)||\\(.*\\)|||0-acl";
 		gchar *newstr17 = "\\1|plugin_acl_48.png|\\2|e2p_acl.so||1\\@acl";
 		
+		//any other data may end with something like a version
 		gchar *oldstr18 = "^\\(.*\\)0\\.[5-9]\\.[0-6]$";
 		gchar *newstr18 = "\\1";
 
@@ -503,7 +509,7 @@ static gboolean _e2p_upgrade_0_9_1 (const gchar *localcfg, const gchar *sed)
 			" -e 's/",oldstr15,"/",newstr15,"/'"
 			" -e 's/",oldstr16,"/",newstr16,"/'"
 			" -e 's/",oldstr17,"/",newstr17,"/'"
-			" -e 's/",oldstr18,"/",newstr18,"/'"
+			" -e '/^plugins=</,/^>/s/",oldstr18,"/",newstr18,"/'"
 			" ",localcfg,NULL);
 
 		gboolean success = (system (command) == 0);
@@ -520,27 +526,38 @@ static gboolean _e2p_upgrade_0_9_1 (const gchar *localcfg, const gchar *sed)
 		return _e2p_upgrade_0_4_5 ();	//suggest default
 }
 
-static gboolean _e2p_upgrade_0_9_2 (const gchar *localcfg, const gchar *sed)
+//get line to be added (by sed) after another binding, empty if key is used already
+static gchar *_e2p_upgrade_new_binding (const gchar *contents, const gchar *key,
+	gint category, gint action)
+{
+	gchar *field = g_strconcat ("|", key, "|", NULL);
+	gchar *line = (strstr (contents, field) == NULL) ?
+		//NOTE escaped \n to get a valid newline
+		g_strconcat ("\\n\t\t", field, "false|",_A(category),".",_A(action),"|", NULL) :
+		g_strdup ("");
+	g_free (field);
+	return line;
+}
+
+static gboolean _e2p_upgrade_0_9_2 (const gchar *localcfg, const gchar *sed,
+	const gchar *contents)
 {
 	if (sed != NULL)
 	{
-		//add keybindings NOTE escaped \n to get valid newlines
-		gchar *oldstr1 = g_strconcat("\t\t|F2||",_A(6),".",_A(79),"|",NULL);
-		gchar *newstr1 = g_strconcat("\t\t|F2||",_A(6),".",_A(79),"|\\n",
-			"\t\t|<Shift>F2||",_A(6),".",_A(70),"|\\n",
-			"\t\t|<Control>F2||",_A(6),".",_A(73),"|",NULL);
-		gchar *oldstr2 = g_strconcat("\t\t|<Control>r||",_A(14),".",_A(76),"|",NULL);
-		gchar *newstr2 = g_strconcat("\t\t|<Control>r||",_A(14),".",_A(76),"|\\n",
-			"\t\t|<Control>l||",_A(5),".",_A(103),"|",NULL);
-		//cleanup icon names CHECKME is double plugin fix is really needed ?
+		//add keybindings, & is what was matched
+		gchar *oldstr1 = g_strconcat("^\t\t|F2|false|",_A(6),".",_A(79),"|$",NULL);
+		gchar *newstr1 = _e2p_upgrade_new_binding (contents, "<Shift>F2", 6, 70);
+		gchar *newstr2 = _e2p_upgrade_new_binding (contents, "<Control>F2", 6, 73);
+		gchar *oldstr3 = g_strconcat("^\t\t|<Control>r|false|",_A(14),".",_A(76),"|$",NULL);
+		gchar *newstr3 = _e2p_upgrade_new_binding (contents, "<Control>l", 5, 103);
+		//cleanup icon names, but not the paths of any other icons
 		gchar *command = g_strconcat (sed,
 			" -i"
-			" -e 's/",oldstr1,"/",newstr1,"/'"
-			" -e 's/",oldstr2,"/",newstr2,"/'"
-			" -e 's/gtk\\-discard/discard/'"
-			" -e 's/plugin_/plugin-/'"
-			" -e 's/_[1-9][0-9]\\.png//'"
-			" -e 's/plugin_/plugin-/'"
+			" -e 's/",oldstr1,"/&",newstr1,newstr2,"/'"
+			" -e 's/",oldstr3,"/&",newstr3,"/'"
+			" -e 's/|gtk-discard|/|discard|/'"
+			" -e 's~|\\([^|/]*\\)_[1-9][0-9]\\.png|~|\\1|~'"
+			" -e 's~|plugin_\\([^|/]*\\)|~|plugin-\\1|~'"
 			" ",localcfg,NULL);
 
 		gboolean success = (system (command) == 0);
@@ -548,8 +565,9 @@ static gboolean _e2p_upgrade_0_9_2 (const gchar *localcfg, const gchar *sed)
 			printd (WARN, "failed to execute command to do upgrade 0.9.2");
 		g_free (oldstr1);
 		g_free (newstr1);
-		g_free (oldstr2);
 		g_free (newstr2);
+		g_free (oldstr3);
+		g_free (newstr3);
 		g_free (command);
 		return success;
 	}
@@ -557,6 +575,61 @@ static gboolean _e2p_upgrade_0_9_2 (const gchar *localcfg, const gchar *sed)
 		return _e2p_upgrade_0_4_5 ();	//suggest default
 }
 
+/**
+@brief serially perform all relevant updates to the contents of a config file
+
+This doesn't affect current config data.
+
+@param localcfg localised path of the file
+@param sed path of the sed program
+@param version the version of the file. There's nothing special for anything older than 0.5.0
+
+@return TRUE upon successful completion
+*/
+static gboolean _e2p_upgrade_contents (const gchar *localcfg, const gchar *sed,
+	const gchar *version)
+{
+	if (version[strspn (version, "0123456789.")] != '\0')
+		return FALSE;	//this is used in a command
+
+	gboolean success = TRUE;
+	gchar *quoted = g_shell_quote (localcfg);
+
+#ifdef E2_POLKIT
+	//this define can be changed for any build
+	success = _e2p_upgrade_su (quoted, sed);
+#endif
+	if (success && strcmp (version, "0.5.1") < 0)
+		success = _e2p_upgrade_0_5_1 (quoted, sed);
+	if (success && strcmp (version, "0.5.1.1") < 0)
+		success = _e2p_upgrade_0_5_1_1 (quoted, sed);
+	if (success && strcmp (version, "0.7.2") < 0)
+		success = _e2p_upgrade_0_7_2 (quoted, sed);
+	if (success && strcmp (version, "0.8.2") < 0)
+		success = _e2p_upgrade_0_8_2 (quoted, sed);
+	//this was mistakenly disabled in the 0.9.0 release
+	if (success && strcmp (version, "0.9.0") <= 0)
+		success = _e2p_upgrade_0_9_0 (quoted, sed);
+	if (success && strcmp (version, "0.9.0.1") < 0)
+		success = _e2p_upgrade_0_9_1 (quoted, sed);
+	if (success && strcmp (version, "0.9.2") < 0)
+	{
+		gchar *contents;
+		success = g_file_get_contents (localcfg, &contents, NULL, NULL);
+		if (success)
+		{
+			success = _e2p_upgrade_0_9_2 (quoted, sed, contents);
+			g_free (contents);
+		}
+	}
+
+	//update config file version, docs version etc
+	if (success)
+		success = _e2p_upgrade_version_numbers (quoted, sed, version);
+
+	g_free (quoted);
+	return success;
+}
 /**
 @brief interface func to serially perform all relevant updates to config file
  contents and already-cached config data
@@ -567,8 +640,7 @@ Some choices made by the user may result in exit() calls
 */
 static gboolean _e2p_upgrade_all (void)
 {
-	gboolean success = TRUE;
-	gboolean saved = FALSE;
+	gboolean success;
 
 	gchar *cfg_file = g_build_filename (e2_cl_options.config_dir,
 			default_config_file, NULL);
@@ -585,14 +657,14 @@ static gboolean _e2p_upgrade_all (void)
 			exit (1);
 	}
 
+	_e2p_upgrade_backup (localcfg);
+
 	if (strcmp (app.cfgfile_version,"0.5.0") < 0)
 	{
-		_e2p_upgrade_backup (localcfg);
-		saved = TRUE;
-
 		if (!_e2p_upgrade_0_4_5 ())	//suggest default
 			exit(1);
 		_e2p_upgrade_0_4_1 ();	//change the find-plugin ABI
+		success = TRUE;
 	}
 	else
 	{
@@ -601,99 +673,13 @@ static gboolean _e2p_upgrade_all (void)
 		{
 			//FIXME should always warn the user about this
 			printd (ERROR, "can't find 'sed' so i can't upgrade the config file");
+			success = _e2p_upgrade_0_4_5 ();	//suggest default
 		}
-
-#ifdef E2_POLKIT
-		//this define can be changed for any build
-		if (!saved)
+		else
 		{
-			_e2p_upgrade_backup (localcfg);
-			saved = TRUE;
+			success = _e2p_upgrade_contents (localcfg, sed, app.cfgfile_version);
+			g_free (sed);
 		}
-		if (success && !_e2p_upgrade_su (localcfg, sed))
-			success = FALSE;
-#endif
-		if (success && strcmp (app.cfgfile_version,"0.5.1") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_5_1 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.5.1.1") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_5_1_1 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.7.2") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_7_2 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.8.2") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_8_2 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.9.0") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_9_0 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.9.0.1") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (strcmp (app.cfgfile_version,"0.9.0") == 0)
-			{
-				if (!_e2p_upgrade_0_9_0 (localcfg, sed)) //this was mistakenly disabled in the 0.9.0 release
-					success = FALSE;
-			}
-			if (success && !_e2p_upgrade_0_9_1 (localcfg, sed))
-				success = FALSE;
-		}
-		if (success && strcmp (app.cfgfile_version,"0.9.2") < 0)
-		{
-			if (!saved)
-			{
-				_e2p_upgrade_backup (localcfg);
-				saved = TRUE;
-			}
-			if (!_e2p_upgrade_0_9_2 (localcfg, sed))
-				success = FALSE;
-		}
-
-		//update config file version, docs version etc (no prior file-backup)
-		if (success && !_e2p_upgrade_version_numbers (localcfg, sed))
-			success = FALSE;
-
-		g_free (sed);
 	}
 
 	if (success)

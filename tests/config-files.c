@@ -10,6 +10,8 @@
 #include <dlfcn.h>
 #include <string.h>
 
+#define UPDATED_BOOKMARKS "one|/src/foo-0.3.1\ntwo|/media/192.0.2.1\nthree|/src/plugin_foo-0.5.3\n"
+
 /* The program looks for the plugin which updates old files only where it gets installed */
 GModule *g_module_open (const gchar *name, GModuleFlags flags)
 {
@@ -97,6 +99,29 @@ static void check_truncated (void)
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "before-tree");
 }
 
+/* A file of an older version */
+static void check_update (void)
+{
+	const gint icons[] = {1};
+	gchar *text;
+	g_assert_cmpstr (app.cfgfile_version, ==, VERSION RELEASE);
+	g_assert_cmpstr (e2_option_str_get ("usage-help-doc"), ==, "/usr/share/doc/emelfm2-" VERSION "/USAGE");
+	/* these aren't versions or icons of this program */
+	check_bookmarks (UPDATED_BOOKMARKS);
+	check_aliases ("server|ssh 10.0.0.5\n");
+	text = get_text ("panebar1", icons, G_N_ELEMENTS (icons));
+	g_assert_cmpstr (text, ==, "/icons/own_48.png\nbookmark\nplugin-du\n");
+	g_free (text);
+	g_assert_cmpuint (count_rows ("plugins", FILE_COL, "e2p_foreach.so"), ==, 1);
+	g_assert_cmpuint (count_rows ("plugins", SIG_COL, "foreach"), ==, 1);
+	g_assert_cmpuint (count_rows ("plugins", SIG_COL, "du"), ==, 1);
+	/* new key bindings, except the one which would replace another */
+	g_assert_cmpuint (count_rows ("keybindings", 3, "file.owners"), ==, 1);
+	g_assert_cmpuint (count_rows ("keybindings", 3, "file.permissions"), ==, 1);
+	g_assert_cmpuint (count_rows ("keybindings", 1, "<Control>l"), ==, 1);
+	g_assert_cmpuint (count_rows ("keybindings", 3, "file.view"), ==, 1);
+}
+
 /* Key bindings without most of the categories, which have to be added then */
 static void check_categories (void)
 {
@@ -156,7 +181,8 @@ static gboolean tick (gpointer data)
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
 		{"lines", check_lines}, {"truncated", check_truncated}, {"truncated-unknown", check_truncated},
 		{"defaults", check_defaults},
-		{"categories", check_categories}};
+		{"categories", check_categories},
+		{"update", check_update}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

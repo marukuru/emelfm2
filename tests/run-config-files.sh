@@ -63,6 +63,41 @@ general||false||
 >
 ''')
 
+old = '''# emelFM2 (v 0.9.0)
+usage-help-doc=/usr/share/doc/emelfm2-0.9.0/USAGE
+command-xterm=imported
+# bookmarks
+bookmarks=<
+one|||/src/foo-0.3.1
+two|||/media/192.0.2.1
+three|||/src/plugin_foo-0.5.3
+>
+# aliases
+command-aliases=<
+server|true|ssh 10.0.0.5
+>
+# plugins
+plugins=<
+true|true|For _each..||tip|e2p_for_each.so|PLUGINS|for_each0.9.0
+true|true|_Disk usage||tip|e2p_du.so|PLUGINS|du0.9.0
+>
+# panebar1
+panebar1=<
+_Own|/icons/own_48.png|tip|cd|/own
+_Marks|bookmark_48.png|tip|cd|/marks
+_Usage|plugin_du_48.png|tip|file.du|
+>
+# keybindings
+keybindings=<
+general||false||
+\tmain||false||
+\t\t|F2|false|file.rename|
+\t\t|<Control>r|false|panes.refresh|
+\t\t|<Control>l|false|file.view|
+>
+'''.replace('PLUGINS', plugins)
+text = run('update', old, 'the "user\'s" $(config)')
+assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
 ancient = '# emelFM2 (v 0.3.9)\ncommand-xterm=imported\n'
 text = run('defaults', ancient)
 assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
