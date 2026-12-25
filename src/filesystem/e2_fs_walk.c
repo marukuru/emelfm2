@@ -74,6 +74,8 @@ E2TW_DRR formerly-unreadable directory, now repaired
 E2TW_D or E2TW_DRR, and E2TW_DP, will both be reported for each _opened_ directory
 (unless processing is aborted by a STOP or SKIP_SUBTREE message from the callback,
 from the D or DRR report, or aborted by some error in the walker itself).
+After a STOP message for any other item, no more directories are opened, only
+E2TW_DP is reported for those opened before and above the one with that item.
 E2TW_DP will not be reported after E2TW_DL, E2TW_DM or E2TW_DNR reports.
 After a E2TW_DRR report, a DRRKEEP message has the same effect as CONTINUE
 
@@ -423,6 +425,11 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
 			if (repaired)
 				e2_fs_chmod (localpath, firstmode E2_ERR_NONE());
 			e2_list_free_with_data (&entries);
+#ifdef USE_GLIB2_10
+			g_slice_free1 (pathbuflen, itempath);
+#else
+			g_free (itempath);
+#endif
 			return (result & E2TW_STOP) ? E2TW_STOP : E2TW_CONTINUE;
 		}
 	}
@@ -532,8 +539,7 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
 */
 				//breadth-first walk
 				//log the subdir for processing after all non-subdirs
-				parked_dirs = g_list_prepend (parked_dirs,
-					GINT_TO_POINTER (g_list_position (entries, member)));
+				parked_dirs = g_list_prepend (parked_dirs, member->data);
 //			}
 		}
 		else	//not a dir (it could be a hanging link to a dir)
@@ -571,11 +577,9 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
 	//in a breadth-first walk, process the dirs that haven't yet been opened
 	//(all of them, as their order is arbitrary)
 	result = 0;
-	for (member = parked_dirs ; member != NULL ; member = member->next)
+	for (member = parked_dirs ; member != NULL && !(result & E2TW_STOP) ; member = member->next)
 	{
-		gint indx = GPOINTER_TO_INT (member->data);
-		gchar *parkname = g_list_nth_data (entries, indx);
-		g_strlcpy (itemname, parkname, bufspace);
+		g_strlcpy (itemname, (gchar *) member->data, bufspace);
 #ifdef E2_VFS
 		result |= (_e2_fs_tw_dir (&ddata, newdepth, &self, twdata));
 #else
@@ -626,19 +630,19 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
 		else
 			E2_ERR_CLEAR
 #endif
-		return E2TW_STOP;
+		//a directory which has vanished in the meantime doesn't matter for the others
+		return (downfailed || depth == 0) ? E2TW_STOP : E2TW_CONTINUE;
 	}
 	else	//final stat succeeded
 	{
 		if (reportdirs)
 		{
-			//issue dir-end report
+			//issue dir-end report, after a stop also, so that the callback can finish
+			//what it began for the directory
 			result = (*twdata->cbfunc) (localpath, &statbuf, E2TW_DP, twdata->user_data);
 			if (repaired && (result & E2TW_DRKEEP))
 				repaired = FALSE;	//prevent later mode reversion
 		}
-		else
-			result = (downfailed) ? E2TW_STOP : E2TW_CONTINUE;
 
 		if (repaired)	//perms changed prior to DRR report and no cb wanted this ignored
 		{
@@ -657,11 +661,12 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
 				else
 					E2_ERR_CLEAR
 #endif
-				return E2TW_STOP;
+				if (depth == 0)
+					return E2TW_STOP;
 			}
 		}
 	}
-	return (result & E2TW_STOP) ? E2TW_STOP : E2TW_CONTINUE;
+	return (downfailed || (result & E2TW_STOP)) ? E2TW_STOP : E2TW_CONTINUE;
 }
 /**
 @brief locate and report all items in directory tree under @a start_dir

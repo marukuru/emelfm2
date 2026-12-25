@@ -95,6 +95,40 @@ static void check_links (void)
 		"to-a directory|to-a end|to-a/2 file|to-a/beside link|to-a/broken broken|to-a/up link");
 }
 
+/* No other directory is opened after the walk has been stopped somewhere below */
+static void check_stop (void)
+{
+	guint i;
+	static const E2_TwFlags flags[] = { E2TW_PHYS, E2TW_PHYS | E2TW_NODIR };
+	run ("for i in 1 2 3 4 5; do mkdir -p $i/a/b; touch $i/a/b/x $i/y; done");
+	for (i = 0; i < G_N_ELEMENTS (flags); i++)
+	{
+		Walk walk = { .stop = "/3/a/b/x" };
+		gboolean result;
+		gchar *reports = walk_tree (&walk, -1, flags[i], &result), *found;
+		g_assert_false (result);
+		found = strstr (reports, "3/a/b/x file");
+		g_assert_nonnull (found);
+		g_free (reports);
+		/* the order is the same for each walk, so 3 can be made the first one */
+		guint opened = 0;
+		walk.reports = g_ptr_array_new_with_free_func (g_free);
+		e2_fs_tw (root, report, &walk, -1, flags[i] E2_ERR_NONE());
+		gboolean stopped = FALSE;
+		guint j;
+		for (j = 0; j < walk.reports->len; j++)
+		{
+			const gchar *text = walk.reports->pdata[j];
+			if (!strcmp (text, "3/a/b/x file"))
+				stopped = TRUE;
+			else if (stopped && !g_str_has_suffix (text, " end"))
+				opened++;
+		}
+		g_ptr_array_free (walk.reports, TRUE);
+		g_assert_cmpuint (opened, ==, 0);
+	}
+}
+
 /* The other items are still processed if a directory is deleted meanwhile */
 static void check_vanished (void)
 {
@@ -116,6 +150,7 @@ static const struct
 {
 	{"items", check_items},
 	{"links", check_links},
+	{"stopping", check_stop},
 	{"vanished directory", check_vanished},
 };
 
