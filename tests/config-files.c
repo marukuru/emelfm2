@@ -7,7 +7,21 @@
 #include "e2_option.h"
 #include "e2_option_tree.h"
 #include "e2_plugins.h"
+#include <dlfcn.h>
 #include <string.h>
+
+/* The program looks for the plugin which updates old files only where it gets installed */
+GModule *g_module_open (const gchar *name, GModuleFlags flags)
+{
+	GModule *(*open) (const gchar *, GModuleFlags) = dlsym (RTLD_NEXT, "g_module_open");
+	const gchar *plugins = g_getenv ("E2_PLUGINS_DIR");
+	if (name == NULL || plugins == NULL || !g_str_has_prefix (name, PLUGINS_DIR G_DIR_SEPARATOR_S))
+		return open (name, flags);
+	gchar *path = g_strconcat (plugins, name + strlen (PLUGINS_DIR), NULL);
+	GModule *module = open (path, flags);
+	g_free (path);
+	return module;
+}
 
 static GtkTreeModel *get_rows (const gchar *option)
 {
@@ -49,6 +63,24 @@ static void check_aliases (const gchar *expected)
 	g_free (text);
 }
 
+static gboolean find_row (GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer data)
+{
+	gchar *text, **wanted = data;
+	gtk_tree_model_get (model, iter, GPOINTER_TO_INT (wanted[1]), &text, -1);
+	if (wanted[0] == NULL || !g_strcmp0 (text, wanted[0]))
+		wanted[2] = GUINT_TO_POINTER (GPOINTER_TO_UINT (wanted[2]) + 1);
+	g_free (text);
+	return FALSE;
+}
+
+/* How many rows at any level have the text in the column, all rows if it's NULL */
+static guint count_rows (const gchar *option, gint column, const gchar *text)
+{
+	gpointer wanted[] = {(gpointer) text, GINT_TO_POINTER (column), NULL};
+	gtk_tree_model_foreach (get_rows (option), find_row, wanted);
+	return GPOINTER_TO_UINT (wanted[2]);
+}
+
 /* A file without the comments, so options directly follow the end of a tree */
 static void check_lines (void)
 {
@@ -65,12 +97,62 @@ static void check_truncated (void)
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "before-tree");
 }
 
+/* Data of a very old version are replaced by the defaults, after a question */
+static void check_defaults (void)
+{
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), !=, "imported");
+	g_assert_cmpuint (count_rows ("keybindings", 3, "file.rename"), ==, 1);
+}
+
+static GtkWidget *find_widget (GtkWidget *widget, GType type, const gchar *text)
+{
+	GtkWidget *found = NULL;
+	if (GTK_IS_LABEL (widget) && !strcmp (gtk_label_get_text (GTK_LABEL (widget)), text))
+		found = gtk_widget_get_ancestor (widget, type);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && found == NULL; child = child->next)
+			found = find_widget (child->data, type, text);
+		g_list_free (children);
+	}
+	return found;
+}
+
+static void press (GtkWidget *dialog, const gchar *label)
+{
+	GtkWidget *button = find_widget (dialog, GTK_TYPE_BUTTON, label);
+	if (button == NULL)
+		g_error ("no button '%s'", label);
+	gtk_button_clicked (GTK_BUTTON (button));
+}
+
+static GtkWidget *find_dialog (void)
+{
+	GtkWidget *dialog = NULL;
+	GList *windows = gtk_window_list_toplevels (), *window;
+	for (window = windows; window != NULL; window = window->next)
+		if (GTK_IS_DIALOG (window->data) && gtk_widget_get_mapped (window->data))
+			dialog = window->data;
+	g_list_free (windows);
+	return dialog;
+}
+
 static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
-		{"lines", check_lines}, {"truncated", check_truncated}, {"truncated-unknown", check_truncated}};
+		{"lines", check_lines}, {"truncated", check_truncated}, {"truncated-unknown", check_truncated},
+		{"defaults", check_defaults}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
+	if (app.main_window == NULL && !strcmp (wanted, "defaults"))
+	{
+		CLOSEBGL
+		GtkWidget *dialog = find_dialog ();
+		if (dialog != NULL)
+			press (dialog, "Apply");
+		OPENBGL
+	}
 	/* the start directories are cleared at the end of the deferred start tasks */
 	if (app.main_window == NULL || curr_view == NULL || e2_cl_options.pane1_path != NULL
 		|| g_atomic_int_get (&curr_view->listcontrols.cd_working)

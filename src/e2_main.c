@@ -786,7 +786,10 @@ WARNING(GTK 3.6 deprecates use of an application-specific display mutex. No reas
 				{
 					//do any upgrades
 					UpgradeIface *u = UPGRADE_IFACE ((*data.init) (E2P_SETUP));
-					if (!(*u->update_config)())
+					CLOSEBGL	//it's opened while a dialog or a backup is processed
+					gboolean updated = (*u->update_config)();
+					OPENBGL
+					if (!updated)
 						printd (ERROR, "Upgrade failed");
 					g_module_close (data.module); //no cleanup needed, just dump it
 				}
