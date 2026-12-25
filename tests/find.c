@@ -9,6 +9,7 @@
 #include "e2_plugins.h"
 #include <glib/gstdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static gint64 deadline;
@@ -570,6 +571,41 @@ static void check_mimetypes (void)
 	expect ("types2", "1.pdf");
 }
 
+/* Searching doesn't depend on being allowed to write, and doesn't change anything */
+static void check_protected (void)
+{
+	struct stat before, after;
+	gchar *path = root ("protected/sub");
+	run ("mkdir -p protected/sub protected/closed; touch protected/sub/x protected/closed/x; "
+		"chmod 555 protected/sub; chmod 0 protected/closed");
+	CHECK (stat (path, &before) == 0);
+	current = "protected directories";
+	prepare ("protected");
+	set_options ("type/directory");
+	expect ("protected", ".|closed|sub");
+	set_text ("name", 0, "?");
+	set_option (get_page ("type"), "directory", FALSE);
+	expect ("protected", "closed/x|sub/x");
+	CHECK (stat (path, &after) == 0);
+	CHECK (before.st_ctim.tv_sec == after.st_ctim.tv_sec && before.st_ctim.tv_nsec == after.st_ctim.tv_nsec);
+	g_free (path);
+	path = root ("protected/closed");
+	CHECK (stat (path, &after) == 0 && (after.st_mode & 0777) == 0);
+	g_free (path);
+	if (g_file_test ("/proc/1/fd", G_FILE_TEST_EXISTS) && getuid () != 0)
+	{
+		current = "directory of another user";
+		prepare ("protected");
+		gtk_entry_set_text (GTK_ENTRY (get_widget (find_dialog (MAIN), GTK_TYPE_ENTRY, 0)), "/proc/1");
+		set_text ("name", 0, "fd");
+		start ();
+		WAIT_FOR (is_idle ());
+		gchar *text = get_output ();
+		CHECK (strstr (text, "/proc/1/fd\n") != NULL && strstr (text, "Cannot") == NULL);
+		g_free (text);
+	}
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -715,6 +751,7 @@ static const struct
 	{"permissions", check_permissions},
 	{"owners", check_owners},
 	{"mimetypes", check_mimetypes},
+	{"protected", check_protected},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

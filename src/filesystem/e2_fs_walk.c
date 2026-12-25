@@ -368,7 +368,9 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth, E2_TwData *twdat
 	//check whether it was possible to open the dir
 	if (E2DREAD_FAILED (entries))
 	{
-		if (twdata->exec_flags & E2TW_FIXDIR)
+		if ((twdata->exec_flags & E2TW_FIXDIR)
+			//only the owner and root may do that
+			&& (statbuf.st_uid == getuid () || getuid () == 0))
 		{	//we want to try fixing DNR instances
 			firstmode = statbuf.st_mode;
 			newmode = e2_fs_tw_adjust_dirmode (localpath, &statbuf, (R_OK | X_OK));

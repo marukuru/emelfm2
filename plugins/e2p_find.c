@@ -201,7 +201,6 @@ typedef struct _E2P_FindTargets
 #else
 	gchar *localstartpath;	//NULL when searching for trash
 #endif
-	GList *dirdata;
 #ifdef E2_VFS
 	GError **operr;
 #endif
@@ -1946,16 +1945,15 @@ static void _e2p_find_reset_spin_button (GtkWidget *widget)
 /**
 @brief helper function for recursive directory finds
 The tree is being scanned breadth-first, through-links.
-Dirs are made accessible if not already so and it's permitted,
-Altered dirs are added to a list to be reverted after all the tree has
-been traversed, other items are changed as requested (if possible)
+Dirs are made readable by the walker if not already so and it's permitted, and
+reverted after their content has been traversed. Nothing else is changed.
 Error messages expect BGL open
-@param localpath absolute path of item to change, localised string
+@param localpath absolute path of item to check, localised string
 @param statptr pointer to struct stat with info about @a localpath
 @param status code from the walker, indicating what type of report it is
 @param user_data pointer to user-specified data for for the operation
 
-@return completion code: E2TW_CONTINUE if succeeds, others as appropriate
+@return E2TW_CONTINUE, or E2TW_STOP if the search is stopped
 */
 static E2_TwResult _e2p_find_twcb (VPATH *localpath,
 	const struct stat *statptr, E2_TwStatus status, findtargets *user_data)
@@ -1963,97 +1961,29 @@ static E2_TwResult _e2p_find_twcb (VPATH *localpath,
 	if (g_atomic_int_get (&user_data->aborted))
 		return E2TW_STOP;
 
-	E2_TwResult retval;
-	E2_ERR_DECLARE
-	retval = E2TW_CONTINUE;	//default error code = none
-
 	switch (status)
 	{
-		E2_DirEnt *dirfix;
-		GList *member;
-
- 		case E2TW_DP:	//dir completed
-			//chown and revert dir's permissions, cleanup
-			for (member = g_list_last (user_data->dirdata); member != NULL; member = member->prev)
-			{
-				dirfix = (E2_DirEnt *)member->data;
-				if (dirfix != NULL)
-				{
-					if (!strcmp (dirfix->path, localpath))
-					{
-						if (e2_fs_chmod (localpath, dirfix->mode E2_ERR_PTR())
-							&& E2_ERR_ISNOT (ENOENT))
-						{
-							e2_fs_error_local (_("Cannot change permissions of %s"),
-								localpath E2_ERR_MSGL());
-							retval = E2TW_FIXME;
-						}
-						g_free (dirfix->path);
-						DEALLOCATE (E2_DirEnt, dirfix);
-						user_data->dirdata = g_list_delete_link (user_data->dirdata, member);
-						break;
-					}
-				}
-//				else //should never happen CHECKME ok when walking list ?
-//					user_data->dirdata = g_list_delete_link (user_data->dirdata, member);
-			}
+		case E2TW_DP:	//dir completed
 			break;
-		case E2TW_DRR:	//directory now readable
+		case E2TW_DRR:	//directory now readable, the walker will revert that
 		case E2TW_D:
-			//before changing permissions
-			//(though they've already been changed for a DRR case)
-			_e2p_find_match1 (localpath, statptr, user_data);
-			//ensure dir is writable, if we can
-			if (e2_fs_tw_adjust_dirmode (localpath, statptr, (W_OK | X_OK)) == 0)
-			{
-				//FIXME warn user about failure
-				retval = E2TW_SKIPSUB;	//don't try to do any descendant
-			}
-			else	//dir can be processed
-			{
-				//add this dir to list of items to revert afterwards
-				dirfix = ALLOCATE (E2_DirEnt);
-				CHECKALLOCATEDWARNT (dirfix, retval=E2TW_STOP;break;)
-				dirfix->path = g_strdup (VPSTR(localpath));
-				dirfix->mode = statptr->st_mode & ALLPERMS;	//want to restore the original value
-				user_data->dirdata = g_list_append (user_data->dirdata, dirfix);
-			}
-			break;
-		case E2TW_DM:	//dir not opened (reported upstream)
+		case E2TW_DM:	//dir not opened
 		case E2TW_DL:	//ditto
-		case E2TW_DNR:	//unreadable directory (for which, error is reported upstream)
+		case E2TW_DNR:	//unreadable directory
 		case E2TW_F:
 		case E2TW_SL:  //valid and invalid links
 		case E2TW_SLN: //broken links (CHECKME not reported if E2TW_PHYS is used)
 			_e2p_find_match1 (localpath, statptr, user_data);
 			break;
-		case E2TW_NS:	//un-statable item (for which, error is reported upstream)
+		case E2TW_NS:	//un-statable item
 						//(note - if this is a physical walk, no link-through problem here)
 			_e2p_find_match1 (localpath, NULL, user_data);
-			retval = E2TW_FIXME;
 			break;
 		default:
-			retval = E2TW_STOP;
-			break;
+			return E2TW_STOP;
 	}
 
-#ifdef E2_VFS
-	if (user_data->operr != NULL && *(user_data->operr) == NULL)
-		*(user_data->operr) = E2_ERR_NAME;
-	else
-		E2_ERR_CLEAR
-#endif
-
-	if (g_atomic_int_get (&user_data->aborted))
-		return E2TW_STOP;
-//	if (retval & E2TW_SKIPSUB)
-//		user_data->continued_after_problem = TRUE;
-	if (retval & E2TW_FIXME)
-	{
-//		user_data->continued_after_problem = TRUE;
-		retval &= ~E2TW_FIXME;	//continue after bad item
-	}
-	return retval;
+	return (g_atomic_int_get (&user_data->aborted)) ? E2TW_STOP : E2TW_CONTINUE;
 }
 /**
 @brief adjust directory string in @a entry
@@ -2596,37 +2526,6 @@ static void _e2p_find_work (findtargets *fdata)
 		fdata->localstartpath,
 #endif
 		_e2p_find_twcb, fdata, fdata->searchdepth, walkflags E2_ERR_NONE());
-		if (fdata->dirdata != NULL)
-		{	//cleanup chmod data left over after a stop or tw problem
-			GList *member;
-			E2_DirEnt *dirfix;
-			for (member = g_list_last (fdata->dirdata); member != NULL; member = member->prev)
-			{
-				dirfix = (E2_DirEnt *)member->data;
-				if (dirfix != NULL)
-				{
-					E2_ERR_DECLARE;
-#ifdef E2_VFS
-					fdata->sdata.path = dirfix->path;
-					if (e2_fs_chmod (&fdata->sdata, dirfix->mode E2_ERR_PTR())
-#else
-					if (e2_fs_chmod (dirfix->path, dirfix->mode E2_ERR_PTR())
-#endif
-							&& E2_ERR_ISNOT (ENOENT))
-					{
-						e2_fs_error_local (_("Cannot change permissions of %s"),
-#ifdef E2_VFS
-								&fdata->sdata E2_ERR_MSGL());
-#else
-								dirfix->path E2_ERR_MSGL());
-#endif
-					}
-					g_free (dirfix->path);
-					DEALLOCATE (E2_DirEnt, dirfix);
-				}
-			}
-			g_list_free (fdata->dirdata);
-		}
 #ifdef TRACKERFIND
 	}
 #endif
