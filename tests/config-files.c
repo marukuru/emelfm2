@@ -119,6 +119,9 @@ static void check_lines (void)
 /* A file which ends within a tree */
 static void check_truncated (void)
 {
+	/* the rows which are there replace the default ones, those of an unknown tree don't matter */
+	if (!strcmp (g_getenv ("E2_CONFIG_PHASE"), "truncated"))
+		check_bookmarks ("one|/first\ntwo|/second\n");
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "before-tree");
 }
 

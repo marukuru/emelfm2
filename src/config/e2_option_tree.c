@@ -2880,7 +2880,8 @@ gboolean e2_option_tree_set_from_array (gchar *name, gchar *f[], gint *index,
 		g_list_free (freecats);
 	}
 
-	if (line != NULL && tree_mode != E2_TREE_ABORTED)
+	//the end might be missing, but those rows mustn't be mixed with the default ones
+	if ((line != NULL || !firstline) && tree_mode != E2_TREE_ABORTED)
 	{
 		//found config for this tree option, so don't init it with the default
 		//config later on
