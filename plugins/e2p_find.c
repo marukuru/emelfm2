@@ -1860,6 +1860,8 @@ static void _e2p_find_widget_changed_cb (GtkWidget *widget, gpointer user_data)
 	GtkWidget *box, *label;
 
 	box = (GtkWidget *) g_object_get_data (G_OBJECT (widget), PAGE_DATAKEY);
+	if (box == NULL)
+		return;	//the page is still being created, its label will be set after that
 	NEEDCLOSEBGL
 	clean = TRUE;
 	_e2p_find_whether_page_is_clean (box, &clean);
