@@ -585,7 +585,8 @@ and in the bookmarks setup, and a general submenu setup ...
 GdkGravity e2_toolbar_get_button_gravity (GtkWidget *button)
 {
 	E2_ToolbarRuntime *rt = g_object_get_data (G_OBJECT (button), "bar-runtime");
-	return (e2_option_bool_get_direct (rt->hori)) ?
+	//actions may be started from any focused button
+	return (rt == NULL || e2_option_bool_get_direct (rt->hori)) ?
 		GDK_GRAVITY_SOUTH_WEST : GDK_GRAVITY_NORTH_EAST;
 }
 #else
@@ -613,11 +614,13 @@ void e2_toolbar_set_menu_position (GtkMenu *menu, gint *x, gint *y,
 	GtkAllocation alloc;
 
 	E2_ToolbarRuntime *rt = g_object_get_data (G_OBJECT (button), "bar-runtime");
+	//actions may be started from any focused button
+	GtkWidget *box = (rt != NULL) ? rt->toolbar_container_box : button;
 
 #ifdef USE_GTK2_18
-	gtk_widget_get_allocation (rt->toolbar_container_box, &alloc);
+	gtk_widget_get_allocation (box, &alloc);
 #else
-	alloc = rt->toolbar_container_box->allocation;
+	alloc = box->allocation;
 #endif
 //	printd (DEBUG, "toolbar container box (@ %x) allocation: left %i top %i width %i height %i",
 //		GPOINTER_TO_UINT(rt->toolbar_container_box), alloc.x, alloc.y, alloc.width, alloc.height);
@@ -632,9 +635,9 @@ void e2_toolbar_set_menu_position (GtkMenu *menu, gint *x, gint *y,
 	e2_utils_get_abs_pos (button, &button_x, &button_y);
 #else
 # ifdef USE_GTK2_14
-	if (gtk_handle_box_get_child_detached(GTK_HANDLE_BOX (rt->toolbar_container)))
+	if (rt != NULL && gtk_handle_box_get_child_detached(GTK_HANDLE_BOX (rt->toolbar_container)))
 # else
-	if ((GTK_HANDLE_BOX (rt->toolbar_container))->child_detached)
+	if (rt != NULL && (GTK_HANDLE_BOX (rt->toolbar_container))->child_detached)
 # endif
 	{
 		GdkWindow *win = ((GtkHandleBox*)rt->toolbar_container)->float_window;
@@ -658,11 +661,11 @@ void e2_toolbar_set_menu_position (GtkMenu *menu, gint *x, gint *y,
 	}
 #endif //ndef USE_GTK3_0
 
-	if (e2_option_bool_get_direct (rt->hori))	//horizontal bar
+	if (rt == NULL || e2_option_bool_get_direct (rt->hori))	//horizontal bar
 	{	//place below or above button, left-aligned
 #ifdef USE_GTK3_0
 		//hack to work around gtk lack of 'widget-left' allocation up the hierarchy
-		if (rt == app.bars[E2_BAR_PANE2]->rt)
+		if (rt != NULL && rt == app.bars[E2_BAR_PANE2]->rt)
 		{
 			//TODO style-specific handle-width, don't assume 5
 			button_x += gtk_paned_get_position (GTK_PANED(app.window.panes_paned)) + 5;

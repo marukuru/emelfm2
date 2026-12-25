@@ -138,6 +138,30 @@ static void check_destroyed_button (void)
 	e2_toolbar_recreate_all ();
 }
 
+/* Actions which show a menu may be started from any button */
+static void check_other_button (void)
+{
+	GtkWidget *window = gtk_window_new (GTK_WINDOW_POPUP), *button = gtk_button_new_with_label ("Test");
+	gtk_container_add (GTK_CONTAINER (window), button);
+	gtk_widget_show_all (window);
+	pump ();
+#ifdef USE_GTK3_22
+	g_assert_cmpint (e2_toolbar_get_button_gravity (button), ==, GDK_GRAVITY_SOUTH_WEST);
+#else
+	GtkWidget *menu = gtk_menu_new ();
+	GtkAllocation place;
+	gint x, y, left, top;
+	gboolean push;
+	e2_toolbar_set_menu_position (GTK_MENU (menu), &x, &y, &push, button);
+	gdk_window_get_origin (gtk_widget_get_window (button), &left, &top);
+	gtk_widget_get_allocation (button, &place);
+	g_assert_cmpint (x, ==, left + place.x);
+	g_assert_cmpint (y, ==, top + place.y + place.height);
+	gtk_widget_destroy (menu);
+#endif
+	gtk_widget_destroy (window);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -146,6 +170,7 @@ static const struct
 {
 	{"styles of toggle buttons", check_styles},
 	{"destroyed buttons", check_destroyed_button},
+	{"another button", check_other_button},
 };
 
 static gboolean tick (gpointer data)
