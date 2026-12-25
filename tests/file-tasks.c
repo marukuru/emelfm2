@@ -247,6 +247,102 @@ static void check_renaming (void)
 	run ("grep -qx 1 one/abc; test $(ls -A one | wc -l) = 2; test $(ls -A two | wc -l) = 0");
 }
 
+/* Items in the trash have a file with their former place */
+static void check_trash (void)
+{
+	run ("rm -rf \"$HOME/.local/share/Trash/files/\"* \"$HOME/.local/share/Trash/info/\"*; mkdir one/dir; "
+		"echo 1 > 'one/dir/a b'; echo 2 > 'one/a b'; echo 3 > \"one/$(printf '50%%\\303\\244\\nx')\"");
+	perform ("file.trash", "one", "a b", "two", NULL);
+	perform ("file.trash", "one", "dir", "two", NULL);
+	perform ("file.trash", "one", "50%\303\244\nx", "two", NULL);
+	run ("test -z \"$(ls -A one)\"; cd \"$HOME/.local/share/Trash\"; grep -qx 2 'files/a b'; "
+		"test $(ls -q info | wc -l) = 3; grep -qx \"Path=$E2_FILE_TASKS_TEST/one/a%20b\" 'info/a b.trashinfo'; "
+		"grep -qx \"Path=$E2_FILE_TASKS_TEST/one/50%25%C3%A4%0Ax\" info/50*; grep -qx 'DeletionDate=20..-..-..T..:..:..' 'info/a b.trashinfo'");
+	/* an item in the trashed directory has the same name */
+	perform ("file.delete", "home/.local/share/Trash/files/dir", "a b", "two", NULL);
+	run ("cd \"$HOME/.local/share/Trash\"; test ! -e 'files/dir/a b'; test -f 'info/a b.trashinfo'");
+	perform ("file.rename", "home/.local/share/Trash/files", "a b", "two", "c");
+	run ("cd \"$HOME/.local/share/Trash\"; test -f files/c; test -f info/c.trashinfo; test ! -e 'info/a b.trashinfo'");
+	perform ("file.move", "home/.local/share/Trash/files", "c", "two", NULL);
+	run ("test -f two/c; test ! -e \"$HOME/.local/share/Trash/info/c.trashinfo\"");
+	perform ("file.move", "two", "c", "home/.local/share/Trash/files", NULL);
+	run ("grep -qx \"Path=$E2_FILE_TASKS_TEST/two/c\" \"$HOME/.local/share/Trash/info/c.trashinfo\"");
+	perform ("file.delete", "home/.local/share/Trash/files", "c", "two", NULL);
+	run ("test ! -e \"$HOME/.local/share/Trash/info/c.trashinfo\"");
+}
+
+/* All texts of the labels in the widget */
+static void get_texts (GtkWidget *widget, GString *text)
+{
+	if (GTK_IS_LABEL (widget))
+		g_string_append_printf (text, "%s|", gtk_label_get_text (GTK_LABEL (widget)));
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *item;
+		for (item = children; item != NULL; item = item->next)
+			get_texts (item->data, text);
+		g_list_free (children);
+	}
+}
+
+/* The information about ITEM has to contain the text */
+static void expect_information (const gchar *dir, const gchar *item, const gchar *expected, const gchar *unexpected)
+{
+	GList *windows, *member;
+	GtkWidget *dialog = NULL;
+	current = item;
+	gchar *path = g_strconcat (g_getenv ("E2_FILE_TASKS_TEST"), "/", dir, "/", NULL);
+	OPENBGL
+	e2_pane_change_dir_literal (curr_pane, path);
+	CLOSEBGL
+	WAIT_FOR (!busy (curr_view) && !strcmp (curr_view->dir, path));
+	refresh ();
+	select_name (item);
+	OPENBGL
+	e2_action_run_simple_from ("file.info", NULL, app.main_window);
+	CLOSEBGL
+	/* a link is resolved according to its own place */
+	e2_pane_activate_other ();
+	deadline = g_get_monotonic_time () + 8 * G_TIME_SPAN_SECOND;
+	GString *text = g_string_new (NULL);
+	do
+	{
+		pump ();
+		if (g_get_monotonic_time () > deadline)
+			g_error ("%s: \"%s\" isn't in \"%s\"", item, expected, text->str);
+		windows = gtk_window_list_toplevels ();
+		dialog = NULL;
+		for (member = windows; member != NULL; member = member->next)
+			if (GTK_IS_DIALOG (member->data) && gtk_widget_get_visible (member->data))
+				dialog = member->data;
+		g_list_free (windows);
+		g_string_truncate (text, 0);
+		if (dialog != NULL)
+			get_texts (dialog, text);
+	} while (strstr (text->str, expected) == NULL);
+	if (unexpected != NULL && strstr (text->str, unexpected) != NULL)
+		g_error ("%s: \"%s\" is in \"%s\"", item, unexpected, text->str);
+	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+	WAIT_FOR (task_done ());
+	e2_pane_activate_other ();
+	g_string_free (text, TRUE);
+	g_free (path);
+	check_lock ();
+}
+
+static void check_information (void)
+{
+	run ("cd one; mkdir -p dir/sub empty; echo text > dir/file; ln -s ../file dir/sub/link; ln -s ./link dir/sub/chain; "
+		"ln -s file dir/sub/missing; ln -s self dir/sub/self; ln -s .././sub/../file dir/sub/dots; echo > single");
+	expect_information ("one", "dir", "containing 2 item(s)", NULL);
+	expect_information ("one", "empty", "empty", "containing");
+	expect_information ("one/dir/sub", "link", "to ../file", "missing");
+	expect_information ("one/dir/sub", "dots", "to .././sub/../file", "missing");
+	expect_information ("one/dir/sub", "chain", "and ultimately to ../file", "missing");
+	expect_information ("one/dir/sub", "missing", "(which is missing)", NULL);
+	expect_information ("one/dir/sub", "self", "(which is itself)", NULL);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -256,6 +352,8 @@ static const struct
 	{"same directory", check_same_directory},
 	{"circles", check_circles},
 	{"renaming", check_renaming},
+	{"trash", check_trash},
+	{"information", check_information},
 };
 
 static gboolean tick (gpointer data)

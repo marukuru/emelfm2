@@ -126,6 +126,7 @@ static gboolean _e2_file_info_dialog_get_file_type (VPATH *localpath,
 				}
 
 				ifc.close (handle);
+				dlclose (ifc.libhandle);
 				return TRUE;
 			}
 			dlclose (ifc.libhandle);
@@ -481,9 +482,9 @@ static gchar *_e2_file_info_dialog_get_type (VPATH *localpath,
 
 		total = 0;
 		e2_fs_tw (localpath, _e2_file_info_dialog_count_twcb, &total, 1, E2TW_QT | E2TW_PHYS E2_ERR_NONE());
-		if (total > 1)
+		if (total > 1)	//the directory itself is counted too
 		{
-			gchar *countstr = e2_utils_get_number_string (total);
+			gchar *countstr = e2_utils_get_number_string (total - 1);
 			total = 0;
 			e2_fs_tw (localpath, _e2_file_info_dialog_usage_twcb, &total, -1, E2TW_PHYS E2_ERR_NONE());
 			s1 = e2_utils_get_number_string (total);
@@ -542,81 +543,56 @@ static gchar *_e2_file_info_dialog_get_target (VPATH *localpath)
 		g_string_append_printf (text, _("to %s"), s2);
 		F_FREE (s1, target);
 		g_free (s2);
-		//stat() fails for relative targets, so ...
-		if (g_str_has_prefix (target, "."G_DIR_SEPARATOR_S))
-		{
-			memmove (target, (target + 2 * sizeof (gchar)), len - 1);
-			len -= 2;
-		}
-		if (g_str_has_prefix (target, ".."G_DIR_SEPARATOR_S))
-		{
-			s1 = F_FILENAME_FROM_LOCALE (target);
-#ifdef E2_VFSTMP
-			//FIXME which CWD for the baseline
+		//a relative target starts from the directory where the link is
+		gchar *linkdir = g_path_get_dirname (filename);
+		gchar *abstarget = (g_path_is_absolute (target)) ?
+			g_strdup (target) : g_build_filename (linkdir, target, NULL);
+
+		E2_ERR_DECLARE
+		//check the real target, without looking thru chained links
+		struct stat statbuf, statbuf2;	//don't disturb the size etc data for the link itelf
+#ifdef E2_VFS
+		VPATH tdata = { abstarget, localpath->spacedata };
+		if (e2_fs_lstat (&tdata, &statbuf2 E2_ERR_PTR()))
 #else
-			s2 = e2_utils_translate_relative_path (curr_view->dir, s1);
+		if (e2_fs_lstat (abstarget, &statbuf2 E2_ERR_PTR()))
 #endif
-			F_FREE (s1, target);
-			s1 = F_FILENAME_TO_LOCALE (s2);
-			g_strlcpy (target, s1, sizeof(target));
-			//the translation adds a trailing separator, which lstat assumes to be a dir match ..
-			len = strlen (target);
-			target[len-1] = '\0';
+		{
+			if (E2_ERR_IS (ENOENT))
+				g_string_append_printf (text, "\n %s",_("(which is <b>missing</b>)"));
+		}
+#ifdef E2_VFS
+		else if (!e2_fs_lstat (&ddata, &statbuf E2_ERR_NONE())
+#else
+		else if (!e2_fs_lstat (filename, &statbuf)
+#endif
+			&& statbuf.st_ino == statbuf2.st_ino && statbuf.st_dev == statbuf2.st_dev)
+			g_string_append_printf (text, "\n %s",_("(which is <b>itself</b>)"));
+		else if (S_ISLNK (statbuf2.st_mode) && e2_fs_walk_link (&filename E2_ERR_NONE()))
+		{
+			printd (DEBUG, "final target is %s", filename);
+			//the dir may be reached by other links
+			gchar resolved[PATH_MAX];
+			gchar *realdir = g_strconcat ((realpath (linkdir, resolved) != NULL) ?
+				resolved : linkdir, G_DIR_SEPARATOR_S, NULL);
+#ifdef E2_VFS
+			VPATH data2 = { realdir, localpath->spacedata };
+			ddata.path = filename;
+			s2 = e2_utils_create_relative_path (&ddata, &data2);
+#else
+			s2 = e2_utils_create_relative_path (filename, realdir);
+#endif
+			g_free (realdir);
+			s1 = F_FILENAME_FROM_LOCALE (s2);
+			gchar *public = g_markup_escape_text (s1, -1);
+			g_string_append (text, "\n ");
+			g_string_append_printf (text, _("and ultimately to %s"), public);
+			g_free (public);
 			F_FREE (s1, s2);
 			g_free (s2);
 		}
-		//FIXME get intelligent absolute path
-		if (!g_path_is_absolute (target))
-		{
-			gchar *local;
-#ifdef E2_VFSTMP
-			local = ; FIXME
-#else
-			local = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
-#endif
-			gchar *t2 = g_build_filename (local, target, NULL);
-			g_strlcpy (target, t2, sizeof (target));
-			g_free (local);
-			g_free (t2);
-		}
-		E2_ERR_DECLARE
-		//check the real target, without looking thru chained links
-		struct stat statbuf2;	//don't disturb the size etc data for the link itelf
-#ifdef E2_VFS
-		ddata.path = target;
-		if (e2_fs_lstat (&ddata, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
-#else
-		if (e2_fs_lstat (target, &statbuf2 E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
-#endif
-			g_string_append_printf (text, "\n %s",_("(which is <b>missing</b>)"));
-		else if (!strcmp (localpath, target))
-			g_string_append_printf (text, "\n %s",_("(which is <b>itself</b>)"));
-		else
-		{
-			if (e2_fs_walk_link (&filename E2_ERR_NONE()))
-			{
-				printd (DEBUG, "final target is %s", filename);
-				if (strcmp (filename, target))
-				{
-					s1 = D_FILENAME_TO_LOCALE (curr_view->dir); //always dup, to avoid dirchange race
-#ifdef E2_VFS
-					VPATH data2 = { s1, localpath->spacedata };
-					ddata.path = filename;
-					s2 = e2_utils_create_relative_path (&ddata, &data2);
-#else
-					s2 = e2_utils_create_relative_path (filename, s1);
-#endif
-					g_free (s1);
-					s1 = F_FILENAME_FROM_LOCALE (s2);
-					gchar *public = g_markup_escape_text (s1, -1);
-					g_string_append (text, "\n ");
-					g_string_append_printf (text, _("and ultimately to %s"), public);
-					g_free (public);
-					F_FREE (s1, s2);
-					g_free (s2);
-				}
-			}
-		}
+		g_free (linkdir);
+		g_free (abstarget);
 
 		E2_ERR_CLEAR
 	}
