@@ -264,10 +264,7 @@ if ((mode & E2P_SETUP) && ifptr->refcount == 0) \
 	if (pa != NULL) \
 	{ \
 		if (pa->aname != NULL) \
-		{ \
-			if (!e2_plugins_action_unregister (pa->aname)) \
-				g_free (pa->aname); \
-		} \
+			e2_plugins_action_unregister (pa->aname); \
 		DEALLOCATE (PluginAction, pa); \
 		pa = NULL; \
 		ifptr->actsarray = NULL; \

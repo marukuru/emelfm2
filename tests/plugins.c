@@ -520,6 +520,48 @@ static void check_each (void)
 	g_assert_cmpuint (count, >, 10);
 }
 
+static gboolean run_nothing (gpointer from, E2_ActionRuntime *art)
+{
+	return TRUE;
+}
+
+/* In some languages, names of different actions may be the same */
+static void check_names (void)
+{
+	const Row rows[] = {
+		{"e2p_selmatch.so", "1@selmatch", TRUE, TRUE},
+		{"e2p_selmatch.so", "2@selmatch", TRUE, TRUE},
+		{"e2p_du.so", "du", TRUE, TRUE}};
+	const gchar *names[] = {"filelist.selmatchpart", "file.du"};
+	E2_Action *actions[G_N_ELEMENTS (names)];
+	guint i, j;
+	e2_plugins_unload_all (FALSE);
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		E2_Action action = {g_strdup (names[i]), run_nothing, FALSE, E2_ACTION_TYPE_ITEM, 0, NULL, NULL};
+		actions[i] = e2_action_register (&action);
+	}
+	for (i = 0; i < 3; i++)
+	{
+		CONFIGURE (rows);
+		check_menu ("1@selmatch");
+		check_loaded ("selmatch", "filelist.selmatch", TRUE);
+		g_assert_null (e2_plugins_get_installed ("du" VERSION));
+		if (i > 0)
+			e2_plugins_unload_all (FALSE);
+		for (j = 0; j < G_N_ELEMENTS (names); j++)
+		{
+			g_assert_true (e2_action_get (names[j]) == actions[j]);
+			g_assert_cmpstr (actions[j]->name, ==, names[j]);
+			g_assert_true (actions[j]->func == run_nothing);
+		}
+	}
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+		g_assert_true (e2_action_unregister (names[i]));
+	CONFIGURE (rows);
+	check_menu ("1@selmatch 2@selmatch du");
+}
+
 static const struct
 {
 	const gchar *name;
@@ -528,6 +570,7 @@ static const struct
 {
 	{"plugins in use", check_use},
 	{"each plugin", check_each},
+	{"names of actions", check_names},
 	{"using actions of plugins", check_actions},
 	{"unloading plugins", check_unload},
 	{"removing plugins", check_removal},

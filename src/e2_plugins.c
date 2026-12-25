@@ -749,7 +749,7 @@ static void _e2_plugins_process_iter (GtkTreeModel *model, GtkTreeIter *iter,
 		else
 		{
 			_e2_plugins_refresh_alldata (model, iter, &row, pa);
-			if (loaded && row.menu)
+			if (loaded && row.menu && pa->action != NULL)
 				g_ptr_array_add (app.plugacts, pa);
 		}
 	}
@@ -918,10 +918,7 @@ void e2_plugins_actiondata_clear (PluginAction *pa)
 	if (pa->flags & E2PA_CLEANICON)
 		g_free (pa->icon);
 	if (pa->aname)
-	{
-		if (!e2_plugins_action_unregister (pa->aname))
-			g_free (pa->aname);
-	}
+		e2_plugins_action_unregister (pa->aname); //the name belongs to the action
 	if (pa->action_data != NULL)
 		g_free (pa->action_data); //TODO more flexible cleaner
 }
@@ -1366,26 +1363,25 @@ gboolean e2_plugins_configure (gpointer from, E2_ActionRuntime *art)
 /**
 @brief register plugin action
 
-This is a wrapper for the standard action registration function
-It also manages a refcount for the action, and may free the name of @a newaction
+This is a wrapper for the standard action registration function, which doesn't
+replace an action. The names of different actions may be the same when translated.
 @param newaction pointer to original action data to be copied and heaped
 
-@return registered action E2_Action
+@return registered action E2_Action, or NULL if there is an action with that
+ name already, in which case the caller must free the name
 */
 E2_Action *e2_plugins_action_register (const E2_Action *newaction)
 {
-	E2_Action *action = e2_action_get (newaction->name);
-	if (action == NULL)
-		action = e2_action_register (newaction);
-	else
-		g_free (newaction->name);
-
-	return action;
+	if (e2_action_get (newaction->name) != NULL)
+	{
+		printd (WARN, "There is another action named %s", newaction->name);
+		return NULL;
+	}
+	return e2_action_register (newaction);
 }
 /**
 @brief unregister plugin action named @a name
 This is a wrapper for the standard action deregistration function.
-It also manages a refcount for the action.
 @param name action name string
 
 @return TRUE if the action was actually unregistered
