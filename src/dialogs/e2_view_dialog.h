@@ -161,6 +161,7 @@ void e2_view_dialog_options_register (void);
 
 //FIXME location of these
 gboolean e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf);
+gboolean e2_edit_dialog_confirm_shutdown (void);
 gboolean e2_edit_dialog_key_press_cb (GtkWidget *textview, GdkEventKey *event,
 	E2_ViewDialogRuntime *rt);
 void e2_edit_dialog_save_selected (GtkTextBuffer *buffer,

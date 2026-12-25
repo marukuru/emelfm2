@@ -67,6 +67,9 @@ static guint save_keycode;
 static guint undo_keycode;
 static guint redo_keycode;
 
+//data of all open dialogs
+static GList *open_dialogs = NULL;
+
 static void _e2_edit_dialog_dirty_change_cb (GtkTextBuffer *textbuffer,
 	E2_ViewDialogRuntime *rt);
 static gboolean _e2_edit_dialog_reeditQ (E2_ActionTaskData *qed);
@@ -1109,52 +1112,102 @@ static void _e2_edit_dialog_show_context_menu (GtkWidget *textview,
  /***** utils *****/
 /*****************/
 
-//Assumes BGL closed
-static void _e2_edit_dialog_destroy (E2_ViewDialogRuntime *rt, gboolean forced)
-{
-	if (rt->is_dirty)
-	{
-		NEEDCLOSEBGL
-		GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, DUMMY_RESPONSE_CB, NULL, _("Save modified file ?"));
+/**
+@brief check whether an output tab is edited, instead of a file
 
-		//arrange for a specific retval if the user presses <Esc>
+@param rt data struct for the dialog
+
+@return TRUE if so, and that tab still exists
+*/
+static gboolean _e2_edit_dialog_is_output (E2_ViewDialogRuntime *rt)
+{
+	GList *tmp;
+	for (tmp = app.tabslist; tmp != NULL; tmp = tmp->next)
+	{
+		if (((E2_OutputTabRuntime*)tmp->data)->buffer == rt->textbuffer)
+			return TRUE;
+	}
+	return FALSE;
+}
+/**
+@brief ask what to do with changes which aren't saved yet, if there are any
+Assumes BGL closed
+@param rt data struct for the dialog
+
+@return TRUE if the changes were saved or may be lost, FALSE if the dialog must stay open
+*/
+static gboolean _e2_edit_dialog_confirm_close (E2_ViewDialogRuntime *rt)
+{
+	if (!rt->is_dirty)
+		return TRUE;
+
+	gchar *name = g_path_get_basename (rt->localpath);
+	gchar *utf = F_DISPLAYNAME_FROM_LOCALE (name);
+	gchar *public = g_markup_escape_text (utf, -1);
+	GtkWidget *dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION,
+		DUMMY_RESPONSE_CB, NULL, "<b>%s</b>\n%s", public, _("Save modified file ?"));
+	g_free (public);
+	F_FREE (utf, name);
+	g_free (name);
+
+	//arrange for a specific retval if the user presses <Esc>
 //default setting is sufficient e2_dialog_set_negative_response (dialog, GTK_RESPONSE_USER1);
 
-		E2_Button resume_btn;
-		resume_btn.label = _("_Edit");
-		resume_btn.name = STOCK_NAME_EDIT;
-		resume_btn.tip = _("Resume editing");
-		resume_btn.showflags = E2_BTN_TIPPED;
-		resume_btn.response = E2_RESPONSE_NOTOALL;	//must be understood by the response-decoder
+	E2_Button resume_btn;
+	resume_btn.label = _("_Edit");
+	resume_btn.name = STOCK_NAME_EDIT;
+	resume_btn.tip = _("Resume editing");
+	resume_btn.showflags = E2_BTN_TIPPED;
+	resume_btn.response = E2_RESPONSE_NOTOALL;	//must be understood by the response-decoder
 
-		E2_Button discard_btn;
-		discard_btn = E2_BUTTON_DISCARD;
-		discard_btn.response = E2_RESPONSE_APPLYTOALL;	//must be understood by the response-decoder
+	E2_Button discard_btn;
+	discard_btn = E2_BUTTON_DISCARD;
+	discard_btn.response = E2_RESPONSE_APPLYTOALL;	//must be understood by the response-decoder
 
-		E2_Button yes_btn;
-		yes_btn.label = _("_Save");
-		yes_btn.name = STOCK_NAME_SAVE;
-		yes_btn.showflags = E2_BTN_DEFAULT;
-		yes_btn.response = GTK_RESPONSE_YES;
+	E2_Button yes_btn;
+	yes_btn.label = _("_Save");
+	yes_btn.name = STOCK_NAME_SAVE;
+	yes_btn.showflags = E2_BTN_DEFAULT;
+	yes_btn.response = GTK_RESPONSE_YES;
 
-		//block until user selects something
-		DialogButtons choice = e2_dialog_show (dialog, app.main_window,
-			E2_DIALOG_BLOCKED | E2_DIALOG_FREE,
-			&resume_btn, &discard_btn, &yes_btn, NULL);
-
-		NEEDOPENBGL
-		switch (choice)
-		{
-			case OK:	//save
-				_e2_edit_dialog_save_cb (NULL, rt);
-			case YES_TO_ALL:	//discard
-				break;
-			default:	//resume, close etc
-				if (!forced)
-					return;	//close-dialog or Escape-press just cancels the close, in effect
-				break;
-		}
+	GtkWidget *parent = rt->dialog;
+	if (e2_tray_is_hidden ())
+	{
+		e2_tray_prepare_quit_dialog (dialog);
+		parent = NULL;
 	}
+	//block until user selects something, and don't allow anything else meanwhile
+	DialogButtons choice = e2_dialog_show (dialog, parent,
+		E2_DIALOG_MODAL | E2_DIALOG_FREE,
+		&resume_btn, &discard_btn, &yes_btn, NULL);
+
+	switch (choice)
+	{
+		case OK:	//save
+			_e2_edit_dialog_save_cb (NULL, rt);
+			if (rt->saved_ok)
+				return TRUE;	//otherwise there's a message about it
+			break;
+		case YES_TO_ALL:	//discard
+			return TRUE;
+		default:	//resume, close-dialog or Escape-press
+			break;
+	}
+	gtk_widget_grab_focus (rt->textview);
+	return FALSE;
+}
+/**
+@brief close the dialog, unless there are unsaved changes and the user wants to keep them
+Assumes BGL closed
+@param rt data struct for the dialog
+
+@return
+*/
+static void _e2_edit_dialog_destroy (E2_ViewDialogRuntime *rt)
+{
+	if (!_e2_edit_dialog_confirm_close (rt))
+		return;
+	open_dialogs = g_list_remove (open_dialogs, rt);
 
 	if (rt->blink_init_id > 0)
 	{
@@ -1180,29 +1233,23 @@ static void _e2_edit_dialog_destroy (E2_ViewDialogRuntime *rt, gboolean forced)
 		e2_combobox_prepend_history (rt->combo2, repl, 20, FALSE);
 		e2_list_update_history (&replace_history, repl, NULL, 20, FALSE);
 	}
-	//if editing an output tab, need some specific cleanup
-	GList *tmp;
-	for (tmp = app.tabslist; tmp != NULL; tmp = tmp->next)
-	{
-		if (((E2_OutputTabRuntime*)tmp->data)->buffer == rt->textbuffer)
-		{	//we were editing an output pane buffer
-			//that stays in existence, so we need to get rid of redundant callbacks
-			g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
-				_e2edtdlg_insert_text_cb, rt);
-			g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
-				_e2edtdlg_delete_range_cb, rt);
-			g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
-				_e2edtdlg_begin_user_action_cb, rt);
-			g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
-				_e2edtdlg_end_user_action_cb, rt);
-			g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
-				_e2_edit_dialog_dirty_change_cb, rt);
+	if (_e2_edit_dialog_is_output (rt))
+	{	//we were editing an output pane buffer
+		//that stays in existence, so we need to get rid of redundant callbacks
+		g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
+			_e2edtdlg_insert_text_cb, rt);
+		g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
+			_e2edtdlg_delete_range_cb, rt);
+		g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
+			_e2edtdlg_begin_user_action_cb, rt);
+		g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
+			_e2edtdlg_end_user_action_cb, rt);
+		g_signal_handlers_disconnect_by_func (G_OBJECT (rt->textbuffer),
+			_e2_edit_dialog_dirty_change_cb, rt);
 #ifdef E2_MARK_FINDS
-			if (rt->is_lit)
-				e2_view_dialog_clear_hilites (rt);	//also clears callback
+		if (rt->is_lit)
+			e2_view_dialog_clear_hilites (rt);	//also clears callback
 #endif
-			break;
-		}
 	}
 #ifdef E2_SPELLCHECK
 	if (rt->spelldata != NULL)
@@ -1480,6 +1527,16 @@ static gboolean _e2_edit_dialog_button_press_cb (GtkWidget *textview,
 	return FALSE;
 }
 /**
+@brief "delete-event" callback
+The event causes also a response, which is handled before this
+@return TRUE always, so that gtk doesn't destroy the dialog
+*/
+static gboolean _e2_edit_dialog_delete_cb (GtkWidget *dialog, GdkEvent *event,
+	gpointer data)
+{
+	return TRUE;
+}
+/**
 @brief edit dialog response callback
 
 @param dialog the dialog where the response was triggered
@@ -1522,8 +1579,7 @@ static void _e2_edit_dialog_response_cb (GtkDialog *dialog, gint response,
 #endif
 		default:
 //		case GTK_RESPONSE_CLOSE:
-			//if close button is clicked, it is not "forced"
-			_e2_edit_dialog_destroy (rt, (response != GTK_RESPONSE_CLOSE));
+			_e2_edit_dialog_destroy (rt);
 			break;
 	}
 	NEEDOPENBGL
@@ -1856,6 +1912,8 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 //	e2_dialog_set_responses (rt->dialog, E2_RESPONSE_FIND, GTK_RESPONSE_CLOSE);
 	//make sure we always exit cleanly
 	e2_dialog_set_negative_response (rt->dialog, GTK_RESPONSE_CLOSE);
+	g_signal_connect (G_OBJECT (rt->dialog), "delete-event",
+		G_CALLBACK (_e2_edit_dialog_delete_cb), NULL);
 	//some used keycodes are related to context-menu-item labels which are not created until needed ...
 	hide_keycode = e2_utils_get_mnemonic_keycode (_("_Hide"));
 	asciicode = GPOINTER_TO_UINT (g_hash_table_lookup (app.keysnative,
@@ -1935,6 +1993,7 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	gtk_widget_hide (rt->findbtn);
 	gtk_widget_hide (rt->replacebtn);
 
+	open_dialogs = g_list_append (open_dialogs, rt);
 	if (srt != NULL)
 		*srt = rt;	//make rt available to re-edit func
 }
@@ -2053,6 +2112,37 @@ gboolean e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf)
 		}
 	}
 	return FALSE;
+}
+/**
+@brief before the session ends, ask what to do with unsaved changes of files
+The dialogs stay open, because the user may cancel the shutdown later.
+Expects BGL closed
+
+@return FALSE if the shutdown must be cancelled
+*/
+gboolean e2_edit_dialog_confirm_shutdown (void)
+{
+	static gboolean active = FALSE;
+	if (active)
+		return FALSE;	//e.g. quitting via the tray while there's a question already
+	active = TRUE;
+	gboolean retval = TRUE;
+	GList *member, *dialogs = g_list_copy (open_dialogs);
+	for (member = dialogs; member != NULL && retval; member = member->next)
+	{
+		E2_ViewDialogRuntime *rt = member->data;
+		//the content of output tabs is never kept
+		if (g_list_find (open_dialogs, rt) != NULL && rt->is_dirty
+			&& !_e2_edit_dialog_is_output (rt))
+		{
+			if (!e2_tray_is_hidden ())
+				gtk_window_present (GTK_WINDOW (rt->dialog));
+			retval = _e2_edit_dialog_confirm_close (rt);
+		}
+	}
+	g_list_free (dialogs);
+	active = FALSE;
+	return retval;
 }
 /**
 @brief register action related to edit dialog

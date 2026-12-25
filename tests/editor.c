@@ -609,6 +609,93 @@ static void check_replacing (void)
 	g_free (path);
 }
 
+/* Close the window like the window manager does */
+static void close_window (GtkWidget *window)
+{
+	GdkEvent *event = gdk_event_new (GDK_DELETE);
+	event->any.window = g_object_ref (gtk_widget_get_window (window));
+	gtk_main_do_event (event);
+	gdk_event_free (event);
+}
+
+#define QUESTION "closing\nSave modified file ?"
+static gboolean answer_question (gpointer label)
+{
+	CLOSEBGL
+	GtkWidget *question = find_shown (GTK_TYPE_LABEL, QUESTION), *button;
+	if (question != NULL)
+	{
+		GtkWidget *dialog = gtk_widget_get_toplevel (question);
+		CHECK (gtk_window_get_modal (GTK_WINDOW (dialog)));
+		/* not possible now */
+		close_window (GTK_WIDGET (DIALOG));
+		CHECK (find_shown (GTK_TYPE_TEXT_VIEW, NULL) == GTK_WIDGET (editor));
+		if (label == NULL)
+			close_window (dialog);
+		else
+		{
+			button = find_child (dialog, GTK_TYPE_LABEL, label);
+			CHECK (button != NULL);
+			gtk_button_clicked (GTK_BUTTON (gtk_widget_get_ancestor (button, GTK_TYPE_BUTTON)));
+		}
+		OPENBGL
+		return FALSE;
+	}
+	OPENBGL
+	return TRUE;
+}
+
+static gboolean is_open (void)
+{
+	return find_shown (GTK_TYPE_TEXT_VIEW, NULL) != NULL;
+}
+
+/* Changes are discarded only intentionally */
+static void check_closing (void)
+{
+	guint i;
+	gchar *path = file ("closing");
+	for (i = 0; i < 3; i++)
+	{
+		g_print ("closing: %u\n", i);
+		write_file ("closing", "text", -1);
+		CHECK (open_file (path));
+		type_text ("new ");
+#define TRY_CLOSING(button) do { \
+		g_timeout_add (100, answer_question, button); \
+		if (i == 0) gtk_dialog_response (DIALOG, GTK_RESPONSE_CLOSE); \
+		else if (i == 1) close_window (GTK_WIDGET (DIALOG)); \
+		else { OPENBGL e2_action_run_simple_from ("command.quit", NULL, app.main_window); CLOSEBGL } \
+		pump (); } while (0)
+		TRY_CLOSING ("Edit");
+		CHECK (is_open ());
+		TRY_CLOSING (NULL);
+		CHECK (is_open ());
+		CHECK_TEXT ("new text", TRUE);
+		CHECK_FILE ("closing", "text", -1);
+		/* can't be saved */
+		CHECK (g_unlink (path) == 0 && symlink ("closing", path) == 0);
+		TRY_CLOSING ("Save");
+		CHECK (is_open ());
+		CHECK_TEXT ("new text", TRUE);
+		CHECK (g_unlink (path) == 0);
+		if (i < 2)
+		{
+			TRY_CLOSING ("Save");
+			CHECK (!is_open ());
+			CHECK_FILE ("closing", "new text", -1);
+			CHECK (open_file (path));
+			type_text ("more ");
+			TRY_CLOSING ("Discard");
+			CHECK (!is_open ());
+			CHECK_FILE ("closing", "new text", -1);
+		}
+	}
+	/* The last one is still open, and saved when quitting. */
+	g_timeout_add (100, answer_question, "Save");
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -623,6 +710,8 @@ static const struct
 	{"timers", check_timers},
 	{"undone changes", check_undo},
 	{"replacing", check_replacing},
+	/* must be the last one */
+	{"closing", check_closing},
 };
 
 static gboolean tick (gpointer data)

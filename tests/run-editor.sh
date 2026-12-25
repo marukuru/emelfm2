@@ -30,5 +30,7 @@ log = result.stdout.decode(errors='replace')
 assert result.returncode == 0 and 'CRITICAL' not in log and 'WARNING' not in log, \
     'exit code %d\n%s' % (result.returncode, log)
 assert 'editor checks passed' in log, log
+if 'closing: checked' in log:
+    assert (root/'one'/'closing').read_text() == 'new text', 'not saved when quitting'
 print(log, end='')
 PY

@@ -111,6 +111,7 @@ The following items are covered:
 #include "emelfm2.h"
 #include "e2_terminal.h"
 #include "e2_tray.h"
+#include "e2_view_dialog.h"
 #include "e2_single_instance.h"
 #include "e2_tabs.h"
 #include "e2_modern_ui.h"
@@ -1021,6 +1022,8 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 					return FALSE;
 			}
 		}
+		if (!e2_edit_dialog_confirm_shutdown ())
+			return FALSE;
 	}
 
 #ifdef E2_VTE
