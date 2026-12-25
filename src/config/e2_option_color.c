@@ -252,10 +252,10 @@ E2_OptionSet *e2_option_color_register (gchar *name, gchar *group, gchar *desc,
 #else
 	if (gdk_color_parse (value, &set->ex.color.value))
 #endif
-		set->sval = g_strdup (value);
+		set->sval = (gchar *) g_intern_string (value);
 	else
 	{
-		set->sval = g_strdup ("#000000");
+		set->sval = "#000000";
 #ifdef USE_GTK3_0
 		gdk_rgba_parse (&set->ex.color.value, set->sval);
 #else
@@ -303,8 +303,7 @@ gboolean e2_option_color_set_str_direct (E2_OptionSet *set, gchar *value)
 	if (gdk_color_parse (value, &set->ex.color.value))
 #endif
 	{
-		g_free (set->sval);
-		set->sval = g_strdup (value);
+		set->sval = (gchar *) g_intern_string (value);
 		return TRUE;
 	}
 	else

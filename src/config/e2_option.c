@@ -41,6 +41,13 @@ gchar *default_config_file;
 GPtrArray *options_array;
 GHashTable *options_hash;
 GHashTable *options_queue;
+//Data structs of options which aren't registered now, but were before, keyed by
+//copies of their names. All options are registered again when the configuration
+//is reset or re-read, but pointers to such structs, and to hooks in them, are
+//held elsewhere, and any thread may want a value at the same time
+static GHashTable *options_retired;
+//options are looked up by any thread, so this protects the hash tables
+static pthread_mutex_t options_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 #include "e2_fs.h"
 #include "e2_option_tree.h"
@@ -527,10 +534,15 @@ This does not return if there's an allocation failure.
 E2_OptionSet *e2_option_register (E2_OptionType type, gchar *name, gchar *group,
 	gchar *desc, gchar *tip, gchar *depends, E2_OptionFlags flags)
 {
-	E2_OptionSet *set = e2_option_get_simple (name);
+	pthread_mutex_lock (&options_mutex);
+	E2_OptionSet *set = g_hash_table_lookup (options_hash, name);
 	if (set == NULL)
 	{
-		set = ALLOCATE0 (E2_OptionSet);
+		set = g_hash_table_lookup (options_retired, name);
+		if (set != NULL)	//use the same struct and hooks as last time
+			g_hash_table_remove (options_retired, name);
+		else
+			set = ALLOCATE0 (E2_OptionSet);
 #if (CHECKALLOCATEDFATAL)
 		CHECKALLOCATEDFATAL (set)
 #else
@@ -557,7 +569,9 @@ E2_OptionSet *e2_option_register (E2_OptionType type, gchar *name, gchar *group,
 		set->desc = desc;
 		set->tip = tip;
 		set->depends = depends;
-		g_hook_list_init (&set->hook_value_changed, sizeof (GHook));
+		if (!set->hook_value_changed.is_setup)
+			g_hook_list_init (&set->hook_value_changed, sizeof (GHook));
+		pthread_mutex_unlock (&options_mutex);
 	}
 	else
 	{
@@ -593,7 +607,7 @@ FIXME ATM is only for non-tree options
 */
 gboolean e2_option_backup (gchar *name)
 {
-	E2_OptionSet *set = g_hash_table_lookup (options_hash, name);
+	E2_OptionSet *set = e2_option_get_simple (name);
 	if (set != NULL)
 	{
 		gchar *saveme;
@@ -627,21 +641,28 @@ gboolean e2_option_backup (gchar *name)
 		e2_option_unknown_record (g_strdup (name), saveme);
 
 		g_ptr_array_remove (options_array, set);
+		pthread_mutex_lock (&options_mutex);
 		g_hash_table_remove (options_hash, name);
+		pthread_mutex_unlock (&options_mutex);
 		return TRUE;
 	}
 	return FALSE;
 }
 /**
 @brief get E2_OptionSet with warning
-
+An option remains available here if it was registered before, but isn't now. So
+other threads can find it at any time, also while all options are re-registered
 @param option name of the option
 
 @return option or NULL if it cannot be found
 */
 E2_OptionSet *e2_option_get (const gchar *option)
 {
-	E2_OptionSet *set = (E2_OptionSet *) g_hash_table_lookup (options_hash, option);
+	pthread_mutex_lock (&options_mutex);
+	E2_OptionSet *set = g_hash_table_lookup (options_hash, option);
+	if (set == NULL)
+		set = g_hash_table_lookup (options_retired, option);
+	pthread_mutex_unlock (&options_mutex);
 #ifdef DEBUG_MESSAGES
 	if (set == NULL)
 		printd (WARN, "trying to get option '%s' which doesn't exist", option);
@@ -653,11 +674,14 @@ E2_OptionSet *e2_option_get (const gchar *option)
 
 @param option name of the option
 
-@return option or NULL if the option cannot be found
+@return option or NULL if the option isn't registered now
 */
 E2_OptionSet *e2_option_get_simple (const gchar *option)
 {
-	return (E2_OptionSet *) g_hash_table_lookup (options_hash, option);
+	pthread_mutex_lock (&options_mutex);
+	E2_OptionSet *set = g_hash_table_lookup (options_hash, option);
+	pthread_mutex_unlock (&options_mutex);
+	return set;
 }
 
 /* UNUSED
@@ -714,6 +738,7 @@ void e2_option_connect (GtkWidget *controller, gboolean active)
 void e2_option_clear_data (void)
 {
 	g_ptr_array_set_size (options_array, 0); //no need for data clearing
+	pthread_mutex_lock (&options_mutex);
 #ifdef USE_GLIB2_12
 	g_hash_table_remove_all (options_hash);	//data cleared
 #else
@@ -722,6 +747,7 @@ void e2_option_clear_data (void)
 	options_hash = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
 		(GDestroyNotify) _e2_option_clean1);
 #endif
+	pthread_mutex_unlock (&options_mutex);
 }
 /**
 @brief setup date-format array value
@@ -1174,13 +1200,16 @@ gboolean e2_option_file_read (const gchar *config_dir)
 /**
 @brief cleanup data for an item in the options hash
 
-@set pointer to data struct to be processed
+The struct itself is kept, with its value and hooks, for the case that the option
+is still in use, or will be registered again
+@param set pointer to data struct to be processed
 
 @return
 */
 static void _e2_option_clean1 (E2_OptionSet *set)
 {
 //	printd (DEBUG, "destroying set %s", set->name);
+	gchar *name = g_strdup (set->name);
 	E2_OptionFlags flags = set->flags;
 	if (flags & E2_OPTION_FLAG_FREENAME)
 		g_free (set->name);
@@ -1193,13 +1222,16 @@ static void _e2_option_clean1 (E2_OptionSet *set)
 	if (flags & E2_OPTION_FLAG_FREEDEPENDS)
 		g_free (set->depends);
 
+	set->name = name;
+	set->group = set->desc = set->tip = set->depends = NULL;
+
 	E2_OptionType type = set->type;
-	if (type &
-		( E2_OPTION_TYPE_INT | E2_OPTION_TYPE_STR
-		| E2_OPTION_TYPE_FONT | E2_OPTION_TYPE_COLOR ))
-			g_free (set->sval);
-	else if (type & E2_OPTION_TYPE_SEL)
+	if (type & E2_OPTION_TYPE_SEL)
+	{
+		set->sval = NULL;
 		g_strfreev (set->ex.sel.def);
+		set->ex.sel.def = NULL;
+	}
 	else if (type & E2_OPTION_TYPE_TREE)
 	{
 		if (set->ex.tree.def.tree_strings != NULL)
@@ -1219,14 +1251,13 @@ static void _e2_option_clean1 (E2_OptionSet *set)
 //				(opt->data_cleaner) (opt->visible_check_data);
 			DEALLOCATE (E2_OptionTreeColumn, opt);
 		}
+		g_list_free (set->ex.tree.columns);
+		set->ex.tree.columns = NULL;
 		g_object_unref (G_OBJECT (set->ex.tree.model));
+		set->ex.tree.model = NULL;
 	}
-	//CHECKME set-related hooks are un-registered when config dialog is destroyed
-	//so this may be redundant, or at least, needs to happen after that destruction
-	//or we may want to run the hooks after this change
-	if (set->hook_value_changed.is_setup)
-		g_hook_list_clear (&set->hook_value_changed);
-	DEALLOCATE (E2_OptionSet, set);
+	set->widget = NULL;
+	g_hash_table_insert (options_retired, name, set);
 }
 /**
 @brief initialize option system
@@ -1272,6 +1303,7 @@ writing */
 	//any non-constant key (option name) is cleared in _e2_option_clean1()
 	options_hash = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
 		(GDestroyNotify) _e2_option_clean1);
+	options_retired = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 	options_queue = g_hash_table_new_full (g_str_hash, g_str_equal, g_free,
 		g_free);
 	//before config loaded, setup all option types, default values, tips etc

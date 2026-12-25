@@ -1364,7 +1364,7 @@ E2_OptionSet *e2_plugins_option_register (E2_OptionType type, gchar *name,
 	gchar *group, gchar *desc, gchar *tip, gchar *depends,
 	E2_OptionSetupExtra *ex, E2_OptionFlags flags)
 {
-	E2_OptionSet *set = e2_option_get (name);
+	E2_OptionSet *set = e2_option_get_simple (name);
 	if (set == NULL)
 	{
 		switch (type)

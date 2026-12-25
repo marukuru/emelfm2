@@ -394,6 +394,57 @@ static void check_menus (void)
 	e2_option_bool_set ("output-jump-new", !e2_option_bool_get ("output-jump-new"));
 }
 
+static volatile gint looking;
+
+/* Threads for tasks and for refreshing need options at any time */
+static gpointer look_up (gpointer data)
+{
+	guint count = 0;
+	while (g_atomic_int_get (&looking))
+	{
+		const gchar *text = e2_option_str_get ("command-xterm");
+		g_assert_true (!strcmp (text, "xterm") || !strcmp (text, "own"));
+		g_assert_cmpint (e2_option_int_get ("command-line-history-max"), >, 0);
+		g_assert_nonnull (e2_option_get ("confirm-delete"));
+		count++;
+	}
+	return GUINT_TO_POINTER (count);
+}
+
+/* All options are registered again when the configuration is reset or changed */
+static void check_renewal (void)
+{
+	E2_OptionSet *xterm = e2_option_get ("command-xterm");
+	gint mode;
+	guint i;
+	run_action (10, 31);	/* another output tab, except with a terminal */
+	const gchar *text = e2_option_str_get ("command-xterm");
+	gchar *copy = g_strdup (text);
+	g_atomic_int_set (&looking, TRUE);
+	GThread *thread = g_thread_new ("options", look_up, NULL);
+	for (i = 0; i < 4; i++)
+	{
+		e2_option_str_set_direct (xterm, "own");
+		run_action (3, 43);	/* configure.default */
+		pump ();
+		/* pointers to options are remembered here and there */
+		g_assert_true (e2_option_get ("command-xterm") == xterm);
+		g_assert_cmpstr (e2_option_str_get_direct (xterm), ==, "xterm");
+		g_assert_true (e2_option_get ("output-jump-new") == app.output.opt_jump);
+	}
+	g_atomic_int_set (&looking, FALSE);
+	g_assert_cmpuint (GPOINTER_TO_UINT (g_thread_join (thread)), >, 0);
+	/* somebody may still use a string when the option gets another one */
+	g_assert_cmpstr (text, ==, copy);
+	g_free (copy);
+	/* the output tabs still follow the option for wrapping lines */
+	for (mode = 2; mode >= 0; mode--)
+	{
+		e2_option_sel_set ("output-wrap-mode", mode);
+		g_assert_cmpint (gtk_text_view_get_wrap_mode (app.tab.text) == GTK_WRAP_NONE, ==, mode == 0);
+	}
+}
+
 static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
@@ -402,7 +453,8 @@ static gboolean tick (gpointer data)
 		{"categories", check_categories},
 		{"update", check_update},
 		{"import", check_import},
-		{"menus", check_menus}};
+		{"menus", check_menus},
+		{"renewal", check_renewal}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

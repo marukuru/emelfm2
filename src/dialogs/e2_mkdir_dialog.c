@@ -1101,7 +1101,6 @@ static gboolean _e2_task_mkdirQ (E2_ActionTaskData *qed)
 	g_object_unref (G_OBJECT (group));
 	rt.info_label2 = e2_widget_add_label (hbox, "", 0.0, 0.0, TRUE, E2_PADDING_SMALL);
 
-	//Configuration reloads replace the option sets, so look them up for each dialog.
 	E2_OptionSet *follow_pane = e2_option_get ("dialog-mkdir-follow-pane");
 	E2_OptionSet *suggest_dir = e2_option_get ("dialog-mkdir-suggest-directory");
 	E2_OptionSet *show_last = e2_option_get ("dialog-mkdir-show-last");

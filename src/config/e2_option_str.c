@@ -28,9 +28,7 @@ E2_OptionSet *e2_option_str_register (gchar *name, gchar *group, gchar *desc,
 	E2_OptionSet *set = e2_option_register (E2_OPTION_TYPE_STR, name, group,
 		desc, tip, depends, flags);
 	set->ival = -1;
-	if (value == NULL)
-		value = "";
-	set->sval = g_strdup (value);
+	e2_option_str_set_direct (set, value);
 	return set;
 }
 
@@ -43,6 +41,14 @@ E2_OptionSet *e2_option_font_register (gchar *name, gchar *group, gchar *desc,
 	return set;
 }
 
+/**
+@brief get current value of a string option
+Returned strings are never freed or changed, not even when the option gets
+another value. So any thread can use them as long as it wants to.
+@param option name of the option
+
+@return the string, not to be freed or changed
+*/
 gchar *e2_option_str_get (gchar *option)
 {
 	E2_OptionSet *set = e2_option_get (option);
@@ -56,8 +62,5 @@ gchar *e2_option_str_get_direct (E2_OptionSet *set)
 
 void e2_option_str_set_direct (E2_OptionSet *set, gchar *value)
 {
-	g_free (set->sval);
-	if (value == NULL)
-		value = "";
-	set->sval = g_strdup (value);
+	set->sval = (gchar *) g_intern_string ((value != NULL) ? value : "");
 }

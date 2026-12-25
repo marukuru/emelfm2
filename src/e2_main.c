@@ -1139,7 +1139,7 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 	e2_bookmark_clean ();
 */
 	//NOTE this must be after all cleanups involving options
-	g_hash_table_destroy (options_hash);
+	e2_option_clear_data ();
 	e2_cl_option_clear ();
 
 	if (doexit)

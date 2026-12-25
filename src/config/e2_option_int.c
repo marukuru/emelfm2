@@ -52,7 +52,6 @@ E2_OptionSet *e2_option_int_register (gchar *name, gchar *group, gchar *desc,
 	set->ex.num.min = min;
 	set->ex.num.max = max;
 //	set s/ival
-	set->sval = g_strdup ("");	//it's freed in the value-set func
 	set->hook_freezed = TRUE;
 	e2_option_int_set_direct (set, def);
 	set->hook_freezed = FALSE;
@@ -96,8 +95,9 @@ gint e2_option_int_set_direct (E2_OptionSet *set, gint value)
 	if (value < set->ex.num.min) value = set->ex.num.min;
 	if (value > set->ex.num.max) value = set->ex.num.max;
 	set->ival = value;
-	g_free (set->sval);
-	set->sval = g_strdup_printf ("%d", set->ival);
+	gchar text[16];
+	g_snprintf (text, sizeof (text), "%d", value);
+	set->sval = (gchar *) g_intern_string (text);
 	if (!set->hook_freezed)
 		e2_hook_list_run (&set->hook_value_changed, GINT_TO_POINTER (value));
 	return value;

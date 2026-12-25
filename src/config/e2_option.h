@@ -143,7 +143,7 @@ struct _E2_OptionSet
 	gchar *depends;	//'internal' name of an option that must be true for this
 					//one to be 'changeable', or can start with "!" for false precedent
 	gint ival;
-	gchar *sval;
+	gchar *sval;	//constant or interned string, never to be freed
 
 	//extra option data
 	union _E2_OptionTypeExtra

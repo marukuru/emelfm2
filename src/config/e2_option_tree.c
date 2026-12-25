@@ -2882,8 +2882,7 @@ gboolean e2_option_tree_set_from_array (gchar *name, gchar *f[], gint *index,
 
 E2_OptionSet *e2_option_tree_get (gchar *option)
 {
-	E2_OptionSet *set;
-	set = (E2_OptionSet *) g_hash_table_lookup (options_hash, option);
+	E2_OptionSet *set = e2_option_get_simple (option);
 	if (set == NULL)
 	{
 		printd (WARN, "trying to access option '%s' which doesn't exist", option);
