@@ -379,12 +379,49 @@ static void run_action (guint group, guint member)
 	g_free (name);
 }
 
+/* Get the check item for an option in any menu */
+static GtkWidget *find_option_item (const gchar *option)
+{
+	GtkWidget *found = NULL;
+	GList *windows = gtk_window_list_toplevels (), *window, *item;
+	for (window = windows; window != NULL; window = window->next)
+	{
+		GtkWidget *menu = gtk_bin_get_child (GTK_BIN (window->data));
+		if (!GTK_IS_MENU (menu))
+			continue;
+		GList *items = gtk_container_get_children (GTK_CONTAINER (menu));
+		for (item = items; item != NULL; item = item->next)
+			if (GTK_IS_CHECK_MENU_ITEM (item->data) && g_signal_handler_find (item->data,
+				G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, e2_option_get (option)) != 0)
+					found = item->data;
+		g_list_free (items);
+	}
+	g_list_free (windows);
+	return found;
+}
+
 /* Menus with options still exist for some time after they have been closed */
 static void check_menus (void)
 {
+	const gchar *options[] = {
+#ifndef E2_VTE
+		"show-output-window-on-output",
+#endif
+		"command-line-show-output-on-focus-in", "command-line-hide-output-on-focus-out",
+		"output-jump-new", "output-jump-new-following", "output-jump-new-end"};
+	guint i;
 	run_action (10, 31);	/* another output tab, except with a terminal */
 	run_action (10, 88);	/* its context menu */
 	pump ();
+	for (i = 0; i < G_N_ELEMENTS (options); i++)
+	{
+		GtkWidget *item = find_option_item (options[i]);
+		g_assert_nonnull (item);
+		gboolean value = e2_option_bool_get ((gchar *)options[i]);
+		g_assert_cmpint (gtk_check_menu_item_get_active (GTK_CHECK_MENU_ITEM (item)), ==, value);
+		gtk_check_menu_item_set_active (GTK_CHECK_MENU_ITEM (item), !value);
+		g_assert_cmpint (e2_option_bool_get ((gchar *)options[i]), ==, !value);
+	}
 	run_action (10, 45);	/* remove the tab */
 	pump ();
 	e2_option_sel_set ("output-wrap-mode", 0);

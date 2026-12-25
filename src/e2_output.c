@@ -4325,10 +4325,9 @@ GtkWidget *e2_output_create_notebook (gint count)
 GtkWidget *e2_output_initialise (void)
 {
 	//setup data common to all tabs
-	//repetitive, but option data structs may move after options hash recreation,
-	//and possibly without re-running the options init function
+	//all of these are needed for the context menu, whose list of options ends at a NULL
 	app.output.opt_show_on_new = e2_option_get ("show-output-window-on-output");
-//	app.output.opt_show_on_focus_in = e2_option_get ("command-line-show-output-on-focus-in"); UNUSED DIRECTLY
+	app.output.opt_show_on_focus_in = e2_option_get ("command-line-show-output-on-focus-in");
 	app.output.opt_hide_on_focus_out = e2_option_get ("command-line-hide-output-on-focus-out");
 	app.output.opt_jump = e2_option_get ("output-jump-new");
 	app.output.opt_jump_follow = e2_option_get ("output-jump-new-following");
