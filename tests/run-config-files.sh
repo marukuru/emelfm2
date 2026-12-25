@@ -124,5 +124,6 @@ run('reload', current + date)
 run('dialogs', current)
 run('menus', current)
 run('renewal', current)
+run('full', current)
 print('config file checks passed')
 PY

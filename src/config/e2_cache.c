@@ -616,6 +616,12 @@ void e2_cache_file_write (void)
 		(e2_cl_options.config_dir, default_cache_file, NULL);
 	gchar *local = F_FILENAME_TO_LOCALE (utfpath);
 	gchar *tempname = e2_utils_get_tempname (local);
+#ifdef E2_VFS
+	tdata.path = tempname;
+	tdata.spacedata = NULL;
+	ddata.path = local;
+	ddata.spacedata = NULL;
+#endif
 
 	E2_FILE *f = e2_fs_open_writestream (tempname E2_ERR_NONE());
 
@@ -790,46 +796,38 @@ extern gint real_height;
 			}
 		}
 
-		//fs rename operation may be not reliably atomic (ext4)
-		gint fdesc = fileno (f);
-		if (fdesc == -1)
-			goto error_handler;
-		if (e2_fs_writeflush (fdesc) != 0)
+		//fs rename operation may be not reliably atomic (ext4), and incomplete
+		//data must not replace the current ones
+		gboolean written = e2_fs_finish_writestream (f);
+		f = NULL;
+		if (!written)
 			goto error_handler;
 
-		e2_fs_close_stream (f);
-
-#ifdef E2_VFS
-		tdata.path = tempname;
-		tdata.spacedata = NULL;
-		ddata.path = local;
-		ddata.spacedata = NULL;
-#endif
 		OPENBGL	//downstream error messages invoke local mutex management
 #ifdef E2_VFS
-		e2_task_backend_rename (&tdata, &ddata);
-		e2_fs_chmod (&ddata, 0600 E2_ERR_NONE());
+		e2_fs_chmod (&tdata, 0600 E2_ERR_NONE());
+		if (!e2_task_backend_rename (&tdata, &ddata))
+			e2_fs_unlink (&tdata E2_ERR_NONE());
 #else
-		e2_task_backend_rename (tempname, local);
-		e2_fs_chmod (local, 0600 E2_ERR_NONE());
+		e2_fs_chmod (tempname, 0600 E2_ERR_NONE());
+		if (!e2_task_backend_rename (tempname, local))
+			e2_fs_unlink (tempname E2_ERR_NONE());
 #endif
 		CLOSEBGL
 		goto cleanup;
 	}
+	gint error;
 error_handler:
+	error = errno;
 	if (f != NULL)
-	{
 		e2_fs_close_stream (f);
-		OPENBGL
 #ifdef E2_VFS
-		e2_task_backend_delete (&tdata);
+	e2_fs_unlink (&tdata E2_ERR_NONE());
 #else
-		e2_task_backend_delete (tempname);
+	e2_fs_unlink (tempname E2_ERR_NONE());
 #endif
-		CLOSEBGL
-	}
 	gchar *msg = g_strdup_printf (_("Cannot write cache file %s - %s"),
-		utfpath, g_strerror (errno));	//ok for native-only config file
+		utfpath, g_strerror (error));	//ok for native-only config file
 	e2_output_print_error (msg, TRUE);
 cleanup:
 	g_free (utfpath);

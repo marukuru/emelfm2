@@ -2237,8 +2237,8 @@ gchar *e2_option_tree_row_write_to_string (E2_OptionSet *set,
 /**
 @brief write a string-representation of tree set @a set to @a file
 
-This is a helper fn for wrting config file data
-There is no error checking
+This is a helper fn for writing config file data
+Errors are to be detected by e2_fs_finish_writestream()
 It is recursive, to deal with descendants
 
 @param f pointer to file descriptor
@@ -2255,10 +2255,7 @@ void e2_option_tree_write_to_file (E2_FILE *f, E2_OptionSet *set,
 	{
 		gchar *rowstring = e2_option_tree_row_write_to_string (set, iter, level);
 		gchar *writestring = g_strconcat (rowstring, "\n", NULL);
-//		if (
-		e2_fs_put_stream (f, writestring, "config" E2_ERR_NONE());
-//		== EOF)
-//		{ FIXME handle error }
+		fputs (writestring, f);
 		g_free (rowstring);
 		g_free (writestring);
 

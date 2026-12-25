@@ -3,13 +3,16 @@
 #define _GNU_SOURCE
 #include "emelfm2.h"
 #include "e2_action.h"
+#include "e2_cache.h"
 #include "e2_cl_option.h"
 #include "e2_dialog.h"
 #include "e2_option.h"
 #include "e2_option_tree.h"
 #include "e2_plugins.h"
 #include <dlfcn.h>
+#include <signal.h>
 #include <string.h>
+#include <sys/resource.h>
 
 #define UPDATED_BOOKMARKS "one|/src/foo-0.3.1\ntwo|/media/192.0.2.1\nthree|/src/plugin_foo-0.5.3\n"
 
@@ -567,6 +570,67 @@ static void check_renewal (void)
 	}
 }
 
+static void write_config (void)
+{
+	e2_option_file_write (NULL);
+}
+
+static guint count_files (const gchar *directory)
+{
+	guint count = 0;
+	GDir *dir = g_dir_open (directory, 0, NULL);
+	g_assert_nonnull (dir);
+	while (g_dir_read_name (dir) != NULL)
+		count++;
+	g_dir_close (dir);
+	return count;
+}
+
+/* When the data can't be written completely, the former files are kept */
+static void check_full (void)
+{
+	const struct
+	{
+		const gchar *file;
+		void (*write) (void);
+	} files[] = {{default_config_file, write_config}, {"cache", e2_cache_file_write}};
+	const gchar *directory = e2_cl_options.config_dir;
+	struct rlimit limit, small;
+	guint i;
+	signal (SIGXFSZ, SIG_IGN);
+	g_assert_cmpint (getrlimit (RLIMIT_FSIZE, &limit), ==, 0);
+	small = limit;
+	for (i = 0; i < G_N_ELEMENTS (files); i++)
+	{
+		gchar *path = g_build_filename (directory, files[i].file, NULL);
+		gchar *before, *after, *output, *expected;
+		files[i].write ();
+		g_assert_true (g_file_get_contents (path, &before, NULL, NULL));
+		guint count = count_files (directory);
+		/* a part of the last buffer, which is written only at the end */
+		small.rlim_cur = strlen (before) - 20;
+		g_assert_cmpint (setrlimit (RLIMIT_FSIZE, &small), ==, 0);
+		files[i].write ();
+		/* the first buffer already */
+		small.rlim_cur = 100;
+		g_assert_cmpint (setrlimit (RLIMIT_FSIZE, &small), ==, 0);
+		files[i].write ();
+		g_assert_cmpint (setrlimit (RLIMIT_FSIZE, &limit), ==, 0);
+		g_assert_true (g_file_get_contents (path, &after, NULL, NULL));
+		g_assert_cmpstr (before, ==, after);
+		g_assert_cmpuint (count_files (directory), ==, count);
+		output = get_output ();
+		expected = g_strdup_printf ("%s - %s", path, g_strerror (EFBIG));
+		g_assert_nonnull (strstr (output, expected));
+		g_assert_null (strstr (before, "(null)"));
+		g_free (path);
+		g_free (before);
+		g_free (after);
+		g_free (output);
+		g_free (expected);
+	}
+}
+
 static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
@@ -578,7 +642,8 @@ static gboolean tick (gpointer data)
 		{"reload", check_reload},
 		{"dialogs", check_dialogs},
 		{"menus", check_menus},
-		{"renewal", check_renewal}};
+		{"renewal", check_renewal},
+		{"full", check_full}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

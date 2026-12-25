@@ -2509,6 +2509,28 @@ E2_FILE *e2_fs_open_writestream (const gchar *localpath E2_ERR_ARG())
 	return f;
 }
 /**
+@brief write buffered data of @a stream to storage and close it
+An error of any former write to @a stream is also detected.
+@param stream handle for file, opened by e2_fs_open_writestream()
+
+@return TRUE if all data were written, otherwise errno is set
+*/
+gboolean e2_fs_finish_writestream (E2_FILE *stream)
+{
+	errno = 0;
+	gboolean written = (fflush (stream) == 0 && !ferror (stream)
+		&& e2_fs_writeflush (fileno (stream)) == 0);
+	gint error = errno;
+	if (e2_fs_close_stream (stream) != 0 && written)
+	{
+		written = FALSE;
+		error = errno;
+	}
+	if (!written)
+		errno = (error != 0) ? error : EIO;
+	return written;
+}
+/**
 @brief write @a string to local file @a localpath
 Error message expects BGL to be closed
 @param stream handle for file

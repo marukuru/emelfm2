@@ -152,6 +152,7 @@ E2_FILE *e2_fs_open_writestream (const gchar *localpath
 	, GError **error
 #endif
 	);
+gboolean e2_fs_finish_writestream (E2_FILE *stream);
 gint e2_fs_put_stream (E2_FILE *stream, const gchar *string, gchar *localpath
 #ifdef E2_VFS
 	, GError **error

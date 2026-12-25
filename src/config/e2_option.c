@@ -800,6 +800,24 @@ static void _e2_option_file_write_unknowns (gpointer key, gpointer value, E2_FIL
 		write_error = TRUE;
 }
 /**
+@brief write the description of an option to the config file
+Some options have no description, others have one with several lines
+@param desc the description, UTF-8 string, or NULL
+@param f handle of the config file
+
+@return
+*/
+static void _e2_option_file_write_comment (const gchar *desc, E2_FILE *f)
+{
+	if (desc == NULL)
+		return;
+	gchar **lines = g_strsplit (desc, "\n", -1);
+	gchar **line;
+	for (line = lines; *line != NULL; line++)
+		e2_fs_file_write (f, "# %s\n", *line);
+	g_strfreev (lines);
+}
+/**
 @brief write current configuration to native file @a utfpath
 The current configuration will be written to the default config file 'config'.
 Expects BGL to be on/closed
@@ -821,6 +839,12 @@ void e2_option_file_write (const gchar *utfpath)
 		(gchar *)utfpath;
 	gchar *local = F_FILENAME_TO_LOCALE (cfg_file);
 	gchar *tempname = e2_utils_get_tempname (local);
+#ifdef E2_VFS
+	tdata.path = tempname;
+	tdata.spacedata = NULL;
+	ddata.path = local;
+	ddata.spacedata = NULL;
+#endif
 
 	E2_FILE *f = e2_fs_open_writestream (tempname E2_ERR_NONE());
 	if (f != NULL)
@@ -850,18 +874,18 @@ void e2_option_file_write (const gchar *utfpath)
 			switch (set->type)
 			{
 				case E2_OPTION_TYPE_INT:
-					if (e2_fs_file_write (f, "# %s\n%s=%d\n",
-						set->desc, set->name, set->ival) < 0)
-							goto error_handler;
+					_e2_option_file_write_comment (set->desc, f);
+					if (e2_fs_file_write (f, "%s=%d\n", set->name, set->ival) < 0)
+						goto error_handler;
 					break;
 				case E2_OPTION_TYPE_BOOL:
 				case E2_OPTION_TYPE_STR:
 				case E2_OPTION_TYPE_FONT:
 				case E2_OPTION_TYPE_COLOR:
 				case E2_OPTION_TYPE_SEL:
-					if (e2_fs_file_write (f, "# %s\n%s=%s\n",
-						set->desc, set->name, set->sval) < 0)
-							goto error_handler;
+					_e2_option_file_write_comment (set->desc, f);
+					if (e2_fs_file_write (f, "%s=%s\n", set->name, set->sval) < 0)
+						goto error_handler;
 					break;
 				case E2_OPTION_TYPE_TREE:
 					if (e2_fs_file_write (f, "# %s\n%s=<\n",
@@ -887,30 +911,24 @@ void e2_option_file_write (const gchar *utfpath)
 		if (write_error)
 			goto error_handler;
 
-		//fs rename operation may be not reliably atomic (ext4)
-		gint fdesc = fileno (f);
-		if (fdesc == -1)
+		//fs rename operation may be not reliably atomic (ext4), and incomplete
+		//data must not replace the current ones
+		gboolean written = e2_fs_finish_writestream (f);
+		f = NULL;
+		if (!written)
 			goto error_handler;
-		if (e2_fs_writeflush (fdesc) != 0)
-			goto error_handler;
-
-		e2_fs_close_stream (f);
 
 		printd (DEBUG, "before renaming replacement config file, suspend monitoring");
 		e2_option_disable_config_checks ();	//suspend monitoring to prevent iterated reloads
-#ifdef E2_VFS
-		tdata.path = tempname;
-		tdata.spacedata = NULL;
-		ddata.path = local;
-		ddata.spacedata = NULL;
-#endif
 		OPENBGL	//downstream errors invoke local mutex locking
 #ifdef E2_VFS
-		e2_task_backend_rename (&tdata, &ddata);
-		e2_fs_chmod (&ddata, 0600 E2_ERR_NONE());
+		e2_fs_chmod (&tdata, 0600 E2_ERR_NONE());
+		if (!e2_task_backend_rename (&tdata, &ddata))
+			e2_fs_unlink (&tdata E2_ERR_NONE());
 #else
-		e2_task_backend_rename (tempname, local);
-		e2_fs_chmod (local, 0600 E2_ERR_NONE());
+		e2_fs_chmod (tempname, 0600 E2_ERR_NONE());
+		if (!e2_task_backend_rename (tempname, local))
+			e2_fs_unlink (tempname E2_ERR_NONE());
 #endif
 		CLOSEBGL
 		printd (DEBUG, "after renaming replacement config file, resume monitoring");
@@ -918,20 +936,18 @@ void e2_option_file_write (const gchar *utfpath)
 
 		goto cleanup;
 	}
+	gint error;
 error_handler:
+	error = errno;
 	if (f != NULL)
-	{
 		e2_fs_close_stream (f);
-		OPENBGL	//downstream errors invoke local mutex locking
 #ifdef E2_VFS
-		e2_task_backend_delete (&tdata);
+	e2_fs_unlink (&tdata E2_ERR_NONE());
 #else
-		e2_task_backend_delete (tempname);
+	e2_fs_unlink (tempname E2_ERR_NONE());
 #endif
-		CLOSEBGL
-	}
 	gchar *msg = g_strdup_printf (_("Cannot write config file %s - %s"),
-		cfg_file, g_strerror (errno));	//ok for native-only config file
+		cfg_file, g_strerror (error));	//ok for native-only config file
 	e2_output_print_error (msg, TRUE);
 	sleep (1);
 cleanup:
