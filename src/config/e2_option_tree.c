@@ -1030,9 +1030,14 @@ static gboolean _e2_option_tree_draggable_check_cb (GtkTreeDragSource *drag_sour
 	else
 		return TRUE;
 }
+//gtk's check for treestores, which is replaced by the following one
+static gboolean (*original_drop_check) (GtkTreeDragDest *drag_dest,
+	GtkTreePath *dest_path, GtkSelectionData *selection_data) = NULL;
 /**
 @brief row droppable-check function for config-page treeview's GtkTreeDragDestIface
 Prevent creating child-rows in treeviews that are treated as 'flat'.
+This is called for all treestores, not only for those of options. gtk's own check
+prevents, among others, moving a row to one of its own children.
 
 @param drag_dest treemodel DnD interface ptr
 @param dest_path treepath for the position the row would be dropped
@@ -1043,9 +1048,11 @@ Prevent creating child-rows in treeviews that are treated as 'flat'.
 static gboolean _e2_option_tree_droppable_check_cb (GtkTreeDragDest *drag_dest,
 	GtkTreePath *dest_path, GtkSelectionData *selection_data)
 {
+	if (!original_drop_check (drag_dest, dest_path, selection_data))
+		return FALSE;
 	GtkTreeModel *model = GTK_TREE_MODEL (drag_dest);
 	E2_OptionSet *set = g_object_get_data (G_OBJECT (model), "e2-option-set");
-	if (set->ex.tree.flags & E2_OPTION_TREE_LIST)
+	if (set != NULL && set->ex.tree.flags & E2_OPTION_TREE_LIST)
 		return (gtk_tree_path_get_depth (dest_path) == 1);
 	else
 		return TRUE;
@@ -1071,7 +1078,8 @@ static gboolean _e2_option_tree_drag_delete_cb (GtkTreeDragSource *drag_source,
 		gtk_tree_store_remove (GTK_TREE_STORE (model), &iter);
 		NEEDOPENBGL
 		E2_OptionSet *set = g_object_get_data (G_OBJECT (model), "e2-option-set");
-		e2_option_tree_flag_change (set);
+		if (set != NULL)
+			e2_option_tree_flag_change (set);
 		return TRUE;
 	}
 	else
@@ -1754,7 +1762,11 @@ void e2_option_tree_add_widget (GtkWidget *parent, gboolean single, GtkWidget *b
 	//the callback happens for all
 	//instead, check applicability downstream
 	GtkTreeDragDestIface *diface = GTK_TREE_DRAG_DEST_GET_IFACE (set->ex.tree.model);
-	diface->row_drop_possible = _e2_option_tree_droppable_check_cb;
+	if (diface->row_drop_possible != _e2_option_tree_droppable_check_cb)
+	{
+		original_drop_check = diface->row_drop_possible;
+		diface->row_drop_possible = _e2_option_tree_droppable_check_cb;
+	}
 
 	//add columns
 	int j = 0;

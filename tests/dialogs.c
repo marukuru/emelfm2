@@ -804,6 +804,56 @@ static gboolean close_both (gpointer dialog)
 	return FALSE;
 }
 
+static void set_dragged_row (GtkClipboard *clipboard, GtkSelectionData *data, guint info, gpointer model)
+{
+	GtkTreePath *path = gtk_tree_path_new_from_string ("0");
+	g_assert_true (gtk_tree_set_row_drag_data (data, model, path));
+	gtk_tree_path_free (path);
+}
+
+/* Whether the first row can be moved to a position */
+static gboolean can_drop (GtkTreeStore *store, const gchar *position)
+{
+	GtkTargetEntry target = {"GTK_TREE_MODEL_ROW", 0, 0};
+	GtkClipboard *clipboard = gtk_clipboard_get (GDK_SELECTION_CLIPBOARD);
+	gtk_clipboard_set_with_data (clipboard, &target, 1, set_dragged_row, NULL, store);
+	GtkSelectionData *data = gtk_clipboard_wait_for_contents (clipboard, gdk_atom_intern (target.target, FALSE));
+	GtkTreePath *path = gtk_tree_path_new_from_string (position);
+	gboolean possible = gtk_tree_drag_dest_row_drop_possible (GTK_TREE_DRAG_DEST (store), path, data);
+	gtk_tree_path_free (path);
+	gtk_selection_data_free (data);
+	gtk_clipboard_clear (clipboard);
+	return possible;
+}
+
+/* The checks for options are done for all trees */
+static void check_drops (void)
+{
+	const gchar *names[] = {"bookmarks", "plugins", NULL};
+	guint i, count = count_dialogs ();
+	GtkWidget *dialog = open_dialog ("configure.application");
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		GtkTreeStore *store = gtk_tree_store_new (1, G_TYPE_STRING);
+		GtkTreeIter iter, child;
+		if (names[i] != NULL)
+			g_object_set_data (G_OBJECT (store), "e2-option-set", e2_option_get_simple (names[i]));
+		gtk_tree_store_append (store, &iter, NULL);
+		gtk_tree_store_append (store, &child, &iter);
+		gtk_tree_store_append (store, &iter, NULL);
+		gtk_tree_store_append (store, &child, &iter);
+		g_assert_true (can_drop (store, "2"));
+		/* plugins aren't in a tree */
+		g_assert_cmpint (can_drop (store, "1:0"), ==, i != 1);
+		g_assert_false (can_drop (store, "0:0"));
+		g_assert_false (can_drop (store, "0:1"));
+		g_object_unref (store);
+	}
+	press (dialog, "Discard");
+	while (count_dialogs () > count)
+		pump ();
+}
+
 /* There's only one at a time, and discarding concerns only what isn't applied */
 static void check_configuration (void)
 {
@@ -1090,6 +1140,7 @@ static const struct
 	{"labels from the user", check_labels},
 	{"dialogs of plugins", check_plugins},
 	{"configuration dialogs", check_configuration},
+	{"moved rows", check_drops},
 	{"categories of filetypes", check_filetypes},
 	{"new directories", check_directories},
 };
