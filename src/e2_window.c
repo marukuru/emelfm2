@@ -352,11 +352,7 @@ static gboolean _e2_window_adjust_panes_ratio (GtkPaned *paned,
 		}
 		else // '*' in both parts
 		{
-#ifdef USE_GTK3_0
-			ratio_new = ratio_log = maxpos * (gfloat)*ratio_last;
-#else
-			ratio_new = ratio_log = paned->max_position * (gfloat)*ratio_last;
-#endif
+			ratio_new = ratio_log = (gfloat)*ratio_last;
 		}
 	}
 
