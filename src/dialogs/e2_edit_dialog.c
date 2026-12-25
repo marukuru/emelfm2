@@ -1310,6 +1310,8 @@ static void _e2_edit_dialog_destroy (E2_ViewDialogRuntime *rt)
 		gtkspell_detach (rt->spelldata);	//this frees GtkSpell data
 #endif
 
+	_e2edtdlg_undo_reset (rt);
+	g_string_free (rt->undo_gstr, TRUE);
 	e2_view_dialog_destroy (rt);
 	NEEDOPENBGL
 }
@@ -1948,6 +1950,7 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 		GTK_DIALOG (rt->dialog)->action_area,
 # endif
 		labeltext, 0.0, TRUE, 0);
+	g_free (labeltext);
 	//left-align the label
 	gtk_button_box_set_child_secondary (
 		GTK_BUTTON_BOX (

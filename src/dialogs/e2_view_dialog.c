@@ -1015,7 +1015,7 @@ void e2_view_dialog_set_font (gint *char_width, gint *char_height, E2_ViewDialog
 		e2_viewer_set_font (rt->viewer, rt->textview, char_width, char_height);
 		return;
 	}
-	gchar *fntname;
+	gchar *fntname, *defname = NULL;
 	if (e2_option_bool_get ("dialog-view-use-font"))
 	{
 		fntname = e2_option_str_get ("dialog-view-font");
@@ -1027,7 +1027,8 @@ void e2_view_dialog_set_font (gint *char_width, gint *char_height, E2_ViewDialog
 	if (fntname == NULL)
 	{
 		GtkSettings* defs = gtk_settings_get_default ();
-		g_object_get (G_OBJECT (defs), "gtk-font-name", &fntname, NULL);
+		g_object_get (G_OBJECT (defs), "gtk-font-name", &defname, NULL);
+		fntname = defname;
 		if (fntname == NULL)	//CHECKME needed ?
 		{
 			printd (WARN, "No default font detected");
@@ -1036,6 +1037,7 @@ void e2_view_dialog_set_font (gint *char_width, gint *char_height, E2_ViewDialog
 	}
 	e2_widget_set_font (rt->textview, fntname);
 	e2_widget_get_font_pixels (rt->textview, char_width, char_height);
+	g_free (defname);
 }
 
 #ifndef USE_GTK3_22
@@ -1357,6 +1359,8 @@ void e2_view_dialog_destroy (E2_ViewDialogRuntime *rt)
 	e2_viewer_free (rt->viewer);
 	gtk_widget_grab_focus (curr_view->treeview);	//CHECKME consistency ok ?
 	g_free (rt->localpath);
+	e2_list_free_with_data (&rt->history);
+	e2_list_free_with_data (&rt->rephistory);
 #ifdef E2_MARK_FINDS
 	g_free (rt->lit_text);
 #endif
@@ -2066,6 +2070,7 @@ static GtkWidget *_e2_view_dialog_create (VPATH *localpath,
 	labeltext = g_strconcat ("<span weight=\"bold\" foreground=\"",
 		e2_option_str_get ("color-negative"), "\">", _("not found"), "</span>", NULL);
 	rt->info_label = e2_widget_add_mid_label (hbbox, labeltext, 0.0, TRUE, 0);
+	g_free (labeltext);
 #endif
 	//left-align the label
 	gtk_button_box_set_child_secondary (GTK_BUTTON_BOX (hbbox), rt->info_label, TRUE);
