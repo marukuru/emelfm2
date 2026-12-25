@@ -3,6 +3,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_filestore.h"
 #include "e2_option.h"
 #include "e2_option_tree.h"
 #include "e2_plugins.h"
@@ -458,6 +459,73 @@ static void close_dialog (GtkWidget *dialog, const gchar *title)
 	}
 }
 
+/* Waits until it's shown */
+static void select_item (const gchar *name)
+{
+	GtkTreeIter iter;
+	gboolean found = FALSE;
+	while (!found)
+	{
+		GtkTreeModel *model = curr_view->model;
+		guint i;
+		for (i = 0; !found && gtk_tree_model_iter_nth_child (model, &iter, NULL, i); i++)
+		{
+			FileInfo *info;
+			gtk_tree_model_get (model, &iter, FINFO, &info, -1);
+			found = strcmp (info->filename, name) == 0;
+			if (found)
+			{
+				gtk_tree_selection_unselect_all (curr_view->selection);
+				gtk_tree_selection_select_iter (curr_view->selection, &iter);
+			}
+		}
+		if (!found)
+		{
+			g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+			pump ();
+		}
+	}
+}
+
+static gboolean exists (const gchar *name, guint number)
+{
+	gchar *path = g_strdup_printf ("%s%s.%u", curr_view->dir, name, number);
+	gboolean found = g_file_test (path, G_FILE_TEST_EXISTS);
+	g_free (path);
+	return found;
+}
+
+/* Commands for items are kept together with these, though they start later */
+static void check_commands (void)
+{
+	const Row rows[] = {{"e2p_foreach.so", "foreach", TRUE, TRUE}};
+	const gchar *names[] = {"file.txt", "other.txt"};
+	guint i;
+	CONFIGURE (rows);
+	gchar *path = g_build_filename (curr_view->dir, names[1], NULL);
+	g_assert_true (g_file_set_contents (path, "", 0, NULL));
+	g_free (path);
+	select_item (names[1]);
+	for (i = 0; i < 2; i++)
+	{
+		gchar *command = g_strdup_printf ("touch %%p.%u", i);
+		select_item (names[i]);
+		run_action ("file.foreach", command);
+		g_free (command);
+	}
+	for (i = 0; i < 2; i++)
+	{
+		while (!exists (names[i], i) && !exists (names[i], 1 - i))
+		{
+			g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+			pump ();
+		}
+		g_assert_false (exists (names[i], 1 - i));
+	}
+	run_action ("history.list", NULL);
+	await_message ("file.foreach touch %p.1");
+}
+
 /* A plugin can be unloaded, and loaded again, while its functions are running */
 static void check_use (void)
 {
@@ -614,6 +682,7 @@ static const struct
 	{"repeated and missing plugins", check_repetition},
 	{"selecting plugins", check_selection},
 	{"paths of plugins", check_paths},
+	{"commands for items", check_commands},
 };
 
 static gboolean tick (gpointer data)
