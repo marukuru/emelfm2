@@ -166,31 +166,36 @@ static gboolean _e2_main_system_shutdown (GIOChannel *channel,
 
 #ifndef DISPLAYTHREADSAFE
 
+//no. of times that the current thread has closed BGL
+static __thread guint lock_depth = 0;
+static __thread gint lock_cancelstate;
+
 /**
 @brief local management of UI-backend-access mutex
-These allow a conservative approach to locking without risk of deadlock
+These allow a conservative approach to locking without risk of deadlock.
+A thread which has closed the BGL can't be cancelled until that is opened, or
+else nothing could close BGL after that, and the UI would freeze.
 @return
 */
 void e2_main_close_uilock (void)
 {
 	//a single thread can't write to screen more than once at a time,
 	//so deadlocks just reflect "unnecessary" re-locks, and can be ignored
-#ifdef DEBUG_MESSAGES
-	if (pthread_mutex_lock (&display_mutex) == EDEADLK)
+	gint result = pthread_mutex_lock (&display_mutex);
+	if (result == EDEADLK)
 		printd (DEBUG, "attempted BGL re-lock");
-#else
-	pthread_mutex_lock (&display_mutex);
-#endif
+	else if (result == 0 && lock_depth++ == 0)
+		pthread_setcancelstate (PTHREAD_CANCEL_DISABLE, &lock_cancelstate);
 }
 
 void e2_main_open_uilock (void)
 {
-#ifdef DEBUG_MESSAGES
+	//the count is 0 if BGL was closed by CLOSEBGL_IF_OPEN
+	gboolean restore = (lock_depth > 0 && --lock_depth == 0);
 	if (pthread_mutex_unlock (&display_mutex) == EPERM)
 		printd (DEBUG, "bad attempt to open BGL");
-#else
-	pthread_mutex_unlock (&display_mutex);
-#endif
+	if (restore)
+		pthread_setcancelstate (lock_cancelstate, NULL);
 }
 /* *
 @brief aborted-thread cleanup function
@@ -209,17 +214,14 @@ void e2_main_open_uilock (void)
 }
 */
 /**
-@brief re-initialize BGL
-@param free TRUE to kill the current mutex first
+@brief initialize BGL
 
 @return
 */
-void e2_main_init_uilock (gboolean free)
+static void _e2_main_init_uilock (void)
 {
 //PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP isn't always available to init mutex
 	pthread_mutexattr_t attr;
-	if (free)
-		pthread_mutex_destroy (&display_mutex);
 	pthread_mutexattr_init (&attr);
 #ifdef DEBUG_MESSAGES
 	pthread_mutexattr_settype (&attr, PTHREAD_MUTEX_ERRORCHECK);
@@ -510,7 +512,6 @@ void e2_main_loop_run (E2_MainLoop *loopdata)
 	gint saverefcount;
 
 	gdk_display_flush (gdk_display_get_default ());
-	pthread_cleanup_push ((gpointer)e2_filestore_reset_refresh, NULL);
 		//enable refresh
 		//BAD if cfg_refresh_refcount adjusted individually ?
 		saverefcount = g_atomic_int_get (&cfg_refresh_refcount); //proxy for all refcounters
@@ -580,7 +581,6 @@ void e2_main_loop_run (E2_MainLoop *loopdata)
 #endif
 		e2_filestore_disable_refresh ();
 	}
-	pthread_cleanup_pop (0);
 //	usleep (25000);
 //	WAIT_FOR_EVENTS
 }
@@ -708,7 +708,7 @@ gint main (gint argc, gchar *argv[])
 	g_thread_init (NULL);
 #endif
 #ifndef DISPLAYTHREADSAFE
-	e2_main_init_uilock (FALSE);
+	_e2_main_init_uilock ();
 # ifndef LOCAL_BGL
 #  ifdef USE_GTK3_6
 WARNING(GTK 3.6 deprecates use of an application-specific display mutex. No reasonable workaround is available.)
@@ -1034,7 +1034,7 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 	e2_single_instance_cleanup ();
 	e2_tray_windows_cleanup ();
 	e2_tray_cleanup ();
-	e2_task_cleanup (FALSE, pthread_self());	//cleanup action/command processing
+	e2_task_cleanup ();	//cleanup action/command processing
 
 #ifdef E2_FAM
 	e2_fs_FAM_disconnect ();

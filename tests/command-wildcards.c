@@ -9,6 +9,8 @@
 static ViewInfo view;
 ViewInfo *curr_view = &view;
 pthread_mutex_t display_mutex = PTHREAD_MUTEX_INITIALIZER;
+void e2_main_close_uilock (void) { pthread_mutex_lock (&display_mutex); }
+void e2_main_open_uilock (void) { pthread_mutex_unlock (&display_mutex); }
 gchar *(*e2_fname_from_locale) (const gchar *) = g_strdup;
 gchar *(*e2_fname_to_locale) (const gchar *) = g_strdup;
 gchar *(*e2_fname_dupfrom_locale) (const gchar *) = g_strdup;
@@ -20,8 +22,6 @@ void e2_utf8_fname_free (gchar *converted, const gchar *original)
 		g_free (converted);
 }
 
-void e2_main_open_uilock (void) {}
-void e2_main_close_uilock (void) {}
 
 gint e2_fs_stat (VPATH *path, struct stat *buf)
 {

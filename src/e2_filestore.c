@@ -280,21 +280,9 @@ gboolean e2_filestore_enable_refresh_action (gpointer from, E2_ActionRuntime *ar
 	e2_filestore_enable_refresh ();
 	return TRUE;
 }
-/**
-@brief reset polling of config data and pane filelists
+//no. of times that the current thread has disabled refreshing
+static __thread guint refresh_disabled = 0;
 
-@return
-*/
-void e2_filestore_reset_refresh (void)
-{
-	g_atomic_int_set (&app.pane1.view.listcontrols.refresh_refcount, 0);
-	g_atomic_int_set (&app.pane2.view.listcontrols.refresh_refcount, 0);
-	g_atomic_int_set (&cfg_refresh_refcount, 0);
-}
-/* These functions must encapsulate any instructions that access the FileInfo
-structs produced when a selection is interrogated, because a refresh in the
-middle of such an operation would free FileInfo structs as a side-effect.
-*/
 /**
 @brief  disable refreshing of pane filelists and config data
 Increases all refresh ref-counts, which will prevent any refresh from happening
@@ -302,6 +290,7 @@ Increases all refresh ref-counts, which will prevent any refresh from happening
 */
 void e2_filestore_disable_refresh (void)
 {
+	refresh_disabled++;
 	if (e2_option_bool_get ("auto-refresh"))
 	{
 		g_atomic_int_add (&curr_view->listcontrols.refresh_refcount, 1);
@@ -318,6 +307,8 @@ Decreases all ref-counts, which will enable refresh for any that are now 0
 */
 void e2_filestore_enable_refresh (void)
 {
+	if (refresh_disabled > 0)
+		refresh_disabled--;
 	if (e2_option_bool_get ("auto-refresh"))
 	{
 		if (g_atomic_int_exchange_and_add (&curr_view->listcontrols.refresh_refcount, -1) < 1)
@@ -331,6 +322,16 @@ void e2_filestore_enable_refresh (void)
 		if (g_atomic_int_exchange_and_add (&cfg_refresh_refcount, -1) < 1)
 			g_atomic_int_set (&cfg_refresh_refcount, 0);
 	}
+}
+/**
+@brief enable refreshing as often as the current thread has disabled it
+This is for a thread which is cancelled
+@return
+*/
+void e2_filestore_release_refresh (void)
+{
+	while (refresh_disabled > 0)
+		e2_filestore_enable_refresh ();
 }
 /**
 @brief idle function to run the refresh-hooklist of @s view

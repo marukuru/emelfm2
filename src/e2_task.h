@@ -116,9 +116,6 @@ struct _E2_ActionTaskData
 	VOLATILE GtkWidget *initiator;	//the widget which was activated to initiate the task
 	VOLATILE gboolean (*taskfunc) (E2_ActionTaskData*);	//the function to perform the task
 	VOLATILE void (*callback) ();	//the function to call upon completion (maybe NULL)
-	//to prevent races, only 1 actioner and 1 monitor at any time - hence static ID's
-//	VOLATILE pthread_t athreadID;	//id of the action-thread assigned to run the task
-//	VOLATILE pthread_t mthreadID;	//id of the monitor-thread assigned to run the task
 	VOLATILE time_t timelimit;	//if not finished by this, abort the task
 	VOLATILE E2_TaskStatus *status;	//pointer to status in E2_TaskRuntime (for changes)
 };
@@ -138,7 +135,9 @@ typedef enum _E2_RunFlags
 typedef struct _E2_TaskRuntime
 {
 	VOLATILE gboolean action;	//TRUE when this data applies to an internal command
-	VOLATILE glong pid;	//id assigned to the child (process or thread, real or fake, unsigned for a thread)
+	//id assigned to the child (process or thread, real or fake, unsigned for a thread)
+	//for an action this is 0 when no thread is working on it
+	VOLATILE glong pid;
 	VOLATILE gchar *pidstr;	//string form of pid (any leading "-" replaced by "a" or "s")
 	//ordinal enumerator of the task's position in the (possibly-queued) execution sequence
 	VOLATILE E2_RunFlags flags;
@@ -154,6 +153,8 @@ typedef struct _E2_TaskRuntime
 	//the output data to use for this command when running in a non-focused tab
 	VOLATILE E2_OutputTabRuntime *background_tab;
 	VOLATILE GtkWidget *dialog;	//timeout dialog, or NULL;
+	//seconds since the task was started or the user was asked, -1 for no more asking
+	gint monitored;
 } E2_TaskRuntime;
 
 typedef struct _E2_DirEnt
@@ -207,7 +208,7 @@ E2_TaskRuntime *e2_task_find_running_task (glong pid);
 E2_TaskRuntime *e2_task_find_last_running_child (gboolean anytab);
 E2_TaskRuntime *e2_task_set_data (glong pid, E2_TaskDataType mode, gchar *command);
 
-void e2_task_cleanup (gboolean stay, pthread_t mainID);
+void e2_task_cleanup (void);
 
 gboolean e2_task_run_task (E2_TaskType type, E2_ActionRuntime *art,
 	gpointer from, gboolean (*taskfunc) (E2_ActionTaskData *),

@@ -865,15 +865,10 @@ extern pthread_mutex_t history_mutex;
 extern pthread_mutex_t display_mutex;	//BGL replacement
 //workaround for deprecated/lack-of internal X11 lock in gtk3.6+, use display_mutex
 //# define LOCAL_BGL BUT gtk doesn't understand local locking
-#ifdef DEBUG_MESSAGES
+//these functions also prevent the thread from being cancelled while BGL is closed
 # define CLOSEBGL e2_main_close_uilock ();
 # define OPENBGL e2_main_open_uilock ();
 # define OPENBGL_NAME e2_main_open_uilock
-#else
-# define CLOSEBGL pthread_mutex_lock (&display_mutex);
-# define OPENBGL pthread_mutex_unlock (&display_mutex);
-# define OPENBGL_NAME pthread_mutex_unlock
-#endif
 
 //not locked now and not already locked - this should never happen
 //prevent unlock
@@ -970,9 +965,8 @@ CLOSEBGL
 
 #endif
 
-void e2_main_init_uilock (gboolean free);
 //void e2_main_cleanup_uilock (gpointer data);
-#ifdef DEBUG_MESSAGES
+#ifndef DISPLAYTHREADSAFE
 void e2_main_close_uilock (void);
 void e2_main_open_uilock (void);
 #endif

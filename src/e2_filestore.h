@@ -54,8 +54,8 @@ void e2_filestore_enable_one_refresh (E2_ListChoice pane);
 gboolean e2_filestore_disable_refresh_action (gpointer from, E2_ActionRuntime *art);
 gboolean e2_filestore_enable_refresh_action (gpointer from, E2_ActionRuntime *art);
 void e2_filestore_disable_refresh (void);
-void e2_filestore_reset_refresh (void); //also does config !!
 void e2_filestore_enable_refresh (void);
+void e2_filestore_release_refresh (void);
 gboolean e2_filestore_request_refresh (gchar *dir, gboolean immediate);
 //void e2_filestore_request_focus (GtkWidget *focus_wid);
 gboolean e2_filestore_check_dirty (gpointer userdata);

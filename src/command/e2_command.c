@@ -1925,12 +1925,16 @@ gboolean e2_command_clear_pending (gpointer from, E2_ActionRuntime *art)
 	pthread_mutex_unlock (&task_mutex);
 	while (member != NULL)
 	{
+		pthread_mutex_lock (&task_mutex);
 		rt = (E2_TaskRuntime *) member->data;
-		if (rt->status <= E2_TASK_QUEUED)	//Q or none
-		{
-			pthread_mutex_lock (&task_mutex);
+		if (rt != NULL && rt->status <= E2_TASK_QUEUED)	//Q or none
+			//the task can't be started after this
 			member->data = NULL;
-			pthread_mutex_unlock (&task_mutex);
+		else
+			rt = NULL;
+		pthread_mutex_unlock (&task_mutex);
+		if (rt != NULL)
+		{
 			//rt->pidstr not set yet for queued items
 			if (rt->action)
 			{

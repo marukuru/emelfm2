@@ -48,6 +48,7 @@ tests/run-output-wrap.sh
 tests/run-output-clear-styles.sh
 tests/run-overwrite-choices.sh
 tests/run-task-progress.sh
+tests/run-task-queue.sh
 tests/run-task-backend.sh
 tests/run-pane-tabs.sh
 tests/run-file-lists.sh

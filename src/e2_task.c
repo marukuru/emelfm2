@@ -43,10 +43,12 @@ some functions do not need TreeRowReferences
 GList *open_history = NULL;  //history list for open-with dialog
 
 pthread_mutex_t task_mutex = PTHREAD_MUTEX_INITIALIZER; //PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP not needed
-static pthread_t athreadID = 0;	//action thread ID, 0 when stopped
-static pthread_t mthreadID = 0;	//monitor thread ID, 0 when stopped
+//ID of the thread which processes the queue, 0 when stopped, UNUSED_THREADID when
+//that is starting. Access this only with task_mutex locked.
+static pthread_t athreadID = 0;
+static gboolean closing = FALSE;	//TRUE when the session is ending
 
-static gpointer _e2_task_progress_monitor (E2_TaskRuntime *rt);
+static gboolean _e2_task_progress_monitor (E2_TaskRuntime *rt);
 static gboolean __e2_task_move (E2_ActionTaskData *qed, gchar *trashpath);
 static gboolean _e2_task_copyQ (E2_ActionTaskData *qed);
 static gboolean _e2_task_copy_asQ (E2_ActionTaskData *qed);
@@ -280,7 +282,7 @@ E2_TaskRuntime *e2_task_set_data (glong pid, E2_TaskDataType mode, gchar *comman
 	{
 		printd (DEBUG, "e2_task_set_data (pid:%d,mode:%d,command:%s)",
 			pid, mode, command);
-		rt = ALLOCATE (E2_TaskRuntime);	//FIXME never deallocated
+		rt = ALLOCATE0 (E2_TaskRuntime);	//deallocated when the session ends, or if cleared
 #if (CHECKALLOCATEDWARN)
 		CHECKALLOCATEDWARN (rt, FIXME;)
 #else
@@ -683,174 +685,181 @@ static gboolean _e2_task_get_trasheditem_path (const GString *src, GString **des
 }
 #endif
 /**
-@brief task-Q thread cleanup locked mutex
-@param mutex pointer to mutex to open
-@return
-*/
-static void _e2_task_thread_tryunlock (pthread_mutex_t *mutex)
-{
-	//FIXME try
-	pthread_mutex_unlock (mutex);
-}
-/**
-@brief task-Q thread cleanup any monitoring
-This expects BGL open/off
+@brief record that the thread for a task doesn't work on that any more
+After this the thread can't be cancelled because of the task.
 @param rt pointer to task data
+@param aborted TRUE when the task has been stopped before its end
 @return
 */
-static void _e2_task_thread_demonitor (E2_TaskRuntime *rt)
+static void _e2_task_thread_release (E2_TaskRuntime *rt, gboolean aborted)
 {
-	//promptly signal completion to monitor thread
-	if (mthreadID > 0)
-	{
-		pthread_mutex_lock (&task_mutex);
-		if (rt->dialog != NULL)
-		{
-			CLOSEBGL
-			gtk_widget_destroy (rt->dialog);
-			OPENBGL
-			rt->dialog = NULL;	//not really necessary
-		}
-		pthread_mutex_unlock (&task_mutex);
-
-		pthread_cancel (mthreadID);
-		printd (DEBUG,"monitor-thread (ID=%lu) stopped by action-thread", mthreadID);
-		mthreadID = 0;
-	}
-	printd (DEBUG,"post-task monitor-thread cleanup by thread %u completed", pthread_self ());
+	pthread_mutex_lock (&task_mutex);
+	rt->pid = 0;
+	//the status may have been changed by the task, after that was stopped
+	if (aborted && rt->status != E2_TASK_INCOMPLETE)
+		rt->status = E2_TASK_ABORTED;
+	else if (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED)
+		rt->status = E2_TASK_COMPLETED;
+	pthread_mutex_unlock (&task_mutex);
 }
 /**
-@brief task-Q thread post-action processing and cleanup
+@brief post-task processing and cleanup
+Expects BGL open
 @param rt pointer to task data
 @return
 */
 static void _e2_task_thread_finish (E2_TaskRuntime *rt)
 {
-	//report as required (BGL open)
 	E2_ActionTaskData *qed = &rt->ex.action;
-	if (qed->callback != NULL && qed->callback != e2_task_refresh_lists)
-	{
-		void (*cb) (gboolean) = qed->callback;
-		(*cb) (qed->result);
-	}
-	//setup refresh Q as required
-	if (qed->callback == e2_task_refresh_lists)
-	{
-		e2_task_refresh_lists (qed);
-	}
 
-	printd (DEBUG, "In _e2_task_thread_finish: names array %x:", qed->names);
-	//just 1 cleanup
+	CLOSEBGL
+	//the status was changed already, so another dialog can't be created now
+	if (rt->dialog != NULL)
+		gtk_widget_destroy (rt->dialog);
+	OPENBGL
+
+	//report as required
+	if (!closing)
+	{
+		if (qed->callback == e2_task_refresh_lists)
+			e2_task_refresh_lists (qed);
+		else if (qed->callback != NULL)
+		{
+			void (*cb) (gboolean) = qed->callback;
+			(*cb) (qed->result);
+		}
+	}
+	//just 1 cleanup, the other data are kept for listing the history
 	if (qed->names != NULL)
+	{
 		e2_fileview_clean_selected (qed->names);
-	printd (DEBUG,"taskQ-thread post-task operations done by %u", pthread_self());
+		qed->names = NULL;
+	}
+}
+/**
+@brief thread-cancellation cleanup function for a task
+Expects BGL open, which is always so, because a thread can't be cancelled while
+it has closed that
+@param rt pointer to task data
+@return
+*/
+static void _e2_task_thread_aborted (E2_TaskRuntime *rt)
+{
+	rt->ex.action.result = FALSE;
+	_e2_task_thread_release (rt, TRUE);
+	e2_filestore_release_refresh ();
+	if (!closing)
+		e2_window_clear_status_message ();
+	_e2_task_thread_finish (rt);
+}
+/**
+@brief perform a task
+The status and id of the task must have been set already
+@param rt pointer to task data
+@return
+*/
+static void _e2_task_thread_run (E2_TaskRuntime *rt)
+{
+	E2_ActionTaskData *qed = &rt->ex.action;
+	gboolean (*actionfunc) (E2_ActionTaskData *) = qed->taskfunc;
+
+	e2_utf8_set_name_conversion_if_requested ();
+
+	pthread_cleanup_push ((gpointer) _e2_task_thread_aborted, rt);
+	//typically, more cleanup push/pop downstream
+	qed->result = (*actionfunc) (qed);
+	pthread_testcancel ();
+	_e2_task_thread_release (rt, FALSE);
+	pthread_cleanup_pop (0);
+
+	_e2_task_thread_finish (rt);
+}
+/**
+@brief get the next task for the queue-processing thread
+@return pointer to data for a task which is now 'running', or NULL when the thread must end
+*/
+static E2_TaskRuntime *_e2_task_get_next (void)
+{
+	GList *member;
+	E2_TaskRuntime *found = NULL;
+	pthread_t thisID = pthread_self ();
+
+	pthread_mutex_lock (&task_mutex);
+	//if a task was stopped, another thread processes the rest of the queue
+	if (pthread_equal (athreadID, thisID))
+	{
+		//FIXME move the scan-start position to ignore completed items
+		for (member = app.taskhistory; member != NULL; member = member->next)
+		{
+			E2_TaskRuntime *rt = (E2_TaskRuntime *)member->data;
+			if (rt != NULL && rt->action && rt->status == E2_TASK_QUEUED)
+			{
+				found = rt;
+				break;
+			}
+		}
+		if (found != NULL)
+		{
+			found->pid = (glong) thisID;	//all tasks in the Q will get same pid
+			g_free (found->pidstr);
+			found->pidstr = g_strdup_printf ("%lu", (gulong) thisID);
+			found->status = E2_TASK_RUNNING;
+		}
+		else
+			//anything added after this will start another thread
+			athreadID = 0;
+	}
+	pthread_mutex_unlock (&task_mutex);
+	return found;
 }
 /**
 @brief thread function to process tasks-pending queue
-The queue is scanned from its start, in turn processing each item with status
-E2_TASK_QUEUED
+Each item with status E2_TASK_QUEUED is processed, in the order of the list
 When each task is finished, task-related data are (in general) not cleaned -
 allowing a history. The selection names are cleared (lot of storage & not yet
 used for history purposes)
-Any completion-report function is called with BGL open/off !
 @param data UNUSED ptr to data specifiedf when thread created
 
 @return NULL
 */
 static gpointer _e2_task_processQ (gpointer data)
 {
-	GList *member;
+	E2_TaskRuntime *rt;
 
 	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
 
-	pthread_cleanup_push ((gpointer)_e2_task_thread_tryunlock, &task_mutex);	//0
 	pthread_mutex_lock (&task_mutex);
-	//FIXME move the scan-start position to ignore completed items
-	member = app.taskhistory;
+	athreadID = pthread_self ();
 	pthread_mutex_unlock (&task_mutex);
-	pthread_cleanup_pop (0);
 
-	while (member != NULL)
+	while ((rt = _e2_task_get_next ()) != NULL)
 	{
-//		printd (DEBUG, "_e2_task_processQ - check next item in list");
-		E2_TaskRuntime *rt = (E2_TaskRuntime *)member->data;
-		if (rt->action && rt->status == E2_TASK_QUEUED)
-		{
-			printd (DEBUG, "_e2_task_processQ - process queud item");
-			if (e2_option_bool_get ("task-timeout-checks"))
-			{
-				//create progress monitor thread, providing a mechanism to abort
-				//slow activities
-//				qed->timelimit = time (NULL) + e2_option_int_get ("task-timeout-interval");
-//				printd (DEBUG,"task period is %d seconds", data->timeout);
-				pthread_attr_t attr;
-				//we don't use glib thread funcs, as we may need to kill threads
-				pthread_attr_init (&attr);
-				pthread_attr_setdetachstate (&attr, PTHREAD_CREATE_DETACHED);
-
-				if (pthread_create (&mthreadID, &attr,
-					(gpointer(*)(gpointer))_e2_task_progress_monitor, rt) == 0)
-				{
-					printd (DEBUG,"monitor-thread (ID=%lu) started", mthreadID);
-					rt->dialog = NULL;
-				}
-				else
-				{
-					//FIXME message to user
-					printd (WARN,"monitor-thread-create error!");
-					mthreadID = 0;
-				}
-				pthread_attr_destroy (&attr);
-			}
-			else
-				mthreadID = 0;
-			//arrange to cleanup monitoring if aborted
-			pthread_cleanup_push ((gpointer) _e2_task_thread_demonitor, rt);	//2
-
-			/* this is a workaround for systems that run this thread before the
-			   thread-creation function sets athreadID
-			   but here we don't adjust athreadID yet */
-			pthread_t thisID = pthread_self ();
-			pthread_detach (thisID);	//cleanup at end of joinable thread
-
-			rt->pid = (glong) thisID;	//all tasks in the Q will get same pid
-			rt->pidstr = g_strdup_printf ("%lu", (gulong) thisID);
-
-			E2_ActionTaskData *qed = &rt->ex.action;
-			gboolean (*actionfunc) (E2_ActionTaskData *) = qed->taskfunc;
-
-			e2_utf8_set_name_conversion_if_requested ();
-
-			rt->status = E2_TASK_RUNNING;	//FIXME enable downstream status change for pauses
-//			printd (DEBUG,"queued action starts");
-			//arrange to do reporting and cleanup if aborted
-			pthread_cleanup_push ((gpointer)_e2_task_thread_finish, rt);	//3
-			//do it
-			//typically, more cleanup push/pop downstream
-			qed->result = (*actionfunc) (qed);
-			rt->status = E2_TASK_COMPLETED;	//done if not aborted
-			//if thread not aborted, cleanup monitoring first
-			_e2_task_thread_demonitor (rt);
-			_e2_task_thread_finish (rt);
-			pthread_cleanup_pop (0);	//3
-			pthread_cleanup_pop (0);	//2
-		}
-		pthread_cleanup_push ((gpointer)_e2_task_thread_tryunlock, &task_mutex);	//0
-		pthread_mutex_lock (&task_mutex);
-		member = member->next;
-		pthread_mutex_unlock (&task_mutex);
-		pthread_cleanup_pop (0);	//0
+		if (e2_option_bool_get ("task-timeout-checks"))
+			//arrange to ask the user when the task is slow
+			g_timeout_add (1000, (GSourceFunc) _e2_task_progress_monitor, rt);
+		_e2_task_thread_run (rt);
 	}
-	pthread_cleanup_push ((gpointer)_e2_task_thread_tryunlock, &task_mutex);	//0
-	pthread_mutex_lock (&task_mutex);
-	if (athreadID == 0)	//we're finishing before the thread-starter has returned
-		athreadID = UNUSED_THREADID;	//set quick-finish signal for the starter
-	else
-		athreadID = 0;	//just clear it
-	pthread_mutex_unlock (&task_mutex);
-	pthread_cleanup_pop (0);	//0
-//	printd (DEBUG, "task-Q-process-thread finished");
 	return NULL;
+}
+/**
+@brief create a detached thread
+glib thread funcs are not used, as we generally need the option to cancel thread(s)
+@param ID store for the id of the thread
+@param func the thread's function
+@param data argument for @a func
+@return TRUE if the thread was created
+*/
+static gboolean _e2_task_create_thread (pthread_t *ID, gpointer (*func) (gpointer),
+	gpointer data)
+{
+	pthread_attr_t attr;
+	pthread_attr_init (&attr);
+	pthread_attr_setdetachstate (&attr, PTHREAD_CREATE_DETACHED);
+	gint result = pthread_create (ID, &attr, func, data);
+	pthread_attr_destroy (&attr);
+	if (result != 0)
+		printd (WARN, "task-thread creation error!");
+	return (result == 0);
 }
 /**
 @brief timer callback to initiate a queued-task thread with BGL definitely off/open
@@ -861,90 +870,51 @@ static gpointer _e2_task_processQ (gpointer data)
 */
 static gboolean _e2_task_run_processQ (E2_TaskRuntime *rt)
 {
+	gboolean start;
 	printd (DEBUG,"_e2_task_run_processQ timer callback, thread %u", pthread_self());
- /* this callback uses the main thread, so signals cannot be permanently
-	blocked, but we don't want an ending child to interfere with the interplay
-	between this func and the actual processor thread */
-	e2_command_block_childsignal ();
-
-	if (rt != NULL)
-		rt->status = E2_TASK_QUEUED;	//enable processing by a running thread
 
 	pthread_mutex_lock (&task_mutex);
-	gboolean not_running = (athreadID == 0 || athreadID == UNUSED_THREADID);
+	if (rt != NULL)
+	{
+		if (g_list_find (app.taskhistory, rt) == NULL)
+		{	//the pending tasks have been cleared meanwhile
+			pthread_mutex_unlock (&task_mutex);
+			return FALSE;
+		}
+		rt->status = E2_TASK_QUEUED;	//enable processing by a running thread
+	}
+	start = (athreadID == 0);
+	if (start)
+		athreadID = UNUSED_THREADID;	//the thread will replace this
 	pthread_mutex_unlock (&task_mutex);
-	if (not_running)
+
+	if (start)
 	{
 		pthread_t thisID;
-		printd (DEBUG,"_e2_task_run_processQ create Q thread");
-		//create joinable thread, may need to join during a forced shutdown
-		//NOTE in some systems the created thread will run and maybe even finish,
-		//before this func returns !!
-		if (pthread_create (&thisID, NULL, _e2_task_processQ, NULL) == 0)	//no data ?
-		{
+		if (!_e2_task_create_thread (&thisID, _e2_task_processQ, NULL))
+		{	//the queue remains, and is processed when another task is added
 			pthread_mutex_lock (&task_mutex);
-			if (athreadID == UNUSED_THREADID)	//the task thread has finished already
-			{
-				athreadID = 0;
-				printd (DEBUG,"Q-process-thread (ID=%lu) finished immediately", (gulong) thisID);
-			}
-			else
-			{
-				athreadID = thisID;
-				printd (DEBUG,"Q-process-thread (ID=%lu) started", (gulong) thisID);
-			}
+			athreadID = 0;
 			pthread_mutex_unlock (&task_mutex);
-		}
-		else
-		{
-/*			CLOSEBGL
+			CLOSEBGL
 			e2_output_print_error (_("Cannot create thread to run task"), FALSE);
 			OPENBGL
-*/
-			printd (WARN,"Q-process-thread creation error!");
 		}
 	}
 	else if (rt != NULL)	//adding a task
 	{
 		printd (DEBUG, "_e2_task_run_processQ Q thread busy");
 		//task start may be deferred, advise user
-#ifdef E2_COMMANDQ
-		gchar *s, *p;
-		if (rt->action)
-		{
-			s = rt->ex.action.action->name;
-			p = NULL;
-		}
-		else
-		{
-			s = rt->ex.command.command;
-			p = e2_utils_find_whitespace (s);
-			if (p != NULL)
-				*p = '\0';
-		}
-#else
-		gchar *s = rt->ex.action.action->name;
-#endif
-		gchar *msg = g_strdup_printf (_("%s added to tasks queue"), s);
+		gchar *msg = g_strdup_printf (_("%s added to tasks queue"),
+			rt->ex.action.action->name);
 		CLOSEBGL
 		e2_output_print (&app.tab, msg, NULL, TRUE, "bold", "cmand", NULL);
 		OPENBGL
 		g_free (msg);
-#ifdef E2_COMMANDQ
-		if (p != NULL)
-			*p = ' ';	//too bad if it was a tab before
-#endif
 		//if message not visible, make a noise
 		if (app.window.output_paned_ratio > 0.99)
 			e2_utils_beep ();
 	}
-#ifdef DEBUG_MESSAGES
-	else
-		printd (DEBUG, "_e2_task_run_processQ Q ignore NULL task data");
-#endif
-	e2_command_unblock_childsignal ();
-
-	printd (DEBUG,"_e2_task_run_processQ timer callback FINISH");
 	return FALSE;
 }
 /**
@@ -960,37 +930,11 @@ static gpointer _e2_task_processnow (E2_TaskRuntime *rt)
 {
 	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
 
-	rt->pid = (glong) pthread_self ();
-	pthread_detach (rt->pid);	//cleanup at end of joinable thread
+	//wait until the starter has recorded the id
+	pthread_mutex_lock (&task_mutex);
+	pthread_mutex_unlock (&task_mutex);
 
-	rt->pidstr = g_strdup_printf ("%lu", (gulong)rt->pid);
-	E2_ActionTaskData *qed = &rt->ex.action;
-	gboolean (*actionfunc) (E2_ActionTaskData *) = qed->taskfunc;
-
-	e2_utf8_set_name_conversion_if_requested ();
-
-	rt->status = E2_TASK_RUNNING;
-//	printd (DEBUG,"immediate action starts");
-	//do it
-	qed->result = (*actionfunc) (qed);
-	rt->status = E2_TASK_COMPLETED;
-
-	//report as required
-	if (qed->callback != NULL && qed->callback != e2_task_refresh_lists)
-	{
-		void (*cb) (gboolean) = qed->callback;
-		(*cb) (qed->result);
-	}
-	//setup refresh Q as required
-	if (qed->callback == e2_task_refresh_lists)
-	{
-		e2_task_refresh_lists (qed);
-	}
-	//just 1 cleanup
-	if (qed->names != NULL)
-		e2_fileview_clean_selected (qed->names);
-
-	printd (DEBUG,"immediate-action-thread (ID=%lu) finished", rt->pid);
+	_e2_task_thread_run (rt);
 	return NULL;
 }
 /**
@@ -1002,267 +946,167 @@ static gpointer _e2_task_processnow (E2_TaskRuntime *rt)
 */
 static gboolean _e2_task_run_processnow (E2_TaskRuntime *rt)
 {
-	//no glib thread funcs here, as we generally need the option to cancel thread(s)
+	gboolean started;
 	pthread_t threadID;
-	//create joinable thread, may need to join during a forced shutdown
-	if (pthread_create (&threadID, NULL,
-		(gpointer(*)(gpointer))_e2_task_processnow, rt) == 0)
-		printd (DEBUG,"immediate-action-thread (ID=%lu) started", (gulong) threadID);
-	else
+
+	pthread_mutex_lock (&task_mutex);
+	if (g_list_find (app.taskhistory, rt) == NULL)
+	{	//the pending tasks have been cleared meanwhile
+		pthread_mutex_unlock (&task_mutex);
+		return FALSE;
+	}
+	started = _e2_task_create_thread (&threadID,
+		(gpointer(*)(gpointer))_e2_task_processnow, rt);
+	if (started)
 	{
-/*		CLOSEBGL
+		rt->pid = (glong) threadID;
+		g_free (rt->pidstr);
+		rt->pidstr = g_strdup_printf ("%lu", (gulong) threadID);
+		rt->status = E2_TASK_RUNNING;
+	}
+	else
+		rt->status = E2_TASK_FAILED;
+	pthread_mutex_unlock (&task_mutex);
+
+	if (!started)
+	{
+		CLOSEBGL
 		e2_output_print_error (_("Cannot create thread to run task"), FALSE);
 		OPENBGL
-*/
-		printd (WARN,"action-thread creation error!");
+		if (rt->ex.action.names != NULL)
+		{
+			e2_fileview_clean_selected (rt->ex.action.names);
+			rt->ex.action.names = NULL;
+		}
 	}
-
 	return FALSE;
 }
 /**
-@brief change status of some queued tasks to manipulate operation of Q thread
-Pending tasks are [un]hidden from the Q processor by changing their status
-@param enable TRUE to make pending tasks visible to Q-thread again, FALSE to hide Q's tasks
-
-@return
-*/
-static void _e2_task_change_status (gboolean enable)
-{
-	GList *member;
-
-	pthread_mutex_lock (&task_mutex);
-	member = app.taskhistory;
-	pthread_mutex_unlock (&task_mutex);
-
-	while (member != NULL)
-	{
-		E2_TaskRuntime *rt = (E2_TaskRuntime *) member->data;
-		if (enable)
-		{
-			if (rt->status == E2_TASK_NONE)
-				rt->status = E2_TASK_QUEUED; //make this one ready for Q thread again
-		}
-		else
-		{
-			if (rt->status == E2_TASK_QUEUED)
-				rt->status = E2_TASK_NONE;	//trick Q thread into ignoring this one
-		}
-		pthread_mutex_lock (&task_mutex);
-		member = member->next;
-		pthread_mutex_unlock (&task_mutex);
-	}
-}
-/**
-@brief terminate execution of current action
-Used in kill-child action
+@brief terminate execution of an action
 This expects BGL to be closed
 @param rt pointer to data struct for the task to kill
+@param status status of the task after this
 
 @return
 */
-static void _e2_task_kill_action (E2_TaskRuntime *rt)
+static void _e2_task_kill_action (E2_TaskRuntime *rt, E2_TaskStatus status)
 {
+	gboolean restart = FALSE;
+	glong pid = 0;
+
 	pthread_mutex_lock (&task_mutex);
-	GList *member = g_list_find (app.taskhistory, rt);
-	pthread_mutex_unlock (&task_mutex);
-	if (member != NULL	//command data still exists
+	if (g_list_find (app.taskhistory, rt) != NULL	//task data still exists
+		&& rt->pid != 0
 		&& (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED))
 	{
-		rt->status = E2_TASK_ABORTED;
-		rt->ex.action.result = FALSE;
-
-		pthread_mutex_lock (&task_mutex);
-		gboolean queued = (athreadID == (pthread_t) rt->pid);
-		pthread_mutex_unlock (&task_mutex);
-
-		//prevent any subsequent task from being started while waiting for this one to close
-		if (queued)
-			_e2_task_change_status (FALSE);
-		//before killing Q-thread, to allow any dialog cleanup in that thread,
-		//kill all local mainloops for this action
-		if (e2_main_loop_abort ((pthread_t) rt->pid))
-		{
-			//wait for any consequent UI change
-			usleep (5000);
-			WAIT_FOR_EVENTS
-			gdk_display_flush (gdk_display_get_default ());
-		}
-
-		//initiate DEFERRED cancellation of the Q thread
-		pthread_mutex_lock (&task_mutex);
-		if (athreadID == (pthread_t) rt->pid)
-		{
-			pthread_cancel (athreadID);
+		pid = rt->pid;
+		rt->status = status;
+		if (pthread_equal (athreadID, (pthread_t) pid))
+		{	//another thread will continue with the queue, this one may be blocked
 			athreadID = 0;
-		}
-		else
-		{
-			pthread_cancel ((pthread_t)rt->pid);
-		}
-		pthread_mutex_unlock (&task_mutex);
-
-		if (queued)
-		{
-			//re-enable any subsequent task
-			_e2_task_change_status (TRUE);
-			//restart action thread on next item in Q, if any
-//			g_timeout_add_full (G_PRIORITY_HIGH, 0,
-			g_timeout_add_full (G_PRIORITY_LOW, 100,
-				(GSourceFunc) _e2_task_run_processQ, NULL, NULL);
+			restart = TRUE;
 		}
 	}
+	pthread_mutex_unlock (&task_mutex);
+	if (pid == 0)
+		return;
+
+	//before killing the thread, to allow any dialog cleanup in that thread,
+	//kill all local mainloops for this action
+	if (e2_main_loop_abort ((pthread_t) pid))
+	{
+		//wait for any consequent UI change
+		usleep (5000);
+		WAIT_FOR_EVENTS
+		gdk_display_flush (gdk_display_get_default ());
+	}
+
+	//initiate DEFERRED cancellation of the thread, if that hasn't finished the task
+	pthread_mutex_lock (&task_mutex);
+	if (rt->pid == pid)
+		pthread_cancel ((pthread_t) pid);
+	pthread_mutex_unlock (&task_mutex);
+
+	if (restart)
+		//restart action thread on next item in Q, if any
+		g_timeout_add_full (G_PRIORITY_LOW, 100,
+			(GSourceFunc) _e2_task_run_processQ, NULL, NULL);
 }
 /**
-@brief terminate execution of current and pending queued tasks
+@brief terminate execution of current and pending tasks, when the session ends
 Expects BGL on/closed
-@param stay TRUE to reinitialise some things ready for further operations
-@param mainID caller-thread (which can't be killed)
 
 @return
 */
-void e2_task_cleanup (gboolean stay, pthread_t mainID)
+void e2_task_cleanup (void)
 {
-	guint kills = 0;
-	e2_filestore_disable_refresh (); //minimise BGL contention
-	if (stay)
-		_e2_task_change_status (FALSE);	//prevent anything else in Q starting during cleanup
-	else
-		e2_command_clear_pending (NULL, NULL);	//make sure Q is clear
-
-	OPENBGL
-
-	//shutdown any monitor thread
-	if (mthreadID > 0)
-	{
-		pthread_cancel (mthreadID);
-		mthreadID = 0;
-		kills++;
-	}
-	//shutdown any action thread
-	if (athreadID > 0)
-	{
-		pthread_cancel (athreadID);
-		//clear ID after finished checking all tasks
-		kills++;
-	}
-
-	//cleanups
+	guint kills = 0, wait;
 	gboolean killchildren = !e2_option_bool_get ("command-persist");
-	E2_TaskRuntime *rt;
+	pthread_t thisID = pthread_self ();
 	GList *member;
-	//any Q-thread is stopped, no need for mutex
+
+	e2_filestore_disable_refresh (); //minimise BGL contention
+	closing = TRUE;
+	e2_command_clear_pending (NULL, NULL);	//make sure Q is clear
+
+	pthread_mutex_lock (&task_mutex);
 	for (member = app.taskhistory; member != NULL; member = member->next)
 	{
-		rt = (E2_TaskRuntime *)member->data;
+		E2_TaskRuntime *rt = (E2_TaskRuntime *)member->data;
 		if (rt != NULL &&
 			(rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED))
 		{
 			if (rt->action)
 			{
-				if (rt->pid != (glong) athreadID //no duplication
-				 && rt->pid != (glong) mainID)	//no killing caller
-				{ //action may still be running in an immediate task thread or in main thread
-					printd (DEBUG, "e2_task_cleanup, cancel thread: %u", rt->pid);
+				if (rt->pid != 0 && !pthread_equal ((pthread_t) rt->pid, thisID))	//no killing caller
 					pthread_cancel ((pthread_t) rt->pid);
-					pthread_join ((pthread_t) rt->pid, NULL);
-					kills++;
-				}
-				E2_ActionTaskData *qed = &rt->ex.action;
-				if (stay)
-				{
-					qed->result = FALSE;
-					if (qed->callback != NULL && qed->callback != e2_task_refresh_lists)
-					{
-						void (*cb) (gboolean) = qed->callback;
-						(*cb) (FALSE);
-					}
-
-					if (rt->dialog != NULL)	//too-slow dialog still in play
-						gtk_widget_destroy (rt->dialog);	//expect BGL closed
-				}
-				else
-				{
-					//FIXME race: can do a double-cleanup
-					//e2_fileview_clean_selected (qed->names);
-				}
 			}
 			else
 			{
-				pthread_mutex_lock (&task_mutex);
 				if (killchildren && rt->pid > 0)
 					kill (rt->pid, SIGTERM);
 				rt->pid = -2;
-				pthread_mutex_unlock (&task_mutex);
-				kills++;
 			}
 			rt->status = E2_TASK_ABORTED;
+			kills++;
 		}
 	}
-
-	athreadID = 0;
+	pthread_mutex_unlock (&task_mutex);
 
 	//clear any left-over blockages
-	if (app.mainloops != NULL)
+	GSList *loop = app.mainloops;
+	while (loop != NULL)
 	{
-		GSList *member = app.mainloops;
-		while (member != NULL)
+		GSList *next = loop->next;	//loop quit removes member from list
+		e2_main_loop_quit ((E2_MainLoop *)loop->data);
+		kills++;
+		loop = next;
+	}
+
+	if (kills > 0)
+	{
+		//tolerate any post-process cleanups etc, but not a blocked thread
+		OPENBGL
+		usleep (100000);
+		for (wait = 0; wait < 10; wait++)
 		{
-			GSList *next = member->next;	//loop quit removes member from list
-//			if (((E2_MainLoop *)member->data)->threadID == mainID)
-//			{
-				printd (DEBUG, "e2_task_cleanup, quit mainloop: %x", member->data);
-				e2_main_loop_quit ((E2_MainLoop *)member->data);
-				kills++;
-//			}
-			member = next;
+			gboolean active = FALSE;
+			pthread_mutex_lock (&task_mutex);
+			for (member = app.taskhistory; member != NULL; member = member->next)
+			{
+				E2_TaskRuntime *rt = (E2_TaskRuntime *)member->data;
+				if (rt != NULL && rt->action && rt->pid != 0
+					&& !pthread_equal ((pthread_t) rt->pid, thisID))
+						active = TRUE;
+			}
+			pthread_mutex_unlock (&task_mutex);
+			if (!active)
+				break;
+			usleep (50000);
 		}
+		CLOSEBGL
 	}
-
-	if (kills > 0)
-	{
-//		printd (DEBUG, "e2_task_cleanup, sleep: 0.1 sec");
-		usleep (100000);	//tolerate any post-process cleanups etc
-	}
-
-	if (stay)
-	{
-		e2_filestore_reset_refresh ();
-
-		_e2_task_change_status (TRUE);	//unhide anything else in Q
-		//restart action thread on next item in Q, if any
-		g_timeout_add_full (G_PRIORITY_HIGH, 20,
-			(GSourceFunc) _e2_task_run_processQ, NULL, NULL);
-	}
-
-#ifndef DISPLAYTHREADSAFE
-	if (kills > 0)
-	{
-		//recreate BGL mutex, it may still be locked by any aborted thread
-		//if actual gtk mutex for BGL, use gtk_quit_add() or something to cleanup
-		printd (DEBUG, "e2_task_cleanup, replace BGL");
-		e2_main_init_uilock (TRUE); //must cleanup the mess
-	}
-	CLOSEBGL
-#endif
-//	printd (DEBUG, "End e2_task_cleanup, BGL back on");
 }
-/* *
-@brief thread function to block while a task is running or paused
-
-@param status ptr to store of monitored status-flag
-
-@return NULL
-*/
-/*static gpointer _e2_task_watch_status (E2_TaskRuntime *rt)
-{
-	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
-
-	while (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED)
-	{
-		usleep (66000);	//15Hz checks for status-change
-	}
-	return NULL;
-} */
 /**
 @brief wait for a task to complete, and return its completion status
 This is for task-functions that must return the actual task status
@@ -1285,18 +1129,6 @@ static gboolean _e2_task_wait (E2_TaskRuntime *rt)
 	if (rt == NULL)
 		return FALSE;
 
-/*	pthread_t wthreadID;
-	if (pthread_create (&wthreadID, NULL,
-		(gpointer(*)(gpointer))_e2_task_watch_status, rt) == 0)
-		printd (DEBUG,"watch-thread (ID=%lu) started", wthreadID);
-	else
-	{
-		//FIXME warn the user
-		printd (WARN,"watch-thread creation error!");
-		return FALSE;
-	}
-	pthread_join (wthreadID, NULL);
-*/
 	//poll for status-change (15Hz to miss other timer callbacks)
 	//FIXME do this with less impact, handle failure
 	while (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED)
@@ -1326,108 +1158,70 @@ static void _e2_task_progress_monitor_slow_response_cb (GtkDialog *dialog,
 	{
 		case GTK_RESPONSE_NO:	//abort the operation
 		case E2_RESPONSE_USER1:	//no more reminders
-			pthread_mutex_lock (&task_mutex);
-			if (rt->dialog != NULL)	//race-management
-			{
-				gtk_widget_destroy (rt->dialog);	//== (GTK_WIDGET(dialog)
-//				WAIT_FOR_EVENTS;	//make the window repaint work
-				rt->dialog = NULL;
-			}
-			pthread_mutex_unlock (&task_mutex);
-			if (mthreadID > 0) //race-management
-			{
-				pthread_cancel (mthreadID);
-				//if the racy action-thread ends about now, signal to it that it
-				//does not need to abort this thread
-				mthreadID = 0;
-			}
-			if (response == GTK_RESPONSE_NO	//not just cancelling reminders
-				&& athreadID > 0)	//operation still not finished
-			{
-				_e2_task_kill_action (rt);
-				rt->status = E2_TASK_INCOMPLETE;
-			}
+			rt->monitored = -1;
+			gtk_widget_destroy (GTK_WIDGET (dialog));	//this clears rt->dialog
+			if (response == GTK_RESPONSE_NO)	//not just cancelling reminders
+				_e2_task_kill_action (rt, E2_TASK_INCOMPLETE);
+			break;
 		default:
 //		case GTK_RESPONSE_YES:	//keep waiting
-			pthread_mutex_lock (&task_mutex);
-			if (rt->dialog != NULL)	//race-management
-			{
-				gtk_widget_hide (rt->dialog);
-//				WAIT_FOR_EVENTS;	//make the hide work
-			}
-			pthread_mutex_unlock (&task_mutex);
+			rt->monitored = 0;
+			gtk_widget_hide (GTK_WIDGET (dialog));
 			break;
 	}
 	NEEDOPENBGL
 }
 /**
-@brief thread function to enforce timeout on processing a queued task
-Expects valid athreadID for the action thread
+@brief timer callback to ask whether to continue when a queued task takes a long time
+BGL is open here
 @param rt ptr to data for the currently-running task
 
-@return NULL
+@return FALSE when the task has finished, or the user doesn't want to be asked again
 */
-static gpointer _e2_task_progress_monitor (E2_TaskRuntime *rt)
+static gboolean _e2_task_progress_monitor (E2_TaskRuntime *rt)
 {
-	e2_utils_block_thread_signals ();	//block all allowed signals to this thread
+	gboolean retval = TRUE;
+	E2_TaskStatus status;
 
-	//on some systems this func may be called before the thread-creation
-	//function sets mthreadID, but that should not matter ...
-	rt->dialog = NULL;
+	//the task's status changes before its thread waits for BGL to destroy the dialog
+	CLOSEBGL
+	pthread_mutex_lock (&task_mutex);
+	status = rt->status;
+	pthread_mutex_unlock (&task_mutex);
 
-	while (TRUE)	//loop until user kills this thread (via dialog) or the
-					//action-thread kills this thread
+	if (rt->monitored < 0 || (status != E2_TASK_RUNNING && status != E2_TASK_PAUSED))
+		retval = FALSE;
+	//if the task is paused, probably another dialog is showing,
+	//and we don't want to interfere with that
+	else if (status == E2_TASK_RUNNING
+		&& ++rt->monitored >= e2_option_int_get ("task-timeout-interval"))
 	{
-		gchar *msg;
-//		gboolean refreshed = FALSE;
-		gint seconds = e2_option_int_get ("task-timeout-interval");
-		if (seconds < 1)	//should never happen, but ...
-			seconds = 1;
-		//1 Hz check for thread stopped
-		while (seconds > 0)
+		if (rt->dialog == NULL)
 		{
-			sleep (1);
-			if (rt->status == E2_TASK_RUNNING)
-				seconds--;
+			//once-only, create (and show all) the dialog
+			gchar *msg = g_strdup_printf (_("The current operation (%s)"),
+				rt->ex.action.action->name);
+			rt->dialog = e2_dialog_slow (msg, _("operation"),
+				(ResponseFunc)_e2_task_progress_monitor_slow_response_cb, rt);
+			g_signal_connect (G_OBJECT (rt->dialog), "destroy",
+				G_CALLBACK (gtk_widget_destroyed), (gpointer) &rt->dialog);
+			g_free (msg);
 		}
-		//if the task is still paused, probably a dialog is showing,
-		//and we don't want to interfere with that (BUT potential hang ?!)
-		while (rt->status == E2_TASK_PAUSED)
-			sleep (1);
-		//if we get to here, it's timed out
-		if (athreadID > 0)
-		{
-			printd (DEBUG,"action-thread (ID=%lu) timed out", (gulong) athreadID);
-			if (rt->dialog == NULL)
-			{
-				//once-only, create (and show all) the dialog
-				msg = g_strdup_printf (_("The current operation (%s)"),
-					rt->ex.action.action->name);
-				CLOSEBGL
-				rt->dialog = e2_dialog_slow (msg, _("operation"),
-					(ResponseFunc)_e2_task_progress_monitor_slow_response_cb, rt);
-				OPENBGL
-				g_free (msg);
-			}
-			//if dialog was hidden from last iteration, show it again
-			if (rt->dialog != NULL &&
+		//if dialog was hidden from last iteration, show it again
+		else if (
 #ifdef USE_GTK2_18
-				!gtk_widget_get_visible (rt->dialog))
+			!gtk_widget_get_visible (rt->dialog)
 #else
-				!GTK_WIDGET_VISIBLE (rt->dialog))
+			!GTK_WIDGET_VISIBLE (rt->dialog)
 #endif
-			{
-				CLOSEBGL
-				if (!e2_tray_defer_dialog (rt->dialog, FALSE, TRUE))
-				{
-					gtk_widget_show (rt->dialog);
-					gtk_window_present (GTK_WINDOW (rt->dialog));
-				}
-				OPENBGL
-			}
+			&& !e2_tray_defer_dialog (rt->dialog, FALSE, TRUE))
+		{
+			gtk_widget_show (rt->dialog);
+			gtk_window_present (GTK_WINDOW (rt->dialog));
 		}
 	}
-	return NULL;	//should never get to here
+	OPENBGL
+	return retval;
 }
 /**
 @brief
@@ -1708,6 +1502,7 @@ static gboolean _e2_task_count_recursive (VPATH *sdir_local, GPtrArray *names_lo
 		if (items > 1)
 			break;
 	}
+	g_string_free (src, TRUE);
 	return (items > 1);
 }
 /**
@@ -1803,7 +1598,11 @@ static gboolean _e2_task_circular (
 	e2_fs_walk_link (&real_dest E2_ERR_NONE());
 	gboolean retval = (strncmp (real_src, real_dest, strlen (real_src)) == 0);
 	if (retval)
+	{
+		CLOSEBGL
 		e2_output_print_error (_("Operation not permitted - Circular directories"), FALSE);
+		OPENBGL
+	}
 	g_free (real_src);
 	g_free (real_dest);
 	return retval;
@@ -1828,7 +1627,7 @@ static void _e2_task_abort_cb (GtkMenuItem *item, E2_TaskRuntime *rt)
 	{	//we have a child
 		NEEDCLOSEBGL
 		if (rt->action)
-			_e2_task_kill_action (rt);
+			_e2_task_kill_action (rt, E2_TASK_ABORTED);
 		else
 			e2_command_kill_child (rt->pid);
 		NEEDOPENBGL
