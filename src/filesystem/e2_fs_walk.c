@@ -191,43 +191,14 @@ mode_t e2_fs_tw_adjust_dirmode (VPATH *localpath, const struct stat *statptr,
 /**
 @brief determine the appropriate status report code for link @a local
 
-With relative symlinks, stat() generally fails, and anyway, can't distinguish
-valid links from hanging ones. Nor can lstat().
-So this uses a kludgy but robust alternative approach
-
 @param localpath absolute path of link-item to process, localised string
 
-@return callbck status code in accordance with whether the link is valid
+@return callback status code in accordance with whether the link is valid
 */
 static E2_TwStatus _e2_fs_tw_link (VPATH *localpath)
 {
-	E2_TwStatus code;
-	gchar buf[PATH_MAX];
-	gint read = e2_fs_readlink (localpath, buf, sizeof (buf) E2_ERR_NONE());
-	if (read == -1)
-	{
-		code = E2TW_SLN;
-	}
-	else
-	{
-		buf[read] = '\0';
-		//CHECKME should not matter that localpath is not necessarily a dir
-		gchar *targetpath = e2_utils_translate_relative_path (VPSTR(localpath), buf);
-		//targetpath has a trailing /, with which access() can't cope
-		gint len = strlen (targetpath);
-		if (len > 1)
-			*(targetpath + len - sizeof (gchar)) = '\0';
-
-		//access() looks through links
-#ifdef E2_VFS
-		VPATH data = { targetpath, localpath->spacedata };
-		code = (e2_fs_access (&data, F_OK E2_ERR_NONE())) ? E2TW_SLN : E2TW_SL;
-#else
-		code = (e2_fs_access (targetpath, F_OK E2_ERR_NONE())) ? E2TW_SLN : E2TW_SL;
-#endif
-		g_free (targetpath);
-	}
-	return code;
+	//access() looks through links
+	return (e2_fs_access (localpath, F_OK E2_ERR_NONE())) ? E2TW_SLN : E2TW_SL;
 }
 /**
 @brief process 'non-directory' item @a localpath, as part of a treewalk
