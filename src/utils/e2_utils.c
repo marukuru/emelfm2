@@ -1146,6 +1146,12 @@ static gchar *_e2_utils_expand_macros (const gchar *text, const gchar *for_each,
 			command_copy++;
 			with_quotes = FALSE;
 		}
+		if (*s == '\0')
+		{	//the text ends with '%' or '%%'
+			g_string_append_c (command_string, '%');
+			command_copy = s;
+			break;
+		}
 		switch (*s)
 		{
 #ifdef E2_BADQUOTES
@@ -1621,8 +1627,9 @@ reswitch:
 					if (indx == lastword + 1 || lastword == -1)
 					{
 						//good
-						command_string = g_string_append (command_string,
-							history->str + sizeof (gchar)); //omit leading ' '
+						if (history->len > 0)	//there are enough words
+							command_string = g_string_append (command_string,
+								history->str + sizeof (gchar)); //omit leading ' '
 						command_copy = s2;
 					}
 					else
@@ -1723,12 +1730,15 @@ reswitch:
 					{	//a blank entry will not return OK
 						//re-enter to expand %f etc in input
 						gchar *expinput = _e2_utils_expand_macros (user_input, for_each, command);
-						if (expinput > (gchar *)1)	//no check for 1 (no nested inputs)
-						{
-							g_string_append (command_string, expinput);
-							g_free (expinput);
-						}
 						g_free (user_input);
+						if (expinput <= (gchar *)1)
+						{	//without that input, the command would do something else
+							g_free (free_this);
+							g_string_free (command_string, TRUE);
+							return expinput;
+						}
+						g_string_append (command_string, expinput);
+						g_free (expinput);
 					}
 					else
 					{
@@ -1748,31 +1758,29 @@ reswitch:
 				}
 				else if (s > command_copy) //ignore $$
 				{
-					prefix = command_copy;	//store prefix for use in rest of expansion
 					*s = '\0';
-					gboolean freepfx;
-					if (strchr (prefix, '%') != NULL)
-					{
-						prefix = e2_utils_expand_macros (prefix, NULL);
-						freepfx = TRUE;
+					gchar *newprefix = e2_utils_expand_macros (command_copy, NULL);
+					if (newprefix <= (gchar *)1)
+					{	//error or cancelled
+						g_free (free_this);
+						g_string_free (command_string, TRUE);
+						return newprefix;
 					}
-					else
-						freepfx = FALSE;
 					command_copy = s+1;
+					prefix = newprefix;	//store prefix for use in rest of expansion
 					//re-enter to expand %f etc in rest of string
 					gchar *expinput = _e2_utils_expand_macros (command_copy, for_each, command);
-					if (freepfx)
-						g_free (prefix);
 					prefix = NULL;
-					if (expinput > (gchar *)1)
-					{
-						g_string_append (command_string, expinput);
-						s = command_string->str;
-						g_free (expinput);
-						g_free (free_this);
-						g_string_free (command_string, FALSE);
-						return s;
+					g_free (newprefix);
+					g_free (free_this);
+					if (expinput <= (gchar *)1)
+					{	//error or cancelled
+						g_string_free (command_string, TRUE);
+						return expinput;
 					}
+					g_string_append (command_string, expinput);
+					g_free (expinput);
+					return g_string_free (command_string, FALSE);
 				}
 				break;
 			default:

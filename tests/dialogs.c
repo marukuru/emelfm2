@@ -6,6 +6,7 @@
 #include "e2_action.h"
 #include "e2_cl_option.h"
 #include "e2_combobox.h"
+#include "e2_command.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_icons.h"
@@ -738,6 +739,41 @@ static void check_prompts (void)
 	}
 }
 
+/* Commands of the user with unusual macros, which don't need any answer */
+static void check_macros (void)
+{
+	const gchar *commands[][2] =
+	{
+		{"100%", "100%"}, {"100%%", "100%"}, {"%", "%"}, {"a%zb%", "a%zb%"},
+		/* nothing follows the first word of the former command */
+		{"x%!*y", "xy"}, {"x%!:0y", "xpwdy"},
+		{"%$pre$text%", "text%"}, {"%$a", NULL}, {"%{a", NULL}
+	};
+	/* the user is asked once only, and nothing is expanded after a refusal */
+	const gchar *asking[] = {"%$pre$%{text}", "%$%{text}$%f", "%{text}%{more}"};
+	guint i;
+	g_assert_cmpint (e2_command_run ("pwd", E2_COMMAND_RANGE_DEFAULT, app.main_window
+#ifdef E2_COMMANDQ
+		, FALSE
+#endif
+		), ==, 0);
+	for (i = 0; i < G_N_ELEMENTS (commands); i++)
+	{
+		gchar *text = e2_utils_expand_macros (commands[i][0], NULL);
+		g_assert_cmpstr (text, ==, commands[i][1]);
+		g_free (text);
+	}
+	for (i = 0; i < G_N_ELEMENTS (asking); i++)
+	{
+		guint count = finished + 1;
+		expected = "text";
+		ending = ESCAPE;
+		g_timeout_add (50, finish_dialog, NULL);
+		g_assert_true (e2_utils_expand_macros (asking[i], NULL) == GINT_TO_POINTER (1));
+		await_dialog (count);
+	}
+}
+
 /* Labels from the user may have markup, but that isn't always valid */
 static void check_labels (void)
 {
@@ -1237,6 +1273,7 @@ static const struct
 	{"buttons in dialogs", check_buttons},
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
+	{"macros in commands", check_macros},
 	{"labels from the user", check_labels},
 	{"dialogs of plugins", check_plugins},
 	{"configuration dialogs", check_configuration},
