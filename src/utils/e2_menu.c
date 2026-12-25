@@ -1258,7 +1258,7 @@ static GtkWidget *_e2_menu_mount_add_check (GtkWidget *menu,  gchar *label,
 	return check;
 }
 
-static GtkWidget *selectedmount = NULL;
+static GtkWidget *selectedmount = NULL;	//NULL if none is selected yet in the current menu
 /**
 @brief "select" signal callback to log which item in mounts-menu is current
 @param item the slected menu-item
@@ -1288,7 +1288,7 @@ static gboolean _e2_menu_mount_keypress_cb (GtkWidget *menu,
 	GdkEventKey *event, gpointer user_data)
 {
 	printd (DEBUG, "_e2_menu_mount_keypress_cb");
-	if (event->keyval == GDK_Insert)
+	if (event->keyval == GDK_Insert && selectedmount != NULL)
 	{
 		const gchar *path = g_object_get_data (G_OBJECT (selectedmount), "_mountpoint_");
 		NEEDCLOSEBGL
@@ -1320,6 +1320,7 @@ gboolean e2_menu_create_mounts_menu (gpointer from, E2_ActionRuntime *art)
 	}
 
 	GtkWidget *menu = e2_menu_get ();
+	selectedmount = NULL;	//any former one is in a menu which is destroyed or will be
 
 	mounts = e2_fs_mount_get_mounts_list ();
 	for (member = mounts ; member != NULL; member = member->next)

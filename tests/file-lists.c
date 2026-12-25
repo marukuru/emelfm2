@@ -2,6 +2,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_command_line.h"
 #include "e2_config_dialog.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
@@ -1097,6 +1098,68 @@ static void check_mounts_in_threads (void)
 	g_assert_cmpuint (wrong, ==, 0);
 }
 
+/* The menu which has an item for the mountpoint */
+static GtkWidget *mounts_menu (const gchar *point, GtkWidget **found)
+{
+	GtkWidget *menu = NULL;
+	GList *windows = gtk_window_list_toplevels (), *window;
+	for (window = windows; window != NULL && menu == NULL; window = window->next)
+	{
+		GtkWidget *child = gtk_bin_get_child (GTK_BIN (window->data));
+		if (child == NULL || !GTK_IS_MENU (child))
+			continue;
+		GList *items = gtk_container_get_children (GTK_CONTAINER (child)), *item;
+		for (item = items; item != NULL && menu == NULL; item = item->next)
+			if (g_strcmp0 (g_object_get_data (item->data, "_mountpoint_"), point) == 0)
+			{
+				menu = child;
+				*found = item->data;
+			}
+		g_list_free (items);
+	}
+	g_list_free (windows);
+	g_assert_nonnull (menu);
+	return menu;
+}
+
+static void press_insert (GtkWidget *menu)
+{
+	gboolean handled;
+	GdkEvent *event = gdk_event_new (GDK_KEY_PRESS);
+	event->key.keyval = gdk_keyval_from_name ("Insert");
+	event->key.window = g_object_ref (gtk_widget_get_window (app.main_window));
+	g_signal_emit_by_name (menu, "key-press-event", event, &handled);
+	gdk_event_free (event);
+}
+
+/* The path of the selected mountpoint, if there is one, is inserted into the command line */
+static void check_mounts_menu (void)
+{
+	GtkWidget *entry = NULL, *menu, *item;
+	GList *line;
+	guint i;
+	for (line = app.command_lines; line != NULL && entry == NULL; line = line->next)
+		if (((E2_CommandLineRuntime *) line->data)->original)
+			entry = gtk_bin_get_child (GTK_BIN (((E2_CommandLineRuntime *) line->data)->combo));
+	g_assert_nonnull (entry);
+	mount_table = "/dev/a / ext4 rw 0 0\n/dev/b /usb ext4 rw 0 0\n";
+	for (i = 0; i < 2; i++)
+	{
+		run_action ("mountpoints.<menu>");
+		menu = mounts_menu ("/usb", &item);
+		gtk_entry_set_text (GTK_ENTRY (entry), "");
+		press_insert (menu);
+		g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==, "");
+		gtk_menu_shell_select_item (GTK_MENU_SHELL (menu), item);
+		press_insert (menu);
+		g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==, "/usb");
+		gtk_entry_set_text (GTK_ENTRY (entry), "");
+		gtk_widget_destroy (menu);
+		pump ();
+	}
+	mount_table = NULL;
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1119,6 +1182,7 @@ static const struct
 	{"owners and groups", check_owners},
 	{"paths of mountpoints", check_mount_paths},
 	{"mountpoints for several threads", check_mounts_in_threads},
+	{"menu of mountpoints", check_mounts_menu},
 };
 
 static gboolean tick (gpointer data)
