@@ -4198,7 +4198,6 @@ static gboolean _e2p_find_dialog_create (gpointer from, E2_ActionRuntime *art)
 	gint startpage = page_store;	//preserve this
 	//create dialog
 	find_rt->dialog = e2_dialog_create (_("find"), NULL, (ResponseFunc)_e2p_find_response_cb, find_rt, NULL);
-	OPENBGL
 	GtkWidget *dialog_vbox =
 #ifdef USE_GTK2_14
 		gtk_dialog_get_content_area (GTK_DIALOG (find_rt->dialog));
@@ -4257,7 +4256,6 @@ static gboolean _e2p_find_dialog_create (gpointer from, E2_ActionRuntime *art)
 	state = _e2p_find_get_flag (SEARCH_SUBDIRS_P);
 	gtk_widget_set_sensitive (find_rt->inlink_button, state);
 
-	CLOSEBGL
 	e2_dialog_setup (find_rt->dialog, app.main_window);
 	gtk_widget_show_all (find_rt->dialog);
 

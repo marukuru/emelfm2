@@ -1378,6 +1378,7 @@ This allows adding button in main-thread, which is needed to avoid crash
 static gboolean _e2p_ren_add_chooser (E2_RenDialogRuntime *rt)
 {
 	const gchar *message = _("Choose directory");
+	CLOSEBGL
 	rt->chooser_button =
 	gtk_file_chooser_button_new (message, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER);
 	gtk_file_chooser_set_show_hidden (GTK_FILE_CHOOSER (rt->chooser_button), TRUE);
@@ -1391,7 +1392,6 @@ static gboolean _e2p_ren_add_chooser (E2_RenDialogRuntime *rt)
 	gtk_box_pack_end (GTK_BOX (rt->chooser_box), rt->chooser_button, FALSE, FALSE, 0);
 	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
 	gtk_widget_set_sensitive (rt->chooser_button, state);
-	CLOSEBGL
 	gtk_widget_show (rt->chooser_button);
 	OPENBGL
 	return FALSE;
@@ -1777,10 +1777,9 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	rt.nchunks = g_ptr_array_new ();
 	//don't need to be considered active while simply showing the dialog
 	*qed->status = E2_TASK_PAUSED;
-	//create dialog
+	//create dialog, this is a task-thread, so keep other threads away from gtk
 	CLOSEBGL
 	rt.dialog = e2_dialog_create (_("rename items"), NULL, (ResponseFunc)_e2p_ren_response_cb, &rt, NULL);
-	OPENBGL
 	//populate it with widgets
 	GtkWidget *dialog_vbox, *hbox;
 	dialog_vbox =
@@ -1831,15 +1830,9 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	gtk_widget_set_sensitive (rt.chooser_button, state);
 #endif
 */
-	//cuz E2_COMBOBOX_MENU_STYLE flag is not set, on gtk2, downstream calls
-	//gtk_widget_set_name() which MAY? need BGL closed
-	CLOSEBGL
 	rt.directory = e2_combobox_add (dialog_vbox, FALSE, E2_PADDING_XSMALL,
 		(ActivateFunc)_e2p_ren_activation_cb, &rt, &dir_history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_FOCUS_ON_CHANGE);
-#ifndef USE_GTK3_0
-	OPENBGL
-#endif
 //#ifndef E2_RENCHOOSER
 	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
 //#endif
@@ -1883,15 +1876,9 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	GtkSizeGroup *same = gtk_size_group_new (GTK_SIZE_GROUP_HORIZONTAL);
 	gtk_size_group_add_widget (same, wid);
 
-#ifndef USE_GTK3_0
-	CLOSEBGL
-#endif
 	rt.pattern = e2_combobox_add (hbox, TRUE, E2_PADDING_XSMALL,
 		(ActivateFunc)_e2p_ren_activation_cb, &rt, &pattern_history,
 		E2_COMBOBOX_HAS_ENTRY | E2_COMBOBOX_FOCUS_ON_CHANGE);
-#ifndef USE_GTK3_0
-	OPENBGL
-#endif
 	gtk_entry_set_text (
 #ifdef USE_GTK2_14
 		GTK_ENTRY (gtk_bin_get_child (GTK_BIN (rt.pattern))),
@@ -1919,9 +1906,6 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	hbox = e2_widget_add_box (dialog_vbox, TRUE, 0, FALSE, FALSE, E2_PADDING);
 	wid = _e2p_ren_create_toggle_button (hbox, _("_New name is like this:"),
 		NEW_THIS_P, &rt);
-#ifndef USE_GTK3_0
-	CLOSEBGL
-#endif
 	gtk_size_group_add_widget (same, wid);
 	g_object_unref (G_OBJECT (same));
 	rt.newpattern = e2_combobox_add (hbox, TRUE, E2_PADDING_XSMALL,
@@ -1931,9 +1915,6 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	gtk_widget_set_sensitive (rt.newpattern, state);	//later toggled if corresponsing radio is selected
 	//  gtk_entry_set_text (GTK_ENTRY (rt->newpattern), "\\1");  //FIXME utf-8
 	//  g_object_set_data (G_OBJECT (rt->newpattern), "reset_yourself", reset_entry);
-#ifndef USE_GTK3_0
-	OPENBGL
-#endif
 	e2_widget_add_separator (dialog_vbox, TRUE, 0);
 	_e2p_ren_create_toggle_button (dialog_vbox, _("Con_firm before each rename"),
 		CONFIRM_P, &rt);
@@ -1965,9 +1946,6 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 #endif
 		);
 
-#ifndef USE_GTK3_0
-	CLOSEBGL
-#endif
 	e2_dialog_setup (rt.dialog, app.main_window);
 	//block actions Q until user closes
 	e2_dialog_run (rt.dialog, NULL,	E2_DIALOG_BLOCKED | E2_DIALOG_FREE);

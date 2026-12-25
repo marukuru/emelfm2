@@ -768,6 +768,23 @@ static void check_labels (void)
 	gtk_widget_destroy (menu);
 }
 
+/* Dialogs of plugins which aren't about an item */
+static void check_plugins (void)
+{
+	const gchar *actions[] = {"command.detfind", "command.renext"};
+	guint i;
+	load_plugin ("e2p_find");
+	load_plugin ("e2p_rename");
+	for (i = 0; i < 3 * G_N_ELEMENTS (actions); i++)
+	{
+		set_deadline ();
+		GtkWidget *dialog = open_dialog (actions[i / 3]);
+		pump ();	/* until it's complete */
+		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+		await_end ();
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -785,6 +802,7 @@ static const struct
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
 	{"labels from the user", check_labels},
+	{"dialogs of plugins", check_plugins},
 };
 
 static gboolean tick (gpointer data)
