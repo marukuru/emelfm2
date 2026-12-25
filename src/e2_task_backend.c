@@ -730,23 +730,21 @@ static gboolean _e2_task_backend_filecopy (VPATH *src, VPATH *dest,
 #ifdef ACL_PERMS
 	gboolean (*realfunc) (VPATH *, const struct stat *, VPATH *);
 	realfunc = g_atomic_pointer_get (&copyaclfunc);	//atomic alternative to mutex
-	if (realfunc == NULL	//no acl-copy plugin available
-		|| ! realfunc (src, srcstat, dest)) //chacl failed, revert to chmod
-	{
+	if (realfunc != NULL)
+		realfunc (src, srcstat, dest);
 #endif
-		mode_t mode = srcstat->st_mode & ALLPERMS;
-		if (mode & (S_ISUID | S_ISGID))
-		{	//a program must not run with the rights of somebody else because it was copied
-			struct stat sb;
-			if (e2_fs_lstat (dest, &sb E2_ERR_NONE())
-				|| sb.st_uid != srcstat->st_uid || sb.st_gid != srcstat->st_gid)
-					mode &= ~(S_ISUID | S_ISGID);
-		}
-		if (!_e2_task_backend_chmod1 (dest, mode E2_ERR_NONE()))
-			return FALSE;
-#ifdef ACL_PERMS
+	//with an ACL too, as that doesn't include all of the mode, and is not supported
+	//by each filesystem
+	mode_t mode = srcstat->st_mode & ALLPERMS;
+	if (mode & (S_ISUID | S_ISGID))
+	{	//a program must not run with the rights of somebody else because it was copied
+		struct stat sb;
+		if (e2_fs_lstat (dest, &sb E2_ERR_NONE())
+			|| sb.st_uid != srcstat->st_uid || sb.st_gid != srcstat->st_gid)
+				mode &= ~(S_ISUID | S_ISGID);
 	}
-#endif
+	if (!_e2_task_backend_chmod1 (dest, mode E2_ERR_NONE()))
+		return FALSE;
 	if (copyflags & E2_FTM_SAMETIME) // && !e2_fs_lstat (src, srcstat E2_ERR_NONE()))
 	{
 		struct utimbuf tb;
@@ -1088,22 +1086,17 @@ static E2_TwResult _e2_task_twcb_copy (VPATH *localpath,
 #ifdef ACL_PERMS
 						gboolean (*realfunc) (VPATH *, const struct stat *, VPATH  *);
 						realfunc = g_atomic_pointer_get (&copyaclfunc);//atomic alternative to mutex
-						if (realfunc == NULL	//no acl-copy plugin available
-						||
+						if (realfunc != NULL)
 # ifdef E2_VFS
-							! realfunc (localpath, statptr, &ddata)) //chacl failed, try reverting to chmod
+							realfunc (localpath, statptr, &ddata);
 # else
-							! realfunc (localpath, statptr, dest))
+							realfunc (localpath, statptr, dest);
 # endif
-						{
 #endif
-							if ((statptr->st_mode & ALLPERMS) != dirfix->mode
-								&& !_e2_task_backend_chmod1 (localpath,
-									dirfix->mode E2_ERR_PTR()))
-								retval = E2TW_FIXME;	//CHECKME - want cleanup of copied file to continue
-#ifdef ACL_PERMS
-						}
-#endif
+						if ((statptr->st_mode & ALLPERMS) != dirfix->mode
+							&& !_e2_task_backend_chmod1 (localpath,
+								dirfix->mode E2_ERR_PTR()))
+							retval = E2TW_FIXME;	//CHECKME - want cleanup of copied file to continue
 						if (user_data->taskmode & E2_FTM_SAMETIME)
 						{
 							struct utimbuf tb;
