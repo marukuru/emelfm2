@@ -103,7 +103,6 @@ void e2_button_setup_labels (void)
 
 	E2_BUTTON_APPLYTOALL.tip = gettext (E2_BUTTON_APPLYTOALL.tip);
 	E2_BUTTON_DISCARD.tip = gettext (E2_BUTTON_DISCARD.tip);
-	E2_BUTTON_MORE.tip = gettext (E2_BUTTON_MORE.tip);
 }
 /**
 @brief set label and tip for pending button @a button, and maybe the icon
