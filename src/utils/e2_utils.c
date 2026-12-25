@@ -1038,7 +1038,10 @@ gchar *e2_utils_get_first_part (gchar *string, gboolean quoted)
 				{
 					n = *(++s2);
 					if (n == ' ' || n == '\t' || n == '\0')
+					{
+						s2--; //back to the quote
 						break;
+					}
 				}
 			}
 			gchar escaped[3] = { '\\',c,0 };

@@ -774,6 +774,29 @@ static void check_macros (void)
 	}
 }
 
+/* Actions which are entered by the user may have any argument, and may be run for any widget */
+static void check_arguments (void)
+{
+	const gchar *actions[][2] =
+	{
+		{"file.view_again", "'"}, {"file.edit_again", "''"}, {"file.open_with", "\""}, {"file.open_with1", "'"},
+		{"file.copy", "\"\" "}, {"file.info", "'"}, {"toggle.on", NULL}, {"toggle.off", "unknown"},
+		{"command.send", NULL}
+	};
+	guint i, count = count_dialogs ();
+	for (i = 0; i < G_N_ELEMENTS (actions); i++)
+	{
+		OPENBGL
+		gboolean done = e2_action_run_simple_from (actions[i][0], (gpointer) actions[i][1], app.main_window);
+		CLOSEBGL
+		if (done)
+			g_error ("%s with argument '%s' was accepted", actions[i][0], actions[i][1]);
+	}
+	for (i = 0; i < 20; i++)
+		pump ();
+	g_assert_cmpuint (count_dialogs (), ==, count);
+}
+
 /* Labels from the user may have markup, but that isn't always valid */
 static void check_labels (void)
 {
@@ -1274,6 +1297,7 @@ static const struct
 	{"directory tree", check_tree},
 	{"prompts in commands", check_prompts},
 	{"macros in commands", check_macros},
+	{"arguments of actions", check_arguments},
 	{"labels from the user", check_labels},
 	{"dialogs of plugins", check_plugins},
 	{"configuration dialogs", check_configuration},

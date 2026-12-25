@@ -473,6 +473,15 @@ static GPtrArray *_e2_task_get_names (gchar *arg, gchar **path)
 		s += len;
 		s = e2_utils_find_whitespace (s);
 		g_free (item);
+		item = NULL;
+	}
+	g_free (item);
+	if (names->len == 0)	//e.g. only a quote
+	{
+		g_ptr_array_free (names, TRUE);
+		g_free (*path);
+		*path = NULL;
+		return NULL;
 	}
 
 	return names;

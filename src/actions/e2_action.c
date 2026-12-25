@@ -77,7 +77,10 @@ static gboolean _e2_action_do_toggle (gpointer from, E2_ActionRuntime *art)
 {
 	gboolean newstate, retval;
 	gchar *hash_name = (gchar *) art->data;
-	E2_ToggleData *ex = g_hash_table_lookup (toggles_hash, hash_name);
+	E2_ToggleData *ex = (hash_name == NULL) ? NULL :
+		g_hash_table_lookup (toggles_hash, hash_name);
+	if (ex == NULL)	//e.g. entered by the user without a valid name
+		return FALSE;
 	//check if action name is in the array of "self-managed" toggles
 	gint i;
 	for (i = 0; i < E2_TOGGLE_COUNT; i++)
@@ -861,7 +864,7 @@ gboolean e2_action_run_simple_from (const gchar *name, gpointer arg, gpointer fr
 	if ((name == NULL || *name == '\0')	//chained keybindings may have no command
 		&& (arg == NULL || *(gchar *)arg == '\0'))
 		return FALSE;
-	gchar *real_arg;
+	gchar *real_arg = NULL;
 	E2_Action *action = e2_action_get_with_custom (name, arg, &real_arg);
 	E2_ActionRuntime *rt = e2_action_pack_runtime (action, real_arg, g_free);
 	gboolean retval = e2_action_run (from, rt);

@@ -3220,6 +3220,9 @@ The string may be empty.
 static gboolean _e2_command_send_to_lastchild (gpointer from, E2_ActionRuntime *art)
 {
 	gchar *msg;
+	//this may be run by something else than a command line, e.g. a key binding of the window
+	if (!GTK_IS_ENTRY (from))
+		return FALSE;
 	//get the command string
 	const gchar *command_raw = gtk_entry_get_text (GTK_ENTRY (from));
 	//quick exit
