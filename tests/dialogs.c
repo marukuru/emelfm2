@@ -14,6 +14,7 @@
 #include "e2_task.h"
 #include <dirent.h>
 #include <dlfcn.h>
+#include <gdk/gdkx.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -844,6 +845,141 @@ static void check_configuration (void)
 	}
 }
 
+static void add_category (GtkTreeStore *store, const gchar *name, const gchar *extension)
+{
+	GtkTreeIter category, node, row;
+	gchar *command = g_strconcat ("run ", extension, NULL);
+	gtk_tree_store_insert_with_values (store, &category, NULL, -1, 0, name, 1, "", 2, "", 3, "", -1);
+	gtk_tree_store_insert_with_values (store, &node, &category, -1, 0, "", 1, _C(13), 2, "", 3, "", -1);
+	gtk_tree_store_insert_with_values (store, &row, &node, -1, 0, "", 1, extension, 2, "", 3, "", -1);
+	gtk_tree_store_insert_with_values (store, &node, &category, -1, 0, "", 1, _C(6), 2, "", 3, "", -1);
+	gtk_tree_store_insert_with_values (store, &row, &node, -1, 0, "", 1, "Run", 2, command, 3, "", -1);
+	g_free (command);
+}
+
+/* The name of each category, with all its extensions and commands */
+static gboolean describe_row (GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer text)
+{
+	gchar *name, *label, *command;
+	gint depth = gtk_tree_path_get_depth (path);
+	gtk_tree_model_get (model, iter, 0, &name, 1, &label, 2, &command, -1);
+	if (depth == 1)
+		g_string_append_printf (text, "%s%s:", ((GString *) text)->len > 0 ? " " : "", name);
+	else if (depth == 3)
+		g_string_append_printf (text, "%s,", (command != NULL && *command != '\0') ? command : label);
+	g_free (name);
+	g_free (label);
+	g_free (command);
+	return FALSE;
+}
+
+static void move_pointer (GtkTreeView *view, gint row, gint offset)
+{
+	static int (*move) (Display *, int, int, int, unsigned long);
+	GdkRectangle area;
+	gint x, y, left, top;
+	if (move == NULL)
+		*(void **) &move = dlsym (dlopen ("libXtst.so.6", RTLD_NOW), "XTestFakeMotionEvent");
+	GtkTreePath *path = gtk_tree_path_new_from_indices (row, -1);
+	gtk_tree_view_get_cell_area (view, path, gtk_tree_view_get_column (view, 0), &area);
+	gtk_tree_path_free (path);
+	gtk_tree_view_convert_bin_window_to_widget_coords (view, area.x + 10, area.y + offset, &x, &y);
+	gtk_widget_translate_coordinates (GTK_WIDGET (view), gtk_widget_get_toplevel (GTK_WIDGET (view)), x, y, &x, &y);
+	gdk_window_get_origin (gtk_widget_get_window (gtk_widget_get_toplevel (GTK_WIDGET (view))), &left, &top);
+	move (gdk_x11_get_default_xdisplay (), -1, left + x, top + y, 0);
+}
+
+static void press_button (gboolean down)
+{
+	static int (*press) (Display *, unsigned int, int, unsigned long);
+	if (press == NULL)
+		*(void **) &press = dlsym (dlopen ("libXtst.so.6", RTLD_NOW), "XTestFakeButtonEvent");
+	press (gdk_x11_get_default_xdisplay (), 1, down, 0);
+}
+
+static void pump_for (guint count)
+{
+	while (count-- > 0)
+		pump ();
+}
+
+/* From one row to the lower border of another one */
+static void drag_row (GtkTreeView *view, gint from, gint to)
+{
+	gint offset;
+	move_pointer (view, from, 5);
+	press_button (TRUE);
+	pump_for (5);
+	for (offset = 8; offset < 30; offset += 4)
+	{
+		move_pointer (view, from, offset);
+		pump_for (3);
+	}
+	move_pointer (view, to, 12);
+	pump_for (5);
+	move_pointer (view, to + 1, -2);
+	pump_for (10);
+	press_button (FALSE);
+	pump_for (30);
+}
+
+/* The shown extensions and commands belong to a category, wherever that is */
+static void check_filetypes (void)
+{
+	const struct { gint row; const gchar *change, *button, *ending, *expected; } cases[] =
+	{
+		{0, "x", "Down", "Commit", "Second:b,run b, First:x,run a, Third:c,run c,"},
+		{0, NULL, "Down", "Commit", "Second:b,run b, First:a,run a, Third:c,run c,"},
+		{2, "x", "Up", "Commit", "First:a,run a, Third:x,run c, Second:b,run b,"},
+		{0, "x", "Remove", "Commit", "Second:b,run b, Third:c,run c,"},
+		{1, "x", "Remove", "Commit", "First:a,run a, Third:c,run c,"},
+		{2, "x", "Remove", "Commit", "First:a,run a, Second:b,run b,"},
+		{1, "x", "Add", "Commit", "First:a,run a, Second:x,run b, new: Third:c,run c,"},
+		{1, "x", "Down", "Discard", "First:a,run a, Second:b,run b, Third:c,run c,"},
+		/* the first one is dragged */
+		{2, "x", NULL, "Commit", "Second:b,run b, First:a,run a, Third:x,run c,"},
+	};
+	guint i, count = count_dialogs ();
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		E2_OptionSet *set = e2_option_get_simple ("filetypes");
+		GtkTreeStore *store = GTK_TREE_STORE (set->ex.tree.model);
+		gtk_tree_store_clear (store);
+		add_category (store, "First", "a");
+		add_category (store, "Second", "b");
+		add_category (store, "Third", "c");
+		e2_filetype_dialog_edit_create (NULL);
+		pump ();
+		GtkWidget *dialog = current_dialog ();
+		GList *views = find_widgets (dialog, GTK_TYPE_TREE_VIEW);
+		g_assert_cmpuint (g_list_length (views), ==, 3);
+		GtkTreePath *path = gtk_tree_path_new_from_indices (cases[i].row, -1);
+		gtk_tree_view_set_cursor (views->data, path, NULL, FALSE);
+		gtk_tree_path_free (path);
+		pump ();
+		if (cases[i].change != NULL)
+		{
+			GtkTreeIter iter;
+			GtkTreeModel *extensions = gtk_tree_view_get_model (views->next->data);
+			g_assert_true (gtk_tree_model_get_iter_first (extensions, &iter));
+			gtk_tree_store_set (GTK_TREE_STORE (extensions), &iter, 0, cases[i].change, -1);
+		}
+		if (cases[i].button != NULL)
+			press (dialog, cases[i].button);
+		else
+			drag_row (views->data, 0, 1);
+		pump ();
+		press (dialog, cases[i].ending);
+		while (count_dialogs () > count)
+			pump ();
+		g_list_free (views);
+		GString *text = g_string_new (NULL);
+		gtk_tree_model_foreach (set->ex.tree.model, describe_row, text);
+		g_assert_cmpstr (text->str, ==, cases[i].expected);
+		g_string_free (text, TRUE);
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -863,6 +999,7 @@ static const struct
 	{"labels from the user", check_labels},
 	{"dialogs of plugins", check_plugins},
 	{"configuration dialogs", check_configuration},
+	{"categories of filetypes", check_filetypes},
 };
 
 static gboolean tick (gpointer data)

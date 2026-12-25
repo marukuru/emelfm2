@@ -59,7 +59,7 @@ typedef struct _E2_FileTypeDlgRuntime
 	E2_FileTypeDlg_PaneID currentID;
 	void *stores[E2_PANECOUNT];	//GtkTreeStores
 	GtkWidget *views[E2_PANECOUNT];
-	GtkTreePath *catpath;
+	GtkTreeRowReference *category;	//the one whose extensions and commands are shown, or NULL
 	GHashTable *buffer_hash;	//for cut|copy data
 } E2_FileTypeDlgRuntime;
 
@@ -68,7 +68,7 @@ GtkWidget *filetypes_dialog = NULL;	//used by e2_config_dialog_is_open(), too
 
 /**
 @brief save current-category data back into the config option treestore
-Current category is already logged at rt->catpath
+Current category is already logged at rt->category
 @param rt pointer to data struct for the dialog
 
 @return
@@ -77,9 +77,13 @@ static void _e2_edftdlg_save_current_category (E2_FileTypeDlgRuntime *rt)
 {
 	GtkTreeModel *cfgmdl  = rt->typeset->ex.tree.model;
 	GtkTreeIter cfg_iter;
-	GtkTreePath *path = rt->catpath;
-	if (path == NULL //there was no category
-		|| !gtk_tree_model_get_iter (cfgmdl, &cfg_iter, path))
+	GtkTreePath *path = (rt->category != NULL) ?
+		gtk_tree_row_reference_get_path (rt->category) : NULL;
+	if (path == NULL) //there was no category, or it's removed
+		return;
+	gboolean found = gtk_tree_model_get_iter (cfgmdl, &cfg_iter, path);
+	gtk_tree_path_free (path);
+	if (!found)
 		return;
 
 	GtkTreeModel *mdl;
@@ -236,8 +240,8 @@ static void _e2_edftdlg_save_current_category (E2_FileTypeDlgRuntime *rt)
 /**
 @brief (re)populate extensions- and commands-view for the category at @a path in the categories-view
 
-@a path is logged, so we can always find the
-currently-displayed category item
+A reference to @a path is logged, so we can always find the
+currently-displayed category item, also when categories have been moved or removed
 Extensions and commands stores are cleared, so
 anything there that we want to keep must already be saved
 @param path ptr to treeview path of the category to be used
@@ -320,9 +324,23 @@ static void _e2_edftdlg_update_category (GtkTreePath *path,
 	}
 
 	//remember where to find the category now displayed
-	if (rt->catpath != NULL)
-		gtk_tree_path_free (rt->catpath);
-	rt->catpath = gtk_tree_path_copy (path);
+	if (rt->category != NULL)
+		gtk_tree_row_reference_free (rt->category);
+	rt->category = gtk_tree_row_reference_new (cfgmdl, path);
+}
+/**
+@brief destroy the dialog and clear its data
+@param rt pointer to data struct for the dialog
+@return
+*/
+static void _e2_edftdlg_destroy (E2_FileTypeDlgRuntime *rt)
+{
+	gtk_widget_destroy (filetypes_dialog);	//callbacks may use the data until this is done
+	filetypes_dialog = NULL;
+	if (rt->category != NULL)
+		gtk_tree_row_reference_free (rt->category);
+	g_hash_table_destroy (rt->buffer_hash);
+	DEALLOCATE (E2_FileTypeDlgRuntime, rt);
 }
 /**
 @brief treeview cell edited callback
@@ -371,6 +389,43 @@ static void _e2_edftdlg_cat_sel_change_cb (GtkTreeSelection *treeselection,
 		gtk_tree_path_free (path);
 	}
 	NEEDOPENBGL
+}
+/**
+@brief save data of the current category before a category is dragged elsewhere
+Then the row of the dragged category will be replaced by a new one
+@param treeview UNUSED the categories treeview
+@param context UNUSED
+@param rt pointer to data struct for the dialog
+
+@return
+*/
+static void _e2_edftdlg_drag_begin_cb (GtkWidget *treeview,
+	GdkDragContext *context, E2_FileTypeDlgRuntime *rt)
+{
+	_e2_edftdlg_save_current_category (rt);
+}
+/**
+@brief after dragging, show data of the selected category if the current one was moved
+@param treeview the categories treeview
+@param context UNUSED
+@param rt pointer to data struct for the dialog
+
+@return
+*/
+static void _e2_edftdlg_drag_end_cb (GtkWidget *treeview,
+	GdkDragContext *context, E2_FileTypeDlgRuntime *rt)
+{
+	if (rt->category == NULL || gtk_tree_row_reference_valid (rt->category))
+		return;
+	GtkTreePath *path;
+	gtk_tree_view_get_cursor (GTK_TREE_VIEW (treeview), &path, NULL);
+	if (path == NULL)
+	{
+		path = gtk_tree_path_new_first ();
+		gtk_tree_view_set_cursor (GTK_TREE_VIEW (treeview), path, NULL, FALSE);
+	}
+	_e2_edftdlg_update_category (path, rt);
+	gtk_tree_path_free (path);
 }
 /**
 @brief determine which pane's store is current, and the first selected iter
@@ -475,7 +530,7 @@ static void _e2_edftdlg_insert_row (E2_FileTypeDlgRuntime *rt)
 			path, NULL, FALSE, 0, 0);
 		gtk_tree_selection_select_path (sel, path);
 		_e2_edftdlg_save_current_category (rt);
-		_e2_edftdlg_update_category (path, rt);	//update rt->catpath & clear the views
+		_e2_edftdlg_update_category (path, rt);	//update rt->category & clear the views
 		gtk_tree_path_free (path);
 	}
 	else	//not a new category
@@ -504,10 +559,7 @@ static void _e2_edftdlg_response_cb (GtkDialog *dialog, gint response,
 		case E2_RESPONSE_APPLY:
 			_e2_edftdlg_save_current_category (rt); //this might be dirty
 			e2_option_tree_unbackup (rt->typeset, FALSE);	//get rid of old backup data
-			g_hash_table_destroy (rt->buffer_hash);
-			DEALLOCATE (E2_FileTypeDlgRuntime, rt);
-			gtk_widget_destroy (filetypes_dialog);
-			filetypes_dialog = NULL;
+			_e2_edftdlg_destroy (rt);
 			e2_filetype_apply_allnew ();
 			gtk_widget_grab_focus (curr_view->treeview);
 			break;
@@ -568,9 +620,9 @@ static void _e2_edftdlg_response_cb (GtkDialog *dialog, gint response,
 
 					if (allgone)
 					{	//nowhere else to show
-						if (rt->catpath != NULL)
-							gtk_tree_path_free (rt->catpath);
-						rt->catpath = NULL;
+						if (rt->category != NULL)
+							gtk_tree_row_reference_free (rt->category);
+						rt->category = NULL;
 						//clear the related views
 						gtk_tree_store_clear (rt->stores[E2_EXTPANE]);
 						gtk_tree_store_clear (rt->stores[E2_CMDPANE]);
@@ -913,12 +965,11 @@ static gboolean _e2_edftdlg_button_press_cb (GtkWidget *treeview,
 static gboolean _e2_edftdlg_cancel_cb (GtkWidget *widget, E2_FileTypeDlgRuntime *rt)
 {
 	NEEDCLOSEBGL
-	gtk_widget_destroy (filetypes_dialog);
-	e2_option_tree_unbackup (rt->typeset, TRUE);	//undo everything
+	E2_OptionSet *set = rt->typeset;
+	_e2_edftdlg_destroy (rt);
+	e2_option_tree_unbackup (set, TRUE);	//undo everything
 	gtk_widget_grab_focus (curr_view->treeview);
 	NEEDOPENBGL
-	filetypes_dialog = NULL;
-	DEALLOCATE (E2_FileTypeDlgRuntime, rt);
 
 	return TRUE;
 }
@@ -960,7 +1011,8 @@ void e2_filetype_dialog_edit_create (gchar *open_category)
 	E2_FileTypeDlgRuntime *rt = ALLOCATE (E2_FileTypeDlgRuntime);
 	CHECKALLOCATEDWARN (rt, return);
 	rt->typeset = set;
-	rt->catpath = NULL;
+	rt->category = NULL;
+	rt->currentID = E2_CATPANE;	//until a treeview gets the focus
 	//receptacle for cut/copied row(s) data generated from context menu
 	rt->buffer_hash = g_hash_table_new_full (g_str_hash, g_str_equal,
 		g_free, (GDestroyNotify) e2_option_tree_menu_hash_clean);
@@ -1109,17 +1161,20 @@ void e2_filetype_dialog_edit_create (gchar *open_category)
 		selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (rt->views[E2_CATPANE]));
 		gtk_tree_selection_select_path (selection, path);
 		_e2_edftdlg_update_category (path, rt);
+		gtk_tree_path_free (path);
 		if (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (rt->stores[E2_CMDPANE]), &iter))
 		{
 			selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (rt->views[E2_CMDPANE]));
 			gtk_tree_selection_select_iter (selection, &iter);
 		}
 		gtk_widget_grab_focus (rt->views[E2_CMDPANE]);
+		rt->currentID = E2_CMDPANE;
 	}
 	else if (gtk_tree_model_get_iter_first (set->ex.tree.model, &iter))
 	{
 		path = gtk_tree_model_get_path (set->ex.tree.model, &iter);
 		_e2_edftdlg_update_category (path, rt);
+		gtk_tree_path_free (path);
 	}
 
 	//handle things
@@ -1141,6 +1196,10 @@ void e2_filetype_dialog_edit_create (gchar *open_category)
 		(GTK_TREE_VIEW (rt->views[E2_CATPANE]));
 	g_signal_connect (G_OBJECT (selection), "changed",
 		G_CALLBACK (_e2_edftdlg_cat_sel_change_cb), rt);
+	g_signal_connect (G_OBJECT (rt->views[E2_CATPANE]), "drag-begin",
+		G_CALLBACK (_e2_edftdlg_drag_begin_cb), rt);
+	g_signal_connect (G_OBJECT (rt->views[E2_CATPANE]), "drag-end",
+		G_CALLBACK (_e2_edftdlg_drag_end_cb), rt);
 	//traps for pane-changes by tab key or mouse click
 	g_signal_connect (G_OBJECT (rt->views[E2_CATPANE]), "focus-in-event",
 		G_CALLBACK (_e2_edftdlg_focus_in_cb), rt);
