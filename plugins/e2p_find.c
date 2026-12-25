@@ -1159,6 +1159,33 @@ static void _e2p_find_get_time_condition (timecondition *condition, findflag_t f
 	}
 }
 /**
+@brief convert text with wildcards to an extended regular expression
+
+@param text the text to search for, may include ? or *, or these escaped by a \\
+
+@return newly-allocated string
+*/
+static gchar *_e2p_find_get_content_regex (const gchar *text)
+{
+	GString *regex = g_string_new (NULL);
+	for (; *text != '\0'; text++)
+	{
+		if (*text == '*')
+			g_string_append (regex, ".*");
+		else if (*text == '?')
+			g_string_append_c (regex, '.');
+		else
+		{
+			if (*text == '\\' && (text[1] == '*' || text[1] == '?'))
+				text++;
+			if (strchr ("\\^$.[]|()*+?{}", *text) != NULL)
+				g_string_append_c (regex, '\\');
+			g_string_append_c (regex, *text);
+		}
+	}
+	return g_string_free (regex, FALSE);
+}
+/**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
 
 @param data ptr to search parameters
@@ -1320,40 +1347,16 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			//FIXME support fuzzy content matching
 			//FIXME what encoding for content ? (but executed command expects UTF8 and converts that)
 			//(matcher uses grep(1) which expects encoding determined from environment variables)
-			tmp2 = g_strdup (tmp);
-			if (_e2p_find_get_flag (STRING_CONTENT_P))
-				data->contentop = ISEQ; //no need to check for entered wildcard, grep handles that anyway
-			else if (_e2p_find_get_flag (WILDCARD_CONTENT_P))
+			if (_e2p_find_get_flag (REGEXP_CONTENT_P))
 			{
-				if (strchr (tmp, '*') == NULL && strchr (tmp, '?') == NULL)
-				{
-					g_free (tmp2);
-					tmp2 = g_strconcat ("*", tmp, "*", NULL);
-				}
-				data->contentop = ISEQ;	//WILD not needed, grep is ok with wildcards
-			}
-			else
-			{
-				data->contenttarget = tmp2;
+				data->contenttarget = g_strdup (tmp);
 				data->contentop = REGX;
 			}
-
-			if (data->contentop == ISEQ)	//exact or wild
-			{	//matcher grep(1) does comparison using regular expressions
-				//adjust the find pattern, by replacing all '.', '*' and '?' with
-				//their extended regex equivalents
-				gchar **split = g_strsplit (tmp2, ".", -1);
-				g_free (tmp2);
-				tmp2 = g_strjoinv ("\\.", split);
-				g_strfreev (split);
-				split = g_strsplit (tmp2, "?", -1);
-				g_free (tmp2);
-				tmp2 = g_strjoinv (".", split);
-				g_strfreev (split);
-				split = g_strsplit (tmp2, "*", -1);
-				g_free (tmp2);
-				data->contenttarget = g_strjoinv (".*", split);	//freeme later lazy-star to prevent greedy matching ?
-				g_strfreev (split);
+			else
+			{	//grep looks for the text anywhere in the content, so there's no
+				//difference between exact and wild
+				data->contenttarget = _e2p_find_get_content_regex (tmp);
+				data->contentop = ISEQ;
 			}
 		}
 		else

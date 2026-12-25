@@ -456,7 +456,7 @@ If the "matches this regex" option is selected, extended regular expressions may
 If "ignore case" is selected, there's no difference between upper- and lower-case letters.
 
 [find by content]
-You may enter a string of characters to search for in files to be matched. For example, to match all files containing "linux" you could either select the "this" option and enter "linux", or select the "like this" option and enter the pattern "*linux*". Regular expression searching is conducted by the shell \"grep\" command, for which there is extensive documentation elsewhere.
+You may enter a string of characters to search for in files to be matched. For example, to match all files containing "linux" select the "is" or the "is like" option and enter "linux". The text may include wildcard characters, "*" for any or no characters, and "?" for one character. A "\" before one of these makes it an ordinary character. Regular expression searching is conducted by the shell \"grep\" command, for which there is extensive documentation elsewhere.
 
 [find by mime]
 You may enter a string of characters which are all or part of the string representing the mimetype of files to be matched. For example, "pdf" or "application/pdf" would match files in Adobe's PDF format. The string is case-sensitive.

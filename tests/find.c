@@ -354,6 +354,37 @@ static void check_names (void)
 	expect ("names", "foo.txt");
 }
 
+static void check_contents (void)
+{
+	static const Case cases[] =
+	{
+		{"", "linux", "1|sub/1"},
+		{"", "LINUX", ""},
+		{"content/ignore case", "LINUX", "1|sub/1"},
+		{"", "a+b", "2"},
+		{"", "(x)", "2"},
+		{"", "$5", "2"},
+		{"", "[z]", "2"},
+		{"", "{1}", "2"},
+		{"", "^|", "2"},
+		{"", "\\n", "2"},
+		{"", "li*ux", "1|sub/1"},
+		{"", "li???ux", ""},
+		{"", "l?nux", "1|sub/1"},
+		{"", "-e", "2"},
+		{"", "it's", "2"},
+		{"", "\\*", ""},
+		{"", "a?b", "2|3"},
+		{"", "a\\?b", ""},
+		{"content/is like", "a+", "2"},
+		{"content/is like", "*linux*", "1|sub/1"},
+		{"content/matches this regex", "a\\+b|linux", "1|2|sub/1"},
+	};
+	run ("mkdir -p contents/sub; cd contents; echo 'use linux' >1; cp 1 sub/1; mkfifo fifo; "
+		"printf '%s\\n' 'a+b (x) $5 [z] {1} ^| \\n -e it'\"'\"s >2; echo aab >3");
+	RUN ("contents", "content", cases);
+}
+
 static void check_types (void)
 {
 	static const Case cases[] =
@@ -611,6 +642,7 @@ static const struct
 } checks[] =
 {
 	{"names", check_names},
+	{"contents", check_contents},
 	{"types", check_types},
 	{"times", check_times},
 	{"sizes", check_sizes},
