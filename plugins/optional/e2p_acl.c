@@ -133,10 +133,8 @@ typedef struct _E2_ChACLData
 
 typedef struct _E2_CopyACLData
 {
-	E2_ACLTask task;
 	gint oldroot_len;	//length of original localpath, for filtering descendants
-	VPATH *otherdir;	//localised, with trailer
-	GList *dirdata;	//list of E2P_DirEnt's for visited dirs, to be processed later
+	VPATH *otherdir;	//localised path of the matching item, no trailer
 	gboolean continued_after_problem;
 } E2_CopyACLData;
 
@@ -207,7 +205,6 @@ static gint _e2p_acl_view_sort (GtkTreeModel *model,
 		GtkTreeIter *a, GtkTreeIter *b, gpointer user_data);
 static void _e2p_acl_fill_sortkey (GtkTreeModel *model, GtkTreeIter *iter);
 
-extern pthread_mutex_t task_mutex;
 extern volatile gpointer copyaclfunc;	//stored in task_backend file, a pointer to func used for preserving acl's when copying
 
 #ifdef ACLEXTRA_ACTIONS
@@ -265,7 +262,8 @@ VPATH's are used, though not needed until the acl lib supports non-local items
 @param statprt pointer to stafbuf for @a src, filled by lstat()
 @param dest absolute path string, localised, of item whose ACL's are to be set
 
-@return TRUE if the process was completed successfully
+@return TRUE if the process was completed successfully, FALSE also if there's no
+  support for ACL's
 */
 static gboolean _e2p_acl_copyacls (VPATH *src, const struct stat *statptr,
 	VPATH *dest)
@@ -275,32 +273,30 @@ static gboolean _e2p_acl_copyacls (VPATH *src, const struct stat *statptr,
 	if (src->spacedata != NULL || src->spacedata != NULL)
 		return FALSE;
 #endif
-	gpointer workspace = acl_init (1);	//working heapspace for retrieved access and default ACLs
-	if (workspace == NULL)
-		//FIXME warn user
-		return FALSE;
-
-	gboolean retval;
+	gboolean retval = FALSE;
 	acl_t acl = acl_get_file (VPSTR(src), ACL_TYPE_ACCESS);
-	retval = (acl != NULL) ?
-		(acl_set_file (VPSTR(dest), ACL_TYPE_ACCESS, acl) == 0) : TRUE;
-	if (S_ISDIR (statptr->st_mode))
+	if (acl != NULL)
 	{
-		acl_t acl = acl_get_file (VPSTR(src), ACL_TYPE_DEFAULT);
-		if (acl != NULL)
-			retval = retval && (acl_set_file (VPSTR(dest), ACL_TYPE_DEFAULT, acl) == 0);
+		retval = (acl_set_file (VPSTR(dest), ACL_TYPE_ACCESS, acl) == 0);
+		acl_free (acl);
 	}
-	acl_free (workspace);
+	if (retval && S_ISDIR (statptr->st_mode))
+	{
+		acl = acl_get_file (VPSTR(src), ACL_TYPE_DEFAULT);
+		if (acl != NULL)
+		{
+			retval = (acl_set_file (VPSTR(dest), ACL_TYPE_DEFAULT, acl) == 0);
+			acl_free (acl);
+		}
+	}
 	return retval;
 }
 /**
 @brief callback function for recursive directory ACL-copying
 
-Tree is being walked breadth-first, not physical.
-Dirs are made accessible and writable if not already so and it's permitted,
-dirs are added to a list to be processed after all the tree has been traversed,
-other items are changed as requested (if possible). No recursion-flags are checked,
-as all available ACL's are to be copied, here
+Nothing is changed in the tree which is being walked. Each directory is processed
+after its content, as its ACL's might prevent access to that.
+No recursion-flags are checked, as all available ACL's are to be copied, here
 Error messages assume BGL is open/off
 
 @param localpath absolute path of item to change, localised string
@@ -314,177 +310,43 @@ static E2_TwResult _e2p_acl_twcb_copyacl (VPATH *localpath,
 	const struct stat *statptr, E2_TwStatus status, E2_CopyACLData *user_data)
 {
 	E2_TwResult retval = E2TW_CONTINUE;	//default error code = none
-#ifdef E2_VFS
-	VPATH ddata;
-	ddata.spacedata = user_data->otherdir->spacedata;
-#endif
-	gchar *dest;
-	if (status != E2TW_DP)
-	{
-		struct stat othersb;
-		//end-portion of localpath appended to user_data->otherdir
-		dest = e2_utils_strcat (VPSTR (user_data->otherdir),
-			VPSTR(localpath) + user_data->oldroot_len);
-#ifdef E2_VFS
-		ddata.path = dest;
-		if (e2_fs_lstat (&ddata, &othersb E2_ERR_NONE())
-#else
-		if (e2_fs_lstat (dest, &othersb E2_ERR_NONE())
-#endif
-			|| ((othersb.st_mode & S_IFMT) != (statptr->st_mode & S_IFMT)))
-		{
-			g_free (dest);
-			return retval;
-		}
-	}
-	else
-		dest = NULL;	//warning prevention
-
 	switch (status)
 	{
-		E2P_DirEnt *dirfix;
-		GList *member;
-
-		case E2TW_DP:
-			//for a matched dir, chacl its new mode, cleanup
-			for (member = g_list_last (user_data->dirdata); member != NULL; member = member->prev)
-			{
-				dirfix = member->data;
-				if (dirfix != NULL)
-				{
-					if (!strcmp (dirfix->path, localpath))
-					{
-//						if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
-//						{
-#ifdef E2_VFS
-							ddata.path = dirfix->path;
-							if (!_e2p_acl_copyacls (localpath, statptr, &ddata))
-#else
-							if (!_e2p_acl_copyacls (localpath, statptr, dest))
-#endif
-								retval = E2TW_FIXME;
-/*						}
-						else
-						{
-							//just reinstate original mode
-							E2_ERR_DECLARE
-#ifdef E2_VFS
-							ddata.path = dirfix->path;
-							if (e2_fs_chmod (&ddata, dirfix->mode E2_ERR_PTR())
-#else
-							if (e2_fs_chmod (dirfix->path, dirfix->mode E2_ERR_PTR())
-#endif
-								&& E2_ERR_ISNOT (ENOENT)) //FIXME vfs
-								user_data->continued_after_problem = TRUE;
-							E2_ERR_CLEAR
-						}
-*/
-						g_free (dirfix->path);
-						DEMALLOCATE (E2P_DirEnt, dirfix);
-						user_data->dirdata = g_list_delete_link (user_data->dirdata, member);
-						break;
-					}
-				}
-//				else //should never happen CHECKME ok when walking list ?
-//					user_data->dirdata = g_list_delete_link (user_data->dirdata, member);
-			}
-			break;
-		case E2TW_DRR:	//directory now readable
-//			if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
-				retval |= E2TW_DRKEEP;	//no permission reversion in walker
-		case E2TW_D:
-			//ensure dir is writable, if we can
-			if (e2_fs_tw_adjust_dirmode (localpath, statptr, (W_OK | X_OK)) == 0)
-			{
-//				if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
-//				{
-					//failed to set missing W and/or X perm
-					//take a shot at doing any change, anyhow, probably fails
-#ifdef E2_VFS
-					_e2p_acl_copyacls (localpath, statptr, &ddata);
-#else
-					_e2p_acl_copyacls (localpath, statptr, dest);
-#endif
-					//FIXME warn user if either change fails
-					retval |= E2TW_SKIPSUB;	//don't try to do any descendant
-//				}
-			}
-			else	//dir can be processed
-			{
-				//add this dir to list of items to chacl afterwards
-				dirfix = MALLOCATE (E2P_DirEnt);
-				CHECKALLOCATEDWARNT (dirfix, retval=E2TW_STOP;break;)
-				dirfix->path = g_strdup (VPSTR (localpath));
-//				if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
-//					dirfix->mode = ?;
-//				else
-//					dirfix->mode = statptr->st_mode & ALLPERMS;	//want to restore the original value
-				user_data->dirdata = g_list_append (user_data->dirdata, dirfix);
-			}
-			break;
-		case E2TW_DM:	//dir not opened (reported upstream)
-		case E2TW_DL:	//ditto
-		case E2TW_DNR:	//unreadable directory (for which, error is reported upstream)
-						//touch for this will probably fail, but try anyhow
-			//ensure dir is writable, if we can, don't need X permission
-//			if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
-//			{
-				if (e2_fs_tw_adjust_dirmode (localpath, statptr, W_OK) == 0)
-				{
-					//failed to set missing W perm
-					//take a shot at doing any change, anyhow, probably fails
-#ifdef E2_VFS
-					_e2p_acl_copyacls (localpath, statptr, &ddata);
-#else
-					_e2p_acl_copyacls (localpath, statptr, dest);
-#endif
-					//FIXME warn user about failure
-					retval = E2TW_FIXME;
-				}
-				else	//dir can be processed
-				{
-#ifdef E2_VFS
-					if (!_e2p_acl_copyacls (localpath, statptr, &ddata))
-#else
-					if (!_e2p_acl_copyacls (localpath, statptr, dest))
-#endif
-					//FIXME warn user about failure
-						retval = E2TW_FIXME;
-				}
-//			}
-			break;
 		case E2TW_SL:	//no mode changes for links
 		case E2TW_SLN:
-			break;
-		case E2TW_F:
-//			if (user_data->task & E2_ACL_OTHER)
-//			{
-#ifdef E2_VFS
-				if (!_e2p_acl_copyacls (localpath, statptr, &ddata))
-#else
-				if (!_e2p_acl_copyacls (localpath, statptr, dest))
-#endif
-				//FIXME warn user about failure
-					retval = E2TW_FIXME;
-//			}
-			break;
+			return E2TW_CONTINUE;
 		case E2TW_NS:	//un-statable item (for which, error is reported upstream)
-			retval = E2TW_FIXME;
-			break;
+			user_data->continued_after_problem = TRUE;
+			return E2TW_CONTINUE;
 		default:
-			retval = E2TW_STOP;
 			break;
 	}
 
-	if (dest != NULL)
-		g_free (dest);
-	if (retval & E2TW_SKIPSUB)
-		user_data->continued_after_problem = TRUE;
-	if (retval & E2TW_FIXME)
-	{
-		user_data->continued_after_problem = TRUE;
-		retval &= ~E2TW_FIXME;	//continue after bad item
+	struct stat othersb;
+	//end-portion of localpath appended to user_data->otherdir
+	gchar *dest = e2_utils_strcat (VPSTR (user_data->otherdir),
+		VPSTR(localpath) + user_data->oldroot_len);
+#ifdef E2_VFS
+	VPATH ddata = { dest, user_data->otherdir->spacedata };
+	if (e2_fs_lstat (&ddata, &othersb E2_ERR_NONE())
+#else
+	if (e2_fs_lstat (dest, &othersb E2_ERR_NONE())
+#endif
+		|| ((othersb.st_mode & S_IFMT) != (statptr->st_mode & S_IFMT)))
+	{	//there's no matching item
+		if (status == E2TW_D || status == E2TW_DRR)
+			retval = E2TW_SKIPSUB;
 	}
+	else if (status != E2TW_D && status != E2TW_DRR)	//wait for DP
+	{
+#ifdef E2_VFS
+		if (!_e2p_acl_copyacls (localpath, statptr, &ddata))
+#else
+		if (!_e2p_acl_copyacls (localpath, statptr, dest))
+#endif
+			user_data->continued_after_problem = TRUE;
+	}
+	g_free (dest);
 	return retval;
 }
 
@@ -4305,26 +4167,31 @@ static gboolean _e2p_task_aclcopyQ (E2_ActionTaskData *qed)
 #endif
 			continue;
 
-		if ((statbuf.st_mode & S_IFMT) != (thismode & S_IFMT))
+		if ((statbuf.st_mode & S_IFMT) != (thismode & S_IFMT)
+			|| S_ISLNK (statbuf.st_mode))	//their targets aren't selected
 			continue;
 
 		if (S_ISDIR (statbuf.st_mode))
 		{
 			E2_CopyACLData data = { 0 };
-			data.task = E2_ACL_DIRDEF | E2_ACL_DIRAXS | E2_ACL_OTHER | E2_ACL_DIR
- 				| E2_ACL_SET | E2_ACL_SYSTEM;
 			data.oldroot_len = strlen (src->str);
 #ifdef E2_VFS
-			VPATH localother = { qed->othrdir, qed->othrspace };
-			data.otherdir = &localother;
+			data.otherdir = &ddata;
 			e2_fs_tw (&sdata,
 #else
-			data.otherdir = qed->othrdir;
+			data.otherdir = dest->str;
 			e2_fs_tw (src->str,
 #endif
 				_e2p_acl_twcb_copyacl, &data, -1,
 			//flags for: no thru-links, this filesystem only, breadth-first
 				E2TW_MOUNT | E2TW_PHYS E2_ERR_NONE());
+			if (data.continued_after_problem)
+				e2_fs_error_simple (_("Cannot change permission(s) of all of %s"),
+#ifdef E2_VFS
+					&ddata);
+#else
+					dest->str);
+#endif
 		}
 		else
 		{
@@ -4611,48 +4478,7 @@ Plugin *init_plugin (E2PInit mode)
 			classinames[i] = gettext (classnames[i]);
 
 		//setup to preserve acl's during copying
-		//but if some acl-using file-operations are in progress, defer
-		pthread_mutex_lock (&task_mutex);
-		while (1)
-		{
-			GList *member = app.taskhistory;
-			while (member != NULL)
-			{
-				E2_TaskRuntime *rt = (E2_TaskRuntime *) member->data;
-recheck:
-				if (rt != NULL
-					&& (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED))
-				{
-					if (rt->action)
-					{
-						E2_TaskType tt = rt->ex.action.tasktype;
-						switch (tt)
-						{
-							case E2_TASK_COPY:
-							case E2_TASK_COPYAS:
-							case E2_TASK_MOVE:	//may revert to a copy
-							case E2_TASK_MOVEAS:
-							case E2_TASK_TRASH:
-								usleep (200000);
-								goto recheck;
-								break;
-							default:
-								member = NULL;
-								break;
-						}
-						if (member == NULL)
-							break;
-					}
-				}
-				member = member->next;
-			}
-			if (member == NULL)
-			{
-				g_atomic_pointer_set (&copyaclfunc, _e2p_acl_copyacls);	//turn on the acl callback
-				break;
-			}
-		}
-		pthread_mutex_unlock (&task_mutex);
+		g_atomic_pointer_set (&copyaclfunc, _e2p_acl_copyacls);
 	}
 	
 	PLUGINIT_NUMBERED_END
@@ -4666,49 +4492,9 @@ recheck:
 */
 gboolean clean_plugin (Plugin *p)
 {
-	//if some acl-using file-operations are in progress, defer the unload
-	pthread_mutex_lock (&task_mutex);
-	while (1)
-	{
-		GList *member = app.taskhistory;
-		while (member != NULL)
-		{
-			E2_TaskRuntime *rt = (E2_TaskRuntime *) member->data;
-recheck:
-			if (rt != NULL
-				&& (rt->status == E2_TASK_RUNNING || rt->status == E2_TASK_PAUSED))
-			{
-				if (rt->action)
-				{
-					E2_TaskType tt = rt->ex.action.tasktype;
-					switch (tt)
-					{
-						case E2_TASK_COPY:
-						case E2_TASK_COPYAS:
-						case E2_TASK_MOVE:	//may revert to a copy
-						case E2_TASK_MOVEAS:
-						case E2_TASK_TRASH:
-						case E2_TASK_CHACL:
-							usleep (200000);
-							goto recheck;
-							break;
-						default:
-							member = NULL;
-							break;
-					}
-					if (member == NULL)
-						break;
-				}
-			}
-			member = member->next;
-		}
-		if (member == NULL)
-		{
-			g_atomic_pointer_set (&copyaclfunc, NULL);	//ok to turn-off the acl callback
-			break;
-		}
-	}
-	pthread_mutex_unlock (&task_mutex);
+	//any file-operation which is using that function now can finish, because the
+	//module remains in memory
+	g_atomic_pointer_set (&copyaclfunc, NULL);
 
 	PLUGIN_CLEAR_ACTIONS (p)
 	return ret;
