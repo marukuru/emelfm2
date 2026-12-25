@@ -2677,7 +2677,8 @@ static void _e2_option_tree_set (E2_OptionSet *set, GtkTreeIter *iter, gint col,
 If @a index is non-NULL, the value initially stored there index is the index
 of the start of the set data, or of the data corresponding to @a root_iter
 if that is not at the start of the set. The fist line is skipped (unless
-we need to log the lot as an unknown set)
+we need to log the lot as an unknown set). Upon return, it's the index of the
+last line that was used.
 Critical characters in @a f are assumed to be ascii
 Unknown options are logged as appropriate
 If @a root_iter is NULL, the root node is used, of course.
@@ -2728,7 +2729,7 @@ gboolean e2_option_tree_set_from_array (gchar *name, gchar *f[], gint *index,
 			g_free (g_ptr_array_index (unknown_lines, 0));
 		g_ptr_array_free (unknown_lines, TRUE);
 		if (index != NULL)
-			*index = idx;
+			*index = idx - 1;
 		return FALSE;
 	}
 
@@ -2875,7 +2876,7 @@ gboolean e2_option_tree_set_from_array (gchar *name, gchar *f[], gint *index,
 	g_list_free (parents);
 
 	if (index != NULL)
-		*index = idx;
+		*index = idx - 1;
 	return (tree_mode != E2_TREE_ABORTED);
 }
 

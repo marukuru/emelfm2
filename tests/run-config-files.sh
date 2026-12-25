@@ -1,0 +1,59 @@
+#!/bin/sh
+# Reading, updating and importing of configuration files.
+set -eu
+cd "$(dirname "$0")/.."
+test_dir=$(mktemp -d "${TMPDIR:-/tmp}/emelfm2-config.XXXXXX")
+trap 'rm -rf "$test_dir"' EXIT HUP INT TERM
+gtk_package=${GTK_PACKAGE:-gtk+-2.0}
+${CC:-cc} -shared -fPIC -Wno-deprecated-declarations -fcommon -D_FILE_OFFSET_BITS=64 \
+    -Isrc -Isrc/actions -Isrc/build -Isrc/command -Isrc/command/complete \
+    -Isrc/config -Isrc/dialogs -Isrc/filesystem -Isrc/utils \
+    $(pkg-config --cflags "$gtk_package") tests/config-files.c \
+    $(pkg-config --libs "$gtk_package") -ldl -o "$test_dir/test.so"
+export E2_CONFIG_TEST="$test_dir"
+LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_MODULE_DIR="$test_dir" GSETTINGS_BACKEND=memory \
+    dbus-run-session -- xvfb-run -a python3 - <<'PY'
+import os, pathlib, subprocess
+root = pathlib.Path(os.environ['E2_CONFIG_TEST'])
+name = 'config-test'
+(root/'one').mkdir()
+only = os.environ.get('E2_CONFIG_CHECK')
+
+def run(phase, text, directory='config'):
+    if only not in (None, phase):
+        return ''
+    # a name which has to be quoted for the shell
+    config = root/phase/directory
+    config.mkdir(parents=True)
+    (config/name).write_text(text)
+    env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), LC_MESSAGES='test', E2_CONFIG_PHASE=phase,
+        E2_CONFIG_NAME=name,
+        G_SLICE='always-malloc', MALLOC_PERTURB_='165')
+    result = subprocess.run(['./emelfm2', '-c', str(config), '-1', str(root/'one'), '-2', str(root/'one'),
+        '-s', 'single-instance=false', '-s', 'session-end-warning=false'], env=env,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    log = result.stdout.decode(errors='replace')
+    assert result.returncode == 0 and 'CRITICAL' not in log and 'WARNING' not in log, \
+        'exit code %d\n%s' % (result.returncode, log)
+    assert 'config checks passed: ' + phase in log, log
+    print(log, end='')
+    return (config/name).read_text()
+
+current = '# emelFM2 (v 0.9.1.2)\n'
+run('lines', current + '''bookmarks=<
+one|||/first
+>
+command-xterm=after-bookmarks
+command-aliases=<
+a|true|true
+>
+command-viewer=after-aliases
+unknown-tree=<
+\tpart|a=b
+>
+command-editor=after-unknown
+''')
+run('truncated', current + 'command-xterm=before-tree\nbookmarks=<\none|||/first\ntwo|||/second')
+run('truncated-unknown', current + 'command-xterm=before-tree\nunknown-tree=<\none|||/first\n')
+print('config file checks passed')
+PY
