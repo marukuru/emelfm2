@@ -1308,10 +1308,7 @@ static void _e2_output_populate_filetype_menu (GtkWidget *menu, gchar *item)
 	{
 		//add exec-filetype items unless item has been found in that type already
 		const gchar **acts2 = e2_filetype_get_actions (_("<executable>"));
-		if (actions != NULL //was a matching extension
-			&& actions != acts2 && acts2 != NULL)	//CHECKME this test
-				_e2_output_menu_create_filetype_actions_menu (usepath, menu, acts2);
-		else if (acts2 != NULL)
+		if (acts2 != NULL && acts2 != actions)
 			_e2_output_menu_create_filetype_actions_menu (usepath, menu, acts2);
 		//add any relevant desktop-file actions
 		gchar *localname = F_FILENAME_TO_LOCALE (base);
