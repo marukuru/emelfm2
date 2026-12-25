@@ -303,7 +303,7 @@ Most of these functions can be initiated from the keyboard, and the rest of them
 
 See comments above about searching. Replacement choices are made via a similar interface. When active, the bar is stacked below the search options bar.
 
-See comments above about character encoding. The same applies to the editor.
+See comments above about character encoding. The same applies to the editor. A file is saved in its original encoding if possible, and with its original line ends. Files which contain binary data (a character with code 0) can be viewed, but not edited.
 
 An action is bound to the key <Shift>F4 to re-edit a file, starting at the last-viewed spot in that file. This appies only to the internal editor.
 

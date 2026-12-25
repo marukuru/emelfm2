@@ -627,7 +627,15 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 						command = e2_command_get_shell_text (utfcmd);
 
 					rt->charset = "UNKNOWN";	//no translation
-					if (command == NULL || !e2_fs_get_command_output (command, &contents))
+					gboolean converted = (command != NULL
+						&& e2_fs_get_command_output (command, &contents));
+					if (converted && !rt->is_viewer && !g_utf8_validate (contents, -1, NULL))
+					{
+						g_free (contents);
+						contents = NULL;
+						converted = FALSE;
+					}
+					if (!converted)
 					{
 						gchar *msg = g_strdup_printf
 						(_("Encoding conversion command '%s' failed"), utfcmd);
@@ -647,9 +655,9 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 
 	if (utfconverter == NULL	//not externally converted
 #ifdef E2_VFS
-		&& !e2_fs_get_file_contents (&ddata, &contents, &length, !rt->is_viewer E2_ERR_PTR()))
+		&& !e2_fs_get_file_contents (&ddata, &contents, &length, FALSE E2_ERR_PTR()))
 #else
-		&& !e2_fs_get_file_contents (localpath, &contents, &length, !rt->is_viewer E2_ERR_PTR()))
+		&& !e2_fs_get_file_contents (localpath, &contents, &length, FALSE E2_ERR_PTR()))
 #endif
 	{
 		e2_fs_error_local (_("Error reading file %s"),
@@ -676,10 +684,11 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 		rt->charset = e2_viewer_encoding (rt->viewer);
 		goto loaded;
 	}
+	//terminate the text, also for a character of up to 4 bytes
+	contents = g_realloc (contents, length + 4);
+	memset ((gchar *)contents + length, 0, 4);
 	if (length > 0)
 	{
-		//fix CR's in the text if necessary
-		rt->linebreak = e2_utils_LF_line_ends ((gchar *)contents);
 		//fix character encoding if necessary and possible
 		if (utfconverter == NULL)	//not externally converted
 		{
@@ -687,6 +696,14 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 			gchar *msg, *utf;
 			GError *utf_error;
 			rt->charset = e2_utf8_detect_charset ((guchar *)contents, &usable);
+			//a character with 4 bytes is needed for this
+			if (rt->charset != NULL && !strcmp (rt->charset, "UTF-32LE") && length < 4)
+				rt->charset = "UTF-16LE";
+			if (memchr (contents, 0, length) != NULL && (rt->charset == NULL
+				|| (!g_str_has_prefix (rt->charset, "UTF-16")
+				 && !g_str_has_prefix (rt->charset, "UTF-32"))))
+				goto binary;
+			gsize newlength = length;
 			if (!usable)
 			{
 				if (rt->charset == NULL)
@@ -877,7 +894,7 @@ rewait:
 				if (strstr (rt->charset, "UTF-8") == NULL)
 				{
 					utf_error = NULL;
-					utf = g_convert ((gchar *)contents, -1, "UTF-8", rt->charset, NULL, NULL, &utf_error);
+					utf = g_convert ((gchar *)contents, length, "UTF-8", rt->charset, NULL, &newlength, &utf_error);
 					if (utf != NULL)
 					{
 						printd (DEBUG, "converted content from %s to UTF8", rt->charset);
@@ -908,45 +925,45 @@ rewait:
 					defset = "ISO-8859-15";
 				printd (DEBUG, "Conversion from %s encoding to be attempted", defset);
 				utf_error = NULL;
-				utf = g_convert ((gchar *)contents, -1, "UTF-8", defset, NULL, NULL, &utf_error);
+				utf = g_convert ((gchar *)contents, length, "UTF-8", defset, NULL, &newlength, &utf_error);
 				if (utf == NULL)
 				{
 					msg = g_strdup_printf (format, defset, utf_error->message);
 					e2_output_print_error (msg, TRUE);
 					g_error_free (utf_error);
 					g_free (contents);	//need free() if file buffer allocated by malloc()
-					return FALSE;
-				}
-				else if (!g_utf8_validate (utf, -1, NULL))
-				{
-					g_free (utf);
-					g_free (contents);	//need free() if file buffer allocated by malloc()
+					g_free (localpath);
 					return FALSE;
 				}
 				rt->charset = "UNKNOWN";	//prevent attempts at saving to the unusable charset
 				g_free (contents);	//need free() if file buffer allocated by malloc()
 				contents = utf;
 			}
+			if (strlen (contents) != newlength)
+				goto binary;
 		}
 	}
 	else //assume default encoding for empty files
-	{
 		e2_utils_get_charset (&rt->charset);
-//		printd (DEBUG, "empty file, assume default charset %s", rt->charset);
-		contents = NULL;
-	}
+	//the string might not last as long as the dialog does
+	rt->charset = g_intern_string (rt->charset);
 
+	gchar *text = contents;
+	//keep the mark away from the text, so that nothing can be entered before it
+	rt->bom = g_str_has_prefix (text, "\xEF\xBB\xBF");
+	if (rt->bom)
+		text += 3;
+	//fix CR's in the text if necessary
+	rt->linebreak = e2_utils_LF_line_ends (text);
+
+	GtkTextIter iter;
 	rt->textbuffer = gtk_text_buffer_new (NULL); //always create a buffer
-	if (contents)
-	{
-		GtkTextIter iter;
-		gtk_text_buffer_set_text (rt->textbuffer, contents, -1);
-		g_free (contents);
-		//cursor normally set to end of buffer
-		gtk_text_buffer_get_start_iter (rt->textbuffer, &iter);
-        gtk_text_buffer_place_cursor (rt->textbuffer, &iter);
-		printd (DEBUG, "Read text file charset is %s", rt->charset);
-	}
+	gtk_text_buffer_set_text (rt->textbuffer, text, -1);
+	g_free (contents);
+	//cursor normally set to end of buffer
+	gtk_text_buffer_get_start_iter (rt->textbuffer, &iter);
+	gtk_text_buffer_place_cursor (rt->textbuffer, &iter);
+	printd (DEBUG, "Read text file charset is %s", rt->charset);
 
 loaded:
 	if (rt->localpath != NULL)
@@ -957,6 +974,20 @@ loaded:
 #endif
 
 	return TRUE;
+
+binary:
+	//a text ends at the first 0, so the rest would be lost when saving it
+	OPENBGL
+	e2_fs_error_simple (_("'%s' contains binary data, which can't be edited"),
+#ifdef E2_VFS
+		&ddata);
+#else
+		localpath);
+#endif
+	CLOSEBGL
+	g_free (contents);
+	g_free (localpath);
+	return FALSE;
 }
 /**
 @brief set dialog font and get size of a typical character in that font

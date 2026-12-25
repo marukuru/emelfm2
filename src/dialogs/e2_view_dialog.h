@@ -87,7 +87,8 @@ typedef struct _E2_ViewDialogRuntime
 	GtkWidget *combo2;	//replacements
 	GtkWidget *replacebar; //for hiding
 	gint linebreak;	//type of line-separator in loaded file, 10, 13 or 23 (=CR+lF)
-	const gchar *charset;	//name of file's character encoding (for internal conversion)
+	const gchar *charset;	//name of file's character encoding (for internal conversion), constant string
+	gboolean bom;	//TRUE if the file starts with a byte order mark, which isn't in the edited text
 	GList *rephistory;
 	gint rephistory_cur;
 #ifdef E2_MARK_FINDS

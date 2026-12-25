@@ -991,64 +991,39 @@ const gchar *e2_utf8_detect_charset (const guchar *text, gboolean *isutf8)
 		}
 		else if (c == '~')
 		{
-			c = *text++;
-			if (c == '{')
+			//there may be only one GB2312 (chinese) char before the end
+			if (text[0] == '{' && text[1] != '\0' && text[2] != '\0'
+				&& ((text[2] == '}' && text[3] == '~')
+				 || (text[3] == '}' && text[4] == '~' && text[2] > 0x7F)))
 			{
-				c = *text++;	//maybe 1st GB2312 (chinese) char
-				if (c != '\0')
-				{
-					c = *text++;	//maybe } or 2nd GB2312 (chinese) char
-					if (c == '}' && *text == '~')
-					{
-						charset = "HZ";
-						break;
-					}
-					else
-					{
-						c = *text++;	//maybe } after 2nd GB2312 (chinese) char
-						if (c == '}' && *text == '~' && *(text-2) > 0x7F)
-						{
-							charset = "HZ";
-							break;
-						}
-					}
-				}
+				charset = "HZ";
+				break;
 			}
 		}
-		else if (c == 0x1B) /* ESC */
+		else if (c == 0x1B && text[0] == '$') // ESC
 		{
-			c = *text++;
-			if (c == '$')
+			switch (text[1])
 			{
-				c = *text++;
-				switch (c)
-				{
-					case 'B': // JIS X 0208-1983
-					case '@': // JIS X 0208-1978
-						charset = "ISO-2022-JP";
-						break;
-					case 'A': // GB2312-1980
+				case 'B': // JIS X 0208-1983
+				case '@': // JIS X 0208-1978
+					charset = "ISO-2022-JP";
+					break;
+				case 'A': // GB2312-1980
+					charset = "ISO-2022-JP-2";
+					break;
+				case '(':
+					if (text[2] == 'C' // KSC5601-1987
+					 || text[2] == 'D') // JIS X 0212-1990
 						charset = "ISO-2022-JP-2";
-						break;
-					case '(':
-						c = *text++;
-						switch (c)
-						{
-							case 'C': // KSC5601-1987
-							case 'D': // JIS X 0212-1990
-								charset = "ISO-2022-JP-2";
-						}
-						break;
-					case ')':
-						c = *text++;
-						if (c == 'C')
-							charset = "ISO-2022-KR"; // KSC5601-1987
-					default:
-						break;
-				}
-				if (charset != NULL)
+					break;
+				case ')':
+					if (text[2] == 'C')
+						charset = "ISO-2022-KR"; // KSC5601-1987
+				default:
 					break;
 			}
+			if (charset != NULL)
+				break;
 		}
 	}
 

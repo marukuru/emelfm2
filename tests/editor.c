@@ -281,6 +281,78 @@ static void check_line_ends (void)
 	g_free (path);
 }
 
+/* Files are saved in their encoding, completely */
+static void check_encodings (void)
+{
+#define DATA(string) string, sizeof (string) - 1
+	const struct { const gchar *before; gssize length; const gchar *shown, *typed, *after; gssize new_length; } cases[] =
+	{
+		{DATA (""), "", "+", DATA ("+")},
+		{DATA ("\303\244\n"), "\303\244\n", "+", DATA ("+\303\244\n")},
+		{DATA ("\344\n"), "\303\244\n", "+", DATA ("+\344\n")},
+		{DATA ("\377\376\344\0b\0\r\0\n\0c\0"), "\303\244b\nc", "+\n", DATA ("\377\376+\0\r\0\n\0\344\0b\0\r\0\n\0c\0")},
+		{DATA ("\376\377\0\344\0b\0\n"), "\303\244b\n", "+", DATA ("\376\377\0+\0\344\0b\0\n")},
+		{DATA ("\377\376\0\0b\0\0\0\n\0\0\0"), "b\n", "+", DATA ("\377\376\0\0+\0\0\0b\0\0\0\n\0\0\0")},
+		{DATA ("\377\376"), "", "+", DATA ("\377\376+\0")},
+		{DATA ("\357\273\277b\n"), "b\n", "+", DATA ("\357\273\277+b\n")},
+		{DATA ("\357\273\277"), "", "+", DATA ("\357\273\277+")},
+		/* not possible with the former encoding */
+		{DATA ("\344\n"), "\303\244\n", "\346\227\245", DATA ("\346\227\245\303\244\n")},
+		/* something like the start of other encodings */
+		{DATA ("a~"), "a~", "+", DATA ("+a~")},
+		{DATA ("a~{"), "a~{", "+", DATA ("+a~{")},
+		{DATA ("a\033"), "a\033", "+", DATA ("+a\033")},
+		{DATA ("a\033$"), "a\033$", "+", DATA ("+a\033$")},
+	};
+	guint i;
+	gchar *path = file ("text"), *text;
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		write_file ("text", cases[i].before, cases[i].length);
+		CHECK (open_file (path));
+		text = get_text ();
+		if (strcmp (text, cases[i].shown))
+			g_printerr ("%u: \"%s\"\n", i, g_strescape (text, NULL));
+		CHECK (!strcmp (text, cases[i].shown));
+		g_free (text);
+		type_text (cases[i].typed);
+		save ();
+		CHECK (!gtk_text_buffer_get_modified (BUFFER));
+		close_editor ();
+		CHECK_FILE ("text", cases[i].after, cases[i].new_length);
+	}
+	CHECK (has_output ("Reverting to UTF-8"));
+	g_free (path);
+}
+
+/* Other data would be lost, so there's no editor for them */
+static void check_binary (void)
+{
+	const struct { const gchar *data; gssize length; } cases[] =
+	{
+		{DATA ("a\0b")}, {DATA ("text\0")}, {DATA ("\0")}, {DATA ("\0text")}, {DATA ("\344\0")}, {DATA ("\357\273\277a\0")},
+		{DATA ("\377\376a\0\0\0")}, {DATA ("\377\376a")},
+	};
+	guint i;
+	gchar *path = file ("binary");
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		write_file ("binary", cases[i].data, cases[i].length);
+		if (i < G_N_ELEMENTS (cases) - 1)
+			CHECK (!open_file (path));
+		else
+		{
+			/* wrong, but can be shown completely */
+			CHECK (open_file (path));
+			close_editor ();
+		}
+		CHECK (find_shown (GTK_TYPE_TEXT_VIEW, NULL) == NULL);
+		CHECK_FILE ("binary", cases[i].data, cases[i].length);
+	}
+	CHECK (has_output ("binary data"));
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -290,6 +362,8 @@ static const struct
 	{"saving", check_saving},
 	{"unwritable directory", check_unwritable_directory},
 	{"line ends", check_line_ends},
+	{"encodings", check_encodings},
+	{"binary data", check_binary},
 };
 
 static gboolean tick (gpointer data)

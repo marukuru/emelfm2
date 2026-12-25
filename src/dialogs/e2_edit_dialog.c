@@ -250,52 +250,59 @@ static void _e2_edit_dialog_save_cb (GtkMenuItem *menuitem,
 	//restore line ends
 	text = e2_utils_revert_line_ends (text, rt->linebreak);
 
+	const gchar *usepath;
+	//rt->localpath may be a replacement name, when "saving as"
+	usepath = (rt->saveas) ? rt->newlocalpath : rt->localpath;
+
+	if (rt->bom)
+	{
+		gchar *marked = g_strconcat ("\xEF\xBB\xBF", text, NULL);
+		g_free (text);
+		text = marked;
+	}
+	gsize length = strlen (text);
+
 	//after external encoding conversion, or some fallback conversion,
 	//we can't know the original encoding, so just save as UTF-8, and warn the user
 	if (strcmp (rt->charset, "UNKNOWN")
 		&& strstr (rt->charset, "UTF-8") == NULL)	//conversion is actually needed
 	{
-		gsize bytes_old, bytes_new;
+		gsize newlength;
 		GError *error = NULL;
-		gchar *newtext;
-		newtext = g_convert (text, -1, rt->charset, "UTF-8", &bytes_old, &bytes_new, &error);
-		if (error == NULL)
+		gchar *newtext = g_convert (text, length, rt->charset, "UTF-8", NULL, &newlength, &error);
+		if (newtext != NULL)
 		{
 			g_free (text);
 			text = newtext;
+			length = newlength;	//there may be 0's in the text
 		}
 		else
 		{
-			gchar *msg;
-			if (newtext != NULL)
-				g_free (newtext);
+			gchar *msg, *utf = F_DISPLAYNAME_FROM_LOCALE (usepath);
+			gboolean usable = g_error_matches (error, G_CONVERT_ERROR,
+				G_CONVERT_ERROR_ILLEGAL_SEQUENCE);
 			NEEDCLOSEBGL
-			switch (error->code)
-			{
-				case G_CONVERT_ERROR_ILLEGAL_SEQUENCE:
-					msg = g_strdup_printf (
-					_("Cannot save %s in its original encoding %s. Reverting to UTF-8"),
-					rt->localpath, rt->charset);
-					e2_output_print_error (msg, TRUE);
-					g_error_free (error);
-					break;
-				default:
-					msg = g_strdup_printf (
-					_("Encoding conversion failed for %s"), rt->localpath);
-					e2_output_print_error (msg, TRUE);
-					e2_output_print_error (error->message, FALSE);
-					g_error_free (error);
-					rt->saved_ok = FALSE;
-					NEEDOPENBGL
-					return;
-			}
+			if (usable)
+				msg = g_strdup_printf (
+				_("Cannot save %s in its original encoding %s. Reverting to UTF-8"),
+				utf, rt->charset);
+			else
+				msg = g_strdup_printf (_("Encoding conversion failed for %s"), utf);
+			e2_output_print_error (msg, TRUE);
+			F_FREE (utf, usepath);
+			if (!usable)
+				e2_output_print_error (error->message, FALSE);
 			NEEDOPENBGL
+			g_error_free (error);
+			if (!usable)
+			{
+				g_free (text);
+				rt->saved_ok = FALSE;
+				return;
+			}
 		}
 	}
 
-	const gchar *usepath;
-	//rt->localpath may be a replacement name, when "saving as"
-	usepath = (rt->saveas) ? rt->newlocalpath : rt->localpath;
 #ifdef E2_VFS
 	VPATH ddata = { usepath, rt->spacedata };
 #endif
@@ -314,9 +321,9 @@ static void _e2_edit_dialog_save_cb (GtkMenuItem *menuitem,
 	//the target of a link
 	rt->saved_ok = e2_fs_set_file_contents (
 #ifdef E2_VFS
-		&ddata, text, strlen (text), 0666 E2_ERR_NONE());
+		&ddata, text, length, 0666 E2_ERR_NONE());
 #else
-		usepath, text, strlen (text), 0666);
+		usepath, text, length, 0666);
 #endif
 	CLOSEBGL
 
@@ -1535,8 +1542,6 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	rt->whole_words = whole_words;
 	rt->search_backward = search_backward;
 	rt->search_wrap = search_wrap;
-	//dunno why this gets clobbered when threads used, but ...
-	rt->charset = g_strdup (rt->charset);
 //	gtk_text_buffer_set_modified (rt->textbuffer, FALSE);
 	gtk_text_buffer_set_modified (rt->textbuffer, !fileedit);
 //	rt->is_dirty = FALSE; not needed if FALSE set above
