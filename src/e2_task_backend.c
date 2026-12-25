@@ -31,6 +31,7 @@ These functions are thread-safe, when E2_TREEWALK is defind
 
 #include "e2_task.h"
 #include "e2_task_progress.h"
+#include "e2_command_quoting.h"
 #include <string.h>
 #include <pthread.h>
 #include "e2_filetype.h"
@@ -2211,12 +2212,13 @@ don't need real path yet
 				g_free (command);
 */
 			//FIXME better aesthetic, shorten the command string where appropriate
-			//CHECKME quote the path ?
-			res = e2_command_run (utf, E2_COMMAND_RANGE_DEFAULT, app.main_window
+			command = e2_command_quote_name (utf, '\0');
+			res = e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, app.main_window
 #ifdef E2_COMMANDQ
 			, TRUE
 #endif
 			);
+			g_free (command);
 			retval = (res == 0);
 		}
 		else if (e2_fs_is_text (
@@ -2331,11 +2333,13 @@ don't need real path yet
 				if (command != path)
 					g_free (command);
 */
-				res = e2_command_run (utf, E2_COMMAND_RANGE_DEFAULT, app.main_window
+				command = e2_command_quote_name (utf, '\0');
+				res = e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, app.main_window
 #ifdef E2_COMMANDQ
 				, TRUE
 #endif
 				);
+				g_free (command);
 				retval = (res == 0);
 			}
 			else if (ask)

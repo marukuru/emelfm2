@@ -150,6 +150,19 @@ static void check_files (const gchar *start)
 	g_free (shell_command);
 }
 
+static void check_executables (const gchar *start)
+{
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		gchar *path = g_strconcat (start, names[i], NULL);
+		g_assert_true (select_name (names[i]));
+		run_action ("file.open");
+		expect_argument ("executable", path);
+		g_free (path);
+	}
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -160,7 +173,7 @@ static gboolean tick (gpointer data)
 	{
 		const gchar *name;
 		void (*run) (const gchar *);
-	} checks[] = {{"files", check_files}};
+	} checks[] = {{"files", check_files}, {"executables", check_executables}};
 	const gchar *wanted = g_getenv ("E2_ITEM_NAMES_CHECK");
 	guint i;
 	CLOSEBGL

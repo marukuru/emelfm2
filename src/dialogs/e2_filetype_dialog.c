@@ -21,6 +21,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include "e2_dialog.h"
 #include "e2_task.h"
+#include "e2_command_quoting.h"
 #include "e2_filetype.h"
 #include "e2_icons.h"
 #include "e2_config_dialog.h"
@@ -1391,7 +1392,8 @@ gint e2_filetype_dialog_create (VPATH *localpath, gboolean text, gboolean ambig,
 			action = g_strconcat (_A(6),".",_A(69), NULL);	//Q'd action
 			break;
 		case E2_RESPONSE_USER5:	//execute
-			//CHECKME no quotes in this case ?
+			g_free (item);
+			item = e2_command_quote_name (rt.utfpath, '\0');
 			e2_command_run (item, E2_COMMAND_RANGE_DEFAULT, app.main_window //no better valid widget now
 #ifdef E2_COMMANDQ
 			, FALSE
