@@ -111,7 +111,8 @@ void e2_menu_action_activated_cb (GtkMenuItem *menu_item, gpointer data)
 {
 	printd (DEBUG, "_e2_menu_action_activated_cb");
 	//an idle-callback is no good !?
-	g_timeout_add (20, (GSourceFunc)_e2_menu_action_deferred_cb, menu_item);
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 20, (GSourceFunc)_e2_menu_action_deferred_cb,
+		g_object_ref (menu_item), g_object_unref);
 }
 /**
 @brief like _e2_menu_action_activated_cb, but for menus which are persistent, not onetime.
@@ -122,7 +123,8 @@ void e2_menu_action_activated_cb2 (GtkMenuItem *menu_item, gpointer data)
 {
 	printd (DEBUG, "e2_menu_action_activated_cb2");
 	//an idle-callback is no good !?
-	g_timeout_add (20, (GSourceFunc)_e2_menu_action_deferred_cb2, menu_item);
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 20, (GSourceFunc)_e2_menu_action_deferred_cb2,
+		g_object_ref (menu_item), g_object_unref);
 }
 /**
 @brief timer callback to cleanup a redundant menu widget

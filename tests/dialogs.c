@@ -1200,6 +1200,27 @@ static void check_history (void)
 	}
 }
 
+/* An action is run a bit later than its item in a menu was chosen */
+static void check_chosen_items (void)
+{
+	const gchar *actions[] = {"output.clear", "bookmark.delete"};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (actions); i++)
+	{
+		gint64 end = g_get_monotonic_time () + 100000;
+		GtkWidget *menu = e2_menu_get ();
+		GtkWidget *item = e2_menu_add (menu, "item", NULL, NULL, NULL, NULL);
+		g_object_set_data_full (G_OBJECT (item), "e2-actruntime",
+			e2_action_pack_runtime (e2_action_get (actions[i]), g_strdup ("/none"), g_free),
+			(GDestroyNotify) e2_action_free_runtime);
+		g_signal_connect (item, "activate", G_CALLBACK (e2_menu_action_activated_cb2), NULL);
+		gtk_menu_item_activate (GTK_MENU_ITEM (item));
+		gtk_widget_destroy (menu);
+		while (g_get_monotonic_time () < end)
+			pump ();
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1224,6 +1245,7 @@ static const struct
 	{"new directories", check_directories},
 	{"bookmarks", check_bookmarks},
 	{"history of entries", check_history},
+	{"chosen items of menus", check_chosen_items},
 };
 
 static gboolean tick (gpointer data)
