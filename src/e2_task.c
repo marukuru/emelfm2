@@ -487,8 +487,9 @@ The format of this file is like:
 [Trash Info]
 Path=foo/bar/meow.bow-wow
 DeletionDate=20040831T22:32:08
-The path string is localised (as used by the filesystem, with characters escaped
-as in URLs (as defined by RFC 2396, section 2).
+The path string is localised (as used by the filesystem), with characters escaped
+as in URLs (as defined by RFC 2396, section 2). If the trash isn't the one in the
+user's home dir, it's relative to the dir where the trash is.
 The date string is the date and time when the item was trashed, in
 YYYY-MM-DDThh:mm:ss format (see RFC 3339). The time zone is the user's (or
 filesystem's) local time.
@@ -501,7 +502,18 @@ static void _e2_task_trash_info (const GString *src, const GString *dest)
 {
 	gchar *when = e2_utils_get_time_string ("%Y-%m-%dT%H:%M:%S", time (NULL));
 
-	gchar *s = g_strescape (src->str, NULL);
+	const gchar *path = src->str;
+	gchar *hometrash = (e2_cl_options.trash_dir == NULL) ? NULL :
+		D_FILENAME_TO_LOCALE (e2_cl_options.trash_dir);
+	if (hometrash == NULL || !g_str_has_prefix (dest->str, hometrash))
+	{
+		//the trash is <topdir>/.Trash-<uid>/files or <topdir>/.Trash/<uid>/files
+		const gchar *top = g_strrstr (dest->str, G_DIR_SEPARATOR_S".Trash");
+		if (top != NULL && !strncmp (path, dest->str, top - dest->str + 1))
+			path += top - dest->str + 1;
+	}
+	g_free (hometrash);
+	gchar *s = g_uri_escape_string (path, G_DIR_SEPARATOR_S, FALSE);
 	g_string_printf ((GString *)src, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", s, when);
 	g_free (s);
 	g_free (when);
@@ -541,28 +553,30 @@ static void _e2_task_update_trash_info (const GString *src, const GString *dest)
 	if (tp != NULL)
 	{
 		gboolean gone;
+		gchar *local = F_FILENAME_TO_LOCALE (tp);
+		gchar *files = g_build_filename (local, "files", NULL);
 		if (dest == NULL)
 			gone = TRUE;
 		else
 		{
 			gchar *newdir = g_path_get_dirname (dest->str);
-			gchar *files = g_build_filename (tp, "files", NULL);
-			if (!strcmp (newdir, files))
+			gone = (strcmp (dir, newdir) != 0);
+			if (gone && !strcmp (newdir, files))
 			{	//move in
-				gone = FALSE;	//warning prevention
 				g_free (dir);
-				g_free (tp);
 				g_free (newdir);
 				g_free (files);
-				return _e2_task_trash_info (src, dest);
+				F_FREE (local, tp);
+				g_free (tp);
+				_e2_task_trash_info (src, dest);
+				return;
 			}
-			//move out
-			gone = strcmp (dir, newdir);
+			//move out, or rename in the trash
 			g_free (newdir);
-			g_free (files);
 		}
-		gchar *local = F_FILENAME_TO_LOCALE (tp);
-		if (g_str_has_prefix (src->str, local))
+		//items inside a trashed dir have no info file, there may be one for
+		//another item with the same name
+		if (!strcmp (dir, files))
 		{
 			gchar *base = g_path_get_basename (src->str);
 			g_string_printf ((GString *)src,
@@ -602,8 +616,9 @@ static void _e2_task_update_trash_info (const GString *src, const GString *dest)
 			}
 			g_free (base);
 		}
-		g_free (tp);
+		g_free (files);
 		F_FREE (local, tp);
+		g_free (tp);
 	}
 	g_free (dir);
 }
@@ -654,7 +669,17 @@ static gboolean _e2_task_get_trasheditem_path (const GString *src, GString **des
 						gchar *nd = strchr (st, '\n');
 						if (nd != NULL)
 							*nd = '\0';
-						st = g_strcompress (st);
+						st = g_uri_unescape_string (st, NULL);
+						if (st != NULL && !g_path_is_absolute (st))
+						{
+							gchar *top = g_strrstr (local, G_DIR_SEPARATOR_S".Trash");
+							gchar *topdir = (top != NULL) ?
+								g_strndup (local, top - local) : g_strdup ("");
+							gchar *freeme = st;
+							st = g_strconcat (topdir, G_DIR_SEPARATOR_S, st, NULL);
+							g_free (freeme);
+							g_free (topdir);
+						}
 						if (st != NULL)
 						{
 							nd = g_path_get_dirname (st);
