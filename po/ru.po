@@ -7334,7 +7334,7 @@ msgstr "Подсчитать объём, занимаемый выбранным
 
 #: e2p_extsort.c:97
 msgid "sort_by_ext"
-msgstr "сорт_по_расширению"
+msgstr "сортировать_по_расширению"
 
 #: e2p_extsort.c:98
 msgid "Extension _sort"

@@ -211,7 +211,7 @@ msgstr "<menu>"
 
 #: e2_action.c:1185
 msgid "activate"
-msgstr "activer"
+msgstr "valider"
 
 #: e2_action.c:1186
 msgid "add"
@@ -328,7 +328,7 @@ msgstr "insérer_sélection"
 
 #: e2_action.c:1215
 msgid "invert_selection"
-msgstr "inverser_sélection"
+msgstr "inverser_toute_la_sélection"
 
 #: e2_action.c:1216
 msgid "list"
@@ -7450,7 +7450,7 @@ msgstr "Calculer l'espace disque occupé par les éléments sélectionnés"
 
 #: e2p_extsort.c:97
 msgid "sort_by_ext"
-msgstr "trier_par_extension"
+msgstr "trier_par_ext"
 
 #: e2p_extsort.c:98
 msgid "Extension _sort"
@@ -8056,7 +8056,7 @@ msgstr ""
 
 #: e2p_selmatch.c:249
 msgid "selmatchpart"
-msgstr "chercher"
+msgstr "chercher_partiellement"
 
 #: e2p_selmatch.c:254
 msgid "selmatch"

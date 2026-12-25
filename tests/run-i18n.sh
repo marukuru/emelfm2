@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 - <<'PY'
-import gettext, json, os, pathlib, shutil, subprocess, tempfile
+import gettext, json, os, pathlib, re, shutil, subprocess, tempfile
 
 gtk = os.environ.get('TEST_GTK', '2')
 vte = os.environ.get('TEST_VTE', '0')
@@ -16,6 +16,23 @@ messages = {'Permissions': 'Rechte', 'Permissions…': 'Rechte…',
             '↑ / ↓: select action    Enter: run action    Esc: close': '↑ / ↓: auswählen'}
 if vte == '1':
     messages['Starting shell…'] = 'Shell wird gestartet…'
+
+# Actions are identified by their translated names, like "category.name".
+labels, actions = {}, set()
+code = {path: re.sub(r'/\*.*?\*/|//[^\n]*', '', path.read_text(encoding='utf-8'), flags=re.S)
+        for directory in ('src', 'plugins') for path in pathlib.Path(directory).rglob('*.c')}
+for text in code.values():
+    for kind, number, label in re.findall(r'\b(action|config)_labels\s*\[(\d+)\]\s*=\s*_\("(.+?)"\)', text):
+        labels[kind[0].upper()+number] = label
+for text in code.values():
+    strings = dict(re.findall(r'(\w+)\s*=\s*_\("(.+?)"\)', text))
+    for category, kind, number, name in re.findall(r'\{\s*g_strconcat\s*\(_A\((\d+)\),\s*"\.",\s*'
+                                                   r'(?:_([AC])\((\d+)\)|_\("(.+?)"\)),\s*NULL\)', text):
+        actions.add((labels['A'+category], name or labels[kind+number]))
+    for category, name, variable in re.findall(r'\bPLUGINIT_\w+\s*\((?:\d,)?_A\((\d+)\),'
+                                               r'(?:_\("(.+?)"\)|(\w+)),', text):
+        actions.add((labels['A'+category], name or strings[variable]))
+assert len(actions) > 140, len(actions)
 
 with tempfile.TemporaryDirectory(prefix='emelfm2-i18n.') as temporary:
     root = pathlib.Path(temporary)
@@ -55,6 +72,11 @@ with tempfile.TemporaryDirectory(prefix='emelfm2-i18n.') as temporary:
             installed = prefix/'share/locale'/source.stem/'LC_MESSAGES/emelfm2.mo'
             with installed.open('rb') as stream:
                 translated = gettext.GNUTranslations(stream)
+            names = {}
+            for action in actions:
+                name = '.'.join(map(translated.gettext, action))
+                assert names.setdefault(name, action) == action, \
+                    '%s: %s and %s are %s' % (source.name, names[name], action, name)
             if source.stem == 'zz':
                 for message, expected in messages.items():
                     assert translated.gettext(message) == expected, message
@@ -75,5 +97,6 @@ with tempfile.TemporaryDirectory(prefix='emelfm2-i18n.') as temporary:
     assert result.returncode != 0, 'installation failure was ignored\n'+result.stdout
     assert not (blocked.parent/'fr').exists(), 'installation continued after an error'
 
-print('i18n: UTF-8 messages, all catalogues, installed translations, C/UTF-8 locales and failed stages passed')
+print('i18n: UTF-8 messages, all catalogues, installed translations, names of actions, '
+      'C/UTF-8 locales and failed stages passed')
 PY

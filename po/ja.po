@@ -325,7 +325,7 @@ msgstr "リスト"
 
 #: e2_action.c:1217
 msgid "mirror"
-msgstr "同期"
+msgstr "ミラー"
 
 #: e2_action.c:1218
 msgid "mkdir"

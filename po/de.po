@@ -7475,7 +7475,7 @@ msgstr "Berechnet Speicherplatz der gewählten Objekte"
 
 #: e2p_extsort.c:97
 msgid "sort_by_ext"
-msgstr "nach_Erweiterung_sortieren"
+msgstr "nach_Endung_sortieren"
 
 #: e2p_extsort.c:98
 msgid "Extension _sort"
