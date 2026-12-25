@@ -109,6 +109,9 @@ static void check_lines (void)
 	check_aliases ("a|true\n");
 	g_assert_cmpstr (e2_option_str_get ("command-viewer"), ==, "after-aliases");
 	g_assert_cmpstr (e2_option_str_get ("command-editor"), ==, "after-unknown");
+	/* the default is kept if the value is unknown */
+	g_assert_cmpint (e2_option_sel_get ("commandbar-style"), ==, 1);
+	g_assert_cmpint (e2_option_sel_get ("taskbar-style"), ==, 4);
 }
 
 /* A file which ends within a tree */

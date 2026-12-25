@@ -1023,7 +1023,6 @@ gboolean e2_option_set_value_from_string (E2_OptionSet *set, gchar *str)
 		{
 			const gchar *val;
 			gint i = 0;
-			set->ival = -1;
 			while ((val = set->ex.sel.def[i]) != NULL)
 			{
 				if (!strcmp (str, val))
@@ -1034,12 +1033,10 @@ gboolean e2_option_set_value_from_string (E2_OptionSet *set, gchar *str)
 				}
 				i++;
 			}
-			if (set->ival == -1)
-			{
+			if (val == NULL)
+			{	//keep the current value, normally that's the default
 				printd (WARN, "bad value for sel option '%s'", set->name);
 				retval = FALSE;
-				set->ival = 0;
-				set->sval = (gchar *) set->ex.sel.def[0];
 			}
 //			if (!set->hook_freezed)
 //				e2_hook_list_run (&set->hook_value_changed, GINT_TO_POINTER (set->ival));

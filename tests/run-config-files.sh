@@ -55,6 +55,8 @@ unknown-tree=<
 \tpart|a=b
 >
 command-editor=after-unknown
+commandbar-style=unknown
+taskbar-style=icon beside label
 ''')
 run('truncated', current + 'command-xterm=before-tree\nbookmarks=<\none|||/first\ntwo|||/second')
 run('truncated-unknown', current + 'command-xterm=before-tree\nunknown-tree=<\none|||/first\n')
