@@ -1725,6 +1725,44 @@ gboolean e2_task_backend_move_merge (VPATH *src, VPATH *dest)
 	return retval;
 }
 /**
+@brief check whether @a target and @a name are the same item
+That may be so for different paths, if there's a link in any of them
+@param target absolute path of an item, localised string
+@param name absolute path of another item, localised string
+
+@return TRUE if they are the same, but not if they are different (hard-linked) names for the same data
+*/
+static gboolean _e2_task_backend_same_item (VPATH *target, VPATH *name)
+{
+	struct stat sb, sb2;
+	if (e2_fs_lstat (target, &sb E2_ERR_NONE())
+		|| e2_fs_lstat (name, &sb2 E2_ERR_NONE())
+		|| sb.st_ino != sb2.st_ino || sb.st_dev != sb2.st_dev)
+			return FALSE;
+	if (S_ISDIR (sb.st_mode) || sb.st_nlink == 1)
+		return TRUE;
+
+	gchar *base1 = g_path_get_basename (VPCSTR (target));
+	gchar *base2 = g_path_get_basename (VPCSTR (name));
+	gchar *dir1 = g_path_get_dirname (VPCSTR (target));
+	gchar *dir2 = g_path_get_dirname (VPCSTR (name));
+#ifdef E2_VFS
+	VPATH data1 = { dir1, target->spacedata };
+	VPATH data2 = { dir2, name->spacedata };
+	gboolean same = !strcmp (base1, base2)
+		&& !e2_fs_stat (&data1, &sb E2_ERR_NONE()) && !e2_fs_stat (&data2, &sb2 E2_ERR_NONE())
+#else
+	gboolean same = !strcmp (base1, base2)
+		&& !e2_fs_stat (dir1, &sb) && !e2_fs_stat (dir2, &sb2)
+#endif
+		&& sb.st_ino == sb2.st_ino && sb.st_dev == sb2.st_dev;
+	g_free (base1);
+	g_free (base2);
+	g_free (dir1);
+	g_free (dir2);
+	return same;
+}
+/**
 @brief create soft link named @a name to @a target
 @param target localised string, absolute path of item to link to
 @param name localised string, absolute or relative path of link
@@ -1732,6 +1770,17 @@ gboolean e2_task_backend_move_merge (VPATH *src, VPATH *dest)
 */
 gboolean e2_task_backend_link (VPATH *target, VPATH *name)
 {
+	if (_e2_task_backend_same_item (target, name))
+	{	//the item would be replaced by a link to itself
+		errno = EEXIST;
+		E2_ERR_DECLARE
+#ifdef E2_VFS
+		e2_fs_set_error_from_errno (&E2_ERR_NAME);
+#endif
+		e2_fs_error_local (_("Cannot create link to %s"), target E2_ERR_MSGL());
+		E2_ERR_CLEAR
+		return FALSE;
+	}
 	gchar *freeme;
 	//work with a temp name only if the dest exists already
 	gchar *temp = e2_task_tempname (VPSTR(name));
