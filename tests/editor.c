@@ -381,6 +381,24 @@ static void check_binary (void)
 	g_free (path);
 }
 
+/* The cursor doesn't blink any more after closing */
+static void check_timers (void)
+{
+	guint i, j;
+	gchar *path = file ("timers");
+	write_file ("timers", "text", -1);
+	for (i = 0; i < 5; i++)
+	{
+		CHECK (open_file (path));
+		for (j = 0; j < i; j++)
+			press_key (GDK_Right, 0);
+		close_editor ();
+		for (j = 0; j < 10; j++)
+			pump ();
+	}
+	g_free (path);
+}
+
 /* What is undone together, and whether the text is the saved one */
 static void check_undo (void)
 {
@@ -486,6 +504,7 @@ static const struct
 	{"line ends", check_line_ends},
 	{"encodings", check_encodings},
 	{"binary data", check_binary},
+	{"timers", check_timers},
 	{"undone changes", check_undo},
 };
 

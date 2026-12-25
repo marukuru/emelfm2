@@ -1179,8 +1179,9 @@ static void _e2_edit_dialog_blink_stop (E2_ViewDialogRuntime *rt)
 	}
 	gtk_text_view_set_cursor_visible (GTK_TEXT_VIEW (rt->textview), TRUE);
 	//setup to go again when next idle
-	rt->blink_init_id = g_idle_add_full (G_PRIORITY_HIGH_IDLE,
-		(GSourceFunc)_e2_edit_dialog_blink_start, rt, NULL);
+	if (rt->blink_init_id == 0)
+		rt->blink_init_id = g_idle_add_full (G_PRIORITY_HIGH_IDLE,
+			(GSourceFunc)_e2_edit_dialog_blink_start, rt, NULL);
 }
 
   /*********************/
