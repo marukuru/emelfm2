@@ -561,8 +561,7 @@ gchar *e2_utils_get_mimetype (VPATH *localpath)
 	{
 #endif
 		gchar *command;
-//tag E2_BADQUOTES
-		gchar *qp = e2_utils_quote_string (VPCSTR (localpath));
+		gchar *qp = g_shell_quote (VPCSTR (localpath));
 		command = e2_utils_strcat ("xdg-mime query filetype ", qp);
 		if (e2_fs_get_command_output (command, (gpointer *) &mime))
 		{

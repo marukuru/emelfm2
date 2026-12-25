@@ -485,8 +485,9 @@ static void _e2p_find_tracker_find (VPATH *startpath, gint searchdepth,
 	{
 		//CHECKME is localising the UTF-8 UI string sufficient ?
 		s = e2_utf8_to_locale (data->contenttarget);
-		//CHECKME single-quoting of content target (as used for grep)
-		command = g_strdup_printf ("tracker-search '%s'", s);
+		e = g_shell_quote (s);
+		command = e2_utils_strcat ("tracker-search ", e);
+		g_free (e);
 		g_free (s);
 	}
 	else //data->typeop == TRAK
@@ -1003,8 +1004,7 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 			return FALSE;
 		}
 #else
-//tag E2_BADQUOTES
-		gchar *qp = e2_utils_quote_string (VPCSTR (localpath));
+		gchar *qp = g_shell_quote (VPCSTR (localpath));
 		gchar *command = e2_utils_strcat ("file -bhprs --mime-type ", qp);
 		g_free (qp);
 		gpointer mime;
@@ -1059,11 +1059,12 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	{
 		const gchar *tmp3 = (data->content_anycase) ? "i":"";
 		//CHECKME is localising the UTF-8 UI string sufficient ?
-		gchar *tmp4 = e2_utf8_to_locale (data->contenttarget);
-//tag E2_BADQUOTES
-		gchar *qp = e2_utils_quote_string (VPCSTR (localpath));
+		gchar *local = e2_utf8_to_locale (data->contenttarget);
+		gchar *tmp4 = g_shell_quote (local);
+		g_free (local);
+		gchar *qp = g_shell_quote (VPCSTR (localpath));
 		gchar *command = g_strdup_printf (
-			"grep -El%ssZ -d skip -D skip -e '%s' %s", tmp3, tmp4, qp);
+			"grep -El%ssZ -d skip -D skip -e %s %s", tmp3, tmp4, qp);
 		g_free (tmp4);
 		g_free (qp);
 		gpointer output;

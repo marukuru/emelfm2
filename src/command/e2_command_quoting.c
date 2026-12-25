@@ -257,6 +257,20 @@ gchar *e2_command_quote_name (const gchar *name, gchar context)
 	return g_string_free (out, FALSE);
 }
 
+gchar *e2_command_get_shell_text (const gchar *command)
+{
+	E2_CommandQuotes *quotes = NULL;
+	gchar *text = NULL;
+	gchar *protected = e2_command_quotes_protect (command, &quotes, NULL);
+	if (protected != NULL)
+	{
+		text = e2_command_quotes_restore (quotes, protected, E2_COMMAND_QUOTE_SHELL);
+		g_free (protected);
+	}
+	e2_command_quotes_free (quotes);
+	return text;
+}
+
 const gchar *e2_command_get_cd_macro (const gchar *command)
 {
 	if (strncmp (command, "cd", 2) != 0 || (command[2] != ' ' && command[2] != '\t'))

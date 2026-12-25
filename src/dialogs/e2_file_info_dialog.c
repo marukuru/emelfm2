@@ -133,8 +133,7 @@ static gboolean _e2_file_info_dialog_get_file_type (VPATH *localpath,
 //		e2_output_print_error ("?", FALSE);
 		return FALSE;
 #else
-//tag E2_BADQUOTES
-		gchar *qp = e2_utils_quote_string (VPCSTR (localpath));
+		gchar *qp = g_shell_quote (VPCSTR (localpath));
 		gchar *command = e2_utils_strcat ("file -bhnprs ", qp);
 		gpointer results;
 		if (!e2_fs_get_command_output (command, &results))

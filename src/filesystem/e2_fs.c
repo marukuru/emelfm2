@@ -476,8 +476,7 @@ static gboolean _e2_fs_grep_file_output (VPATH *localpath, gchar *string E2_ERR_
 			return FALSE;
 #endif
 
-//tag E2_BADQUOTES
-		gchar *qp = e2_utils_quote_string (VPCSTR (localpath));
+		gchar *qp = g_shell_quote (VPCSTR (localpath));
 		gchar *command = e2_utils_strcat ("file -Lpr ", qp);	//want localised
 		g_free (qp);
 		E2_FILE *pipe = e2_fs_open_pipe (command);
@@ -3257,7 +3256,8 @@ E2_FILE *e2_fs_open_pipe (gchar *command)
 @brief read piped command output into memory
 A terminating 0 is always added
 Error message expects BGL to be closed
-@param command localised command string to be executed
+@param command localised command string to be executed by a shell, names in it must
+ be quoted for that by g_shell_quote()
 @param output store for ptr to newly-allocated command output string
 
 @return TRUE if @a command result was read successfully and byte-length of output > 0

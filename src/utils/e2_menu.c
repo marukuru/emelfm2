@@ -1555,7 +1555,9 @@ void e2_menu_add_desktop_mime (GtkWidget *menu, const gchar *mimetype)
 	sep = strchr (mimetype, ';');
 	if (sep != NULL)
 		*sep = '\0';
-	command = e2_utils_strcat ("xdg-mime query default ", mimetype);
+	gchar *qp = g_shell_quote (mimetype);
+	command = e2_utils_strcat ("xdg-mime query default ", qp);
+	g_free (qp);
 	if (sep != NULL)
 		*sep = ';';
 

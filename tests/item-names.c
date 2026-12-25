@@ -7,6 +7,7 @@
 #include "e2_filestore.h"
 #include "e2_option.h"
 #include "e2_plugins.h"
+#include "e2_utils.h"
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -204,6 +205,62 @@ static void check_directories (const gchar *start)
 	g_free (other);
 }
 
+/* Close all dialogs, returns FALSE if there's none */
+static gboolean close_dialogs (void)
+{
+	GList *windows = gtk_window_list_toplevels (), *item;
+	gboolean found = FALSE;
+	for (item = windows; item != NULL; item = item->next)
+		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data))
+		{
+			gtk_dialog_response (item->data, GTK_RESPONSE_CLOSE);
+			found = TRUE;
+		}
+	g_list_free (windows);
+	return found;
+}
+
+/* Other programs which are run for getting some information */
+static void check_programs (const gchar *start)
+{
+	E2_OptionSet *set = e2_option_get ("command-encoder");
+	gchar *commands[] =
+	{
+		g_strdup_printf ("sh %s/capture %%p; cat %%p", test_dir),
+		g_strdup_printf ("sh %s/capture", test_dir),
+	};
+	guint i, j;
+	e2_option_bool_set ("use-external-viewer", FALSE);
+	e2_option_bool_set ("use-external-encoder", TRUE);
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		gchar *name = g_strconcat (names[i], ".path", NULL);
+		gchar *path = g_strconcat (start, name, NULL);
+		gchar *type = e2_utils_get_mimetype (path);
+		if (type == NULL || !g_str_has_prefix (type, "text/"))
+		{
+			g_printerr ("type of %s: %s\n", path, type);
+			failures++;
+		}
+		g_free (type);
+		for (j = 0; j < G_N_ELEMENTS (commands); j++)
+		{
+			gint64 end = g_get_monotonic_time () + 3 * G_TIME_SPAN_SECOND;
+			e2_option_str_set_direct (set, commands[j]);
+			g_assert_true (select_name (name));
+			run_action ("file.view");
+			expect_argument ((j == 0) ? "converter" : "converter without macro", path);
+			while (!close_dialogs () && g_get_monotonic_time () < end)
+				pump ();
+			g_assert_cmpint (g_get_monotonic_time (), <, end);
+		}
+		g_free (path);
+		g_free (name);
+	}
+	g_free (commands[0]);
+	g_free (commands[1]);
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -212,9 +269,10 @@ static gboolean tick (gpointer data)
 		return TRUE;
 	static const struct
 	{
-		const gchar *name;
+		const gchar *name, *directory;
 		void (*run) (const gchar *);
-	} checks[] = {{"files", check_files}, {"executables", check_executables}, {"directories", check_directories}};
+	} checks[] = {{"files", "files", check_files}, {"executables", "executables", check_executables},
+		{"directories", "directories", check_directories}, {"programs", "files", check_programs}};
 	const gchar *wanted = g_getenv ("E2_ITEM_NAMES_CHECK");
 	guint i;
 	CLOSEBGL
@@ -224,7 +282,7 @@ static gboolean tick (gpointer data)
 	{
 		if (wanted != NULL && strcmp (checks[i].name, wanted))
 			continue;
-		gchar *start = g_strconcat (test_dir, "/", checks[i].name, "/", NULL);
+		gchar *start = g_strconcat (test_dir, "/", checks[i].directory, "/", NULL);
 		e2_pane_change_dir_literal (curr_pane, start);
 		expect_directory ("start", curr_view, start);
 		checks[i].run (start);

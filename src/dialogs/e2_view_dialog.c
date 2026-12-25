@@ -21,6 +21,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include "e2_dialog.h"
 #include "e2_view_dialog.h"
+#include "e2_command_quoting.h"
 #include "e2_viewer_text.h"
 #include "e2_textiter.h"
 #include "e2_task.h"
@@ -603,7 +604,7 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 				gchar *utfpath = F_FILENAME_FROM_LOCALE (localpath);
 				//CHECKME don't quote utfpath, the macro should handle that
 				//substitute file for any name/path macro in command string, get language etc
-				gchar *utfcmd = e2_utils_expand_macros (utfconverter, utfpath);
+				gchar *utfcmd = e2_utils_expand_command_macros (utfconverter, utfpath);
 				F_FREE (utfpath, localpath);
 
 				if (utfcmd == NULL || utfcmd == GINT_TO_POINTER(1))
@@ -617,16 +618,16 @@ gboolean e2_view_dialog_read_text (VPATH *localfile, E2_ViewDialogRuntime *rt)
 					if (!strcmp (utfcmd, utfconverter))
 					{	//macro expansion didn't do anything
 						gchar *tmp2 = F_FILENAME_TO_LOCALE (utfconverter);
-						gchar *qp = e2_utils_quote_string (localpath);
+						gchar *qp = g_shell_quote (localpath);
 						command = g_strconcat (tmp2, " ", qp, NULL);
 						g_free (qp);
 						F_FREE (tmp2, utfconverter);
 					}
 					else
-						command = D_FILENAME_TO_LOCALE (utfcmd);
+						command = e2_command_get_shell_text (utfcmd);
 
 					rt->charset = "UNKNOWN";	//no translation
-					if (!e2_fs_get_command_output (command, &contents))
+					if (command == NULL || !e2_fs_get_command_output (command, &contents))
 					{
 						gchar *msg = g_strdup_printf
 						(_("Encoding conversion command '%s' failed"), utfcmd);
