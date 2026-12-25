@@ -95,6 +95,7 @@ ToDo - describe how this works
 #define KEY_BINDINGS_KEY "__bound-keycats__"
 #define CHAINTIMER_DATA_KEY "__keychain-timer__"
 #define CHAINKEY_DATA_KEY "__chained-key__"
+#define CHAINSERIAL_DATA_KEY "__chain-serial__"
 
 typedef struct _E2_KeyRuntime
 {
@@ -128,6 +129,9 @@ GNode *keybindings = NULL;
 //pointer for use with the keybindings list
 //GNode *binding_cur = NULL;
 #endif
+//changed whenever E2_KeyRuntime's are freed, to detect that pointers to such
+//data aren't valid any more
+static guint keys_serial = 0;
 
   /*****************/
  /***** utils *****/
@@ -194,7 +198,7 @@ static void _e2_keystring_walk (GtkTreeModel *mdl, GtkTreeIter *iter)
 		gchar *replace = _e2_keybinding_translate_keycode (keystring);
 		if (replace != NULL)
 		{
-			gtk_list_store_set (GTK_LIST_STORE(mdl), iter, 1, replace, -1);
+			gtk_tree_store_set (GTK_TREE_STORE (mdl), iter, 1, replace, -1);
 			g_free (replace);
 		}
 	}
@@ -236,6 +240,7 @@ Recurses to clean chained keys, if any
 static void _e2_keybinding_free_keyslist (GSList *usedkeys)
 {
 	GSList *member;
+	keys_serial++;
 	for (member = usedkeys; member != NULL; member = member->next)
 	{
 		E2_KeyRuntime *k = member->data;
@@ -360,6 +365,7 @@ static void _e2_keybinding_sync_one (GtkTreeModel *model, GtkTreeIter *iter, GSL
 	}
 	else
 	{
+		DEALLOCATE (E2_KeyRuntime, k);
 		g_free (action);
 		g_free (action_data);
 	}
@@ -681,6 +687,49 @@ void _e2_keybinding_destroy_chain_idle (gpointer timeout_id)
 }
 
 /**
+@brief remember the keys chained to a pressed one, until the next key is pressed or a timeout
+@param widget the widget where the key was pressed
+@param k data for the pressed key, with chained key(s)
+
+@return
+*/
+static void _e2_keybinding_start_chain (GtkWidget *widget, E2_KeyRuntime *k)
+{
+	g_object_set_data (G_OBJECT (widget), CHAINKEY_DATA_KEY, k->chained);
+	g_object_set_data (G_OBJECT (widget), CHAINSERIAL_DATA_KEY,
+		GUINT_TO_POINTER (keys_serial));
+	//CHECKME should we run any action before starting timer ?
+	//CHECKME single timer when k->cont ?
+	guint id = g_timeout_add (e2_option_int_get ("keybindings-timeout"),
+		(GSourceFunc) _e2_keybinding_remove_chained_idle_cb, widget);
+	g_object_set_data_full (G_OBJECT (widget), CHAINTIMER_DATA_KEY,
+		GUINT_TO_POINTER (id),
+		(GDestroyNotify) _e2_keybinding_destroy_chain_idle);
+}
+/**
+@brief run the action bound to a key
+The bindings may be changed by the action, or while it waits for something, then
+all pointers to their data are invalid afterwards.
+Expects BGL closed
+@param widget the widget where the key was pressed
+@param k data for the pressed key, with an action
+
+@return TRUE if other bindings of the key are to be checked, and are still valid
+*/
+static gboolean _e2_keybinding_run_action (GtkWidget *widget, E2_KeyRuntime *k)
+{
+	gboolean cont = k->cont;
+	guint serial = keys_serial;
+	gchar *action = g_strdup (k->action);
+	gchar *action_data = g_strdup (k->action_data);
+	OPENBGL
+	e2_action_run_simple_from (action, action_data, widget);
+	CLOSEBGL
+	g_free (action);
+	g_free (action_data);
+	return (cont && serial == keys_serial);
+}
+/**
 @brief find and run the action that's bound to a key
 Due to the order of callback connection, the key-data in @a event will not yet
 have been de-localised by e2_utils_translate_key_event() if that's relevant.
@@ -728,7 +777,9 @@ static gboolean _e2_keybinding_key_press_cb (GtkWidget *widget,
 	{
 		g_object_set_data (G_OBJECT (widget), CHAINTIMER_DATA_KEY, NULL); //also clears current source
 		gpointer chainkey = g_object_get_data (G_OBJECT (widget), CHAINKEY_DATA_KEY);
-		if (chainkey != NULL) //there is some chain left
+		if (chainkey != NULL //there is some chain left
+			&& GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (widget),
+				CHAINSERIAL_DATA_KEY)) == keys_serial) //and it's still valid
 		{
 			g_object_set_data (G_OBJECT (widget), CHAINKEY_DATA_KEY, NULL); //in case no more
 			GSList *member;
@@ -738,23 +789,10 @@ static gboolean _e2_keybinding_key_press_cb (GtkWidget *widget,
 				if ((k->keyval == keyval) && (k->mask == modifiers))
 				{
 					if (k->chained != NULL)
-					{
-						g_object_set_data (G_OBJECT (widget), CHAINKEY_DATA_KEY, k->chained);
-						//CHECKME should we run any action before starting timer ?
-						//CHECKME single timer when k->cont ?
-						guint id = g_timeout_add (e2_option_int_get ("keybindings-timeout"),
-							(GSourceFunc) _e2_keybinding_remove_chained_idle_cb, widget);
-						g_object_set_data_full (G_OBJECT (widget), CHAINTIMER_DATA_KEY,
-							GUINT_TO_POINTER (id),
-							(GDestroyNotify) _e2_keybinding_destroy_chain_idle);
-					}
+						_e2_keybinding_start_chain (widget, k);
 					if (*k->action != '\0')
 					{	//there is an action to run
-//						NEEDCLOSEBGLX
-						OPENBGL
-						e2_action_run_simple_from (k->action, k->action_data, widget);
-						CLOSEBGL
-						if (!k->cont)
+						if (!_e2_keybinding_run_action (widget, k))
 						{
 //							printd (DEBUG,"key binding cb ends, returned value = TRUE");
 							return TRUE;
@@ -788,28 +826,21 @@ static gboolean _e2_keybinding_key_press_cb (GtkWidget *widget,
 				E2_KeyRuntime *k = member->data;
 				if ((k->keyval == keyval) && (k->mask == modifiers))
 				{
-					g_object_set_data (G_OBJECT (widget), CHAINKEY_DATA_KEY, k->chained);
-					if (k->chained != NULL)
-					{	//setup for chaining
-						//CHECKME should we run any action before starting timer ?
-						//CHECKME single timer when k->cont ?
-						guint id = g_timeout_add (e2_option_int_get ("keybindings-timeout"),
-							(GSourceFunc) _e2_keybinding_remove_chained_idle_cb, widget);
-						g_object_set_data_full (G_OBJECT (widget), CHAINTIMER_DATA_KEY,
-							GUINT_TO_POINTER (id),
-							(GDestroyNotify) _e2_keybinding_destroy_chain_idle);
-					}
+					if (k->chained != NULL)	//setup for chaining
+						_e2_keybinding_start_chain (widget, k);
+					else
+						g_object_set_data (G_OBJECT (widget), CHAINKEY_DATA_KEY, NULL);
 					if (*k->action != '\0')
 					{
-//						NEEDCLOSEBGLX
-						OPENBGL
-						e2_action_run_simple_from (k->action, k->action_data, widget);
-						CLOSEBGL
+						guint serial = keys_serial;
+						gboolean cont = _e2_keybinding_run_action (widget, k);
+						if (serial != keys_serial)
+							return TRUE;	//the lists can't be used any more
 						//remember how far up this branch we've gone, to prevent repeats for other categories
 //CHECKME				if (topnode == NULL || g_node_depth (node) < g_node_depth (topnode))
 							topnode = node;
 						retval = TRUE;
-						if (!k->cont)
+						if (!cont)
 							break;
 					}
 				}
@@ -1457,6 +1488,9 @@ void e2_keybinding_output_help (gchar *parameters)
 					GtkTreeIter iter3;
 					g_string_append_printf (str, "\t%s\n", cat);
 					g_free (cat);
+					g_free (key);
+					g_free (act);
+					g_free (arg);
 					if (gtk_tree_model_iter_children (mdl, &iter3, &iter2))
 					{
 						do
@@ -1467,6 +1501,9 @@ void e2_keybinding_output_help (gchar *parameters)
 								GtkTreeIter iter4;
 								g_string_append_printf (str, "\t\t%s\n", cat);
 								g_free (cat);
+								g_free (key);
+								g_free (act);
+								g_free (arg);
 								if (gtk_tree_model_iter_children (mdl, &iter4, &iter3))
 								{
 									do

@@ -4105,7 +4105,7 @@ void e2_utils_translate_key_event (GdkEventKey *event)
 			g_free (event->string);
 			event->string = g_strdup (str);
 			//CHECKME what about hardware code ?
-			printd (DEBUG, "e2_utils_translate_key_event, new key %s", asciicode);
+			printd (DEBUG, "e2_utils_translate_key_event, new key %s", str);
 		}
 	}
 }

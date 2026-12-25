@@ -6,6 +6,7 @@
 #include "e2_cache.h"
 #include "e2_cl_option.h"
 #include "e2_dialog.h"
+#include "e2_keybinding.h"
 #include "e2_option.h"
 #include "e2_option_tree.h"
 #include "e2_plugins.h"
@@ -570,6 +571,72 @@ static void check_renewal (void)
 	}
 }
 
+static guint counted;
+
+static gboolean count_key (gpointer from, E2_ActionRuntime *art)
+{
+	g_assert_cmpstr (art->data, ==, "count");
+	counted++;
+	return TRUE;
+}
+
+static gboolean reset_keys (gpointer from, E2_ActionRuntime *art)
+{
+	run_action (3, 43);	/* configure.default */
+	g_assert_cmpstr (art->data, ==, "reset");
+	return TRUE;
+}
+
+static gboolean press_key (GtkWidget *widget, guint keyval)
+{
+	gboolean used = FALSE;
+	GdkEventKey *event = (GdkEventKey *) gdk_event_new (GDK_KEY_PRESS);
+	event->window = g_object_ref (gtk_widget_get_window (app.main_window));
+	event->keyval = keyval;
+	event->string = g_strdup ("");
+#ifdef USE_GTK3_0
+	gdk_event_set_device ((GdkEvent *) event, gdk_seat_get_keyboard (
+		gdk_display_get_default_seat (gdk_display_get_default ())));
+#endif
+	g_signal_emit_by_name (widget, "key-press-event", event, &used);
+	gdk_event_free ((GdkEvent *) event);
+	return used;
+}
+
+/* An action may change the key bindings, when it's run by one of them */
+static void check_keys (void)
+{
+	E2_Action count = {g_strdup ("test.count"), count_key};
+	E2_Action reset = {g_strdup ("test.reset"), reset_keys};
+	e2_action_register (&count);
+	e2_action_register (&reset);
+	guint i;
+	for (i = 0; i < 20; i++)
+		pump ();	/* until the bindings are read */
+	/* several bindings of the same key, and a chain of keys */
+	g_assert_true (press_key (app.main_window, GDK_F11));
+	g_assert_cmpuint (counted, ==, 2);
+	g_assert_true (press_key (app.main_window, GDK_F12));
+	g_assert_cmpuint (counted, ==, 3);
+	g_assert_true (press_key (app.main_window, GDK_F11));
+	g_assert_cmpuint (counted, ==, 4);
+	g_assert_true (press_key (app.main_window, GDK_F11));
+	g_assert_cmpuint (counted, ==, 6);
+	/* the bindings are replaced while the next key is awaited */
+	g_assert_true (press_key (app.main_window, GDK_F12));
+	g_assert_cmpuint (counted, ==, 7);
+	e2_keybinding_clean ();
+	press_key (app.main_window, GDK_F11);
+	g_assert_cmpuint (counted, ==, 7);
+	e2_keybinding_register_all ();
+	for (i = 0; i < 20; i++)
+		pump ();
+	/* they are replaced by an action */
+	g_assert_true (press_key (app.main_window, GDK_F10));
+	g_assert_cmpuint (counted, ==, 7);
+	e2_keybinding_output_help ("");
+}
+
 static void write_config (void)
 {
 	e2_option_file_write (NULL);
@@ -643,7 +710,8 @@ static gboolean tick (gpointer data)
 		{"dialogs", check_dialogs},
 		{"menus", check_menus},
 		{"renewal", check_renewal},
-		{"full", check_full}};
+		{"full", check_full},
+		{"keys", check_keys}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

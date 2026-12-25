@@ -125,5 +125,17 @@ run('dialogs', current)
 run('menus', current)
 run('renewal', current)
 run('full', current)
+run('keys', current + '''action-search-binding-added=true
+keybindings=<
+general||false||
+\t|F10|true|test.reset|reset
+\t|F10|true|test.count|count
+\t|F11|true|test.count|count
+\t|F11|false|test.count|count
+\t|F12|false|test.count|count
+\t\t|F11|false|test.count|count
+\tmain||false||
+>
+''')
 print('config file checks passed')
 PY
