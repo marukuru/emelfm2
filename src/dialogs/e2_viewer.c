@@ -431,7 +431,8 @@ static gboolean link_release (GtkWidget *widget, GdkEventButton *event, E2_Viewe
     }
     g_clear_pointer (&viewer->pressed, g_free);
     NEEDOPENBGL
-    return clicked;
+    /* The view must see each release, or else it goes on selecting text. */
+    return FALSE;
 }
 static void draw_numbers (GtkWidget *widget, cairo_t *cr, E2_Viewer *viewer)
 {

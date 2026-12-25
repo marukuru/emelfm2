@@ -14,6 +14,8 @@ LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session -- xvfb-run -a 
 import os, pathlib, subprocess, time
 root = pathlib.Path(os.environ['E2_VIEWER_TEST'])
 (root/'plain.txt').write_text('https://example.test/a?x=$(id)&b=1\nHello 日本語\n' + 'long line ' * 100 + '\n' + 'another line\n' * 60)
+(root/'links.txt').write_text('https://first.test/ https://second.test/\nhttps://third.test/ text\n'
+    'nothing here\n\nhttps://wrapped.test/' + 'x' * 200 + '\n')
 for name in ('viewer.log', 'viewer.LOG', 'viewer.LoG'):
     (root/name).write_text('old line\n' * 2000 + 'newest line\n')
 (root/'empty.log').write_text('')

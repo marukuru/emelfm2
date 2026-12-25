@@ -452,6 +452,81 @@ static void check_syntax (void)
     g_assert_false (syntax_colored ("return"));
     close_viewer ();
 }
+/* The place of a character in the window. */
+static GdkRectangle cell_at (gint offset)
+{
+    GtkTextIter iter;
+    gtk_text_buffer_get_iter_at_offset (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view)), &iter, offset);
+    GdkRectangle cell;
+    gtk_text_view_get_iter_location (GTK_TEXT_VIEW (view), &iter, &cell);
+    gtk_text_view_buffer_to_window_coords (GTK_TEXT_VIEW (view), GTK_TEXT_WINDOW_TEXT, cell.x, cell.y, &cell.x, &cell.y);
+    return cell;
+}
+/* Offset and length of some text in the viewer. */
+static gint find_text (const gchar *needle, gint *length)
+{
+    gchar *text = content ();
+    const gchar *found = strstr (text, needle);
+    g_assert_nonnull (found);
+    gint offset = g_utf8_pointer_to_offset (text, found);
+    if (length != NULL) *length = g_utf8_strlen (needle, -1);
+    g_free (text);
+    return offset;
+}
+/* The browser has to be called just once, with the URL as its only argument. */
+static void expect_opened (const gchar *uri)
+{
+    gint64 deadline = g_get_monotonic_time () + 5000000;
+    gchar *expected = g_strdup_printf ("1\n%s\n", uri), *opened = NULL;
+    while (g_get_monotonic_time () < deadline)
+    {
+        g_free (opened); opened = NULL;
+        if (g_file_get_contents (marker, &opened, NULL, NULL) && strlen (opened) >= strlen (expected)) break;
+        g_usleep (2000);
+    }
+    g_assert_cmpstr (opened, ==, expected);
+    g_free (opened); g_free (expected);
+    g_unlink (marker);
+}
+static void click_at (gint x, gint y)
+{
+    event (GDK_BUTTON_PRESS, x, y, 0);
+    event (GDK_BUTTON_RELEASE, x, y, GDK_BUTTON1_MASK);
+}
+/* GTK2 looks for the real pointer while it selects text. */
+static void move_pointer (gint x, gint y)
+{
+    gint left, top;
+    gdk_window_get_origin (gtk_text_view_get_window (GTK_TEXT_VIEW (view), GTK_TEXT_WINDOW_TEXT), &left, &top);
+    GdkDisplay *display = gtk_widget_get_display (view);
+#ifdef USE_GTK3_0
+    GdkDeviceManager *manager = gdk_display_get_device_manager (display);
+    gdk_device_warp (gdk_device_manager_get_client_pointer (manager), gtk_widget_get_screen (view), left + x, top + y);
+#else
+    gdk_display_warp_pointer (display, gtk_widget_get_screen (view), left + x, top + y);
+#endif
+    gdk_display_sync (display);
+}
+/* A click on a link must not leave the view selecting text or keeping the input
+ * for itself, and the next click has to work as well. */
+static void check_link_release (void)
+{
+    const gchar *links[] = {"https://first.test/", "https://second.test/"};
+    open_viewer ("links.txt");
+    GdkRectangle text = cell_at (find_text ("nothing here", NULL));
+    for (guint i = 0; i < 4; i++)
+    {
+        GdkRectangle link = cell_at (find_text (links[i % 2], NULL));
+        click_at (link.x + 1, link.y + link.height / 2);
+        expect_opened (links[i % 2]);
+        g_assert_true (gtk_grab_get_current () != view);
+        if (i < 2) continue;    /* The pointer needn't move between two clicks. */
+        move_pointer (text.x + 40, text.y + 4);
+        event (GDK_MOTION_NOTIFY, text.x + 40, text.y + 4, 0);
+        g_assert_false (gtk_text_buffer_get_has_selection (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view))));
+    }
+    close_viewer ();
+}
 static void check_find_tip (const gchar *text)
 {
     GtkWidget *button = gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND);
@@ -485,6 +560,7 @@ static gboolean tick (gpointer data)
             gchar *browser = g_build_filename (root, "fake browser", NULL);
             e2_option_str_set_direct (e2_option_get ("dialog-view-browser"), browser); g_free (browser);
             check_syntax ();
+            check_link_release ();
             check_size_warning ();
             open_viewer ("plain.txt");
             gtk_window_resize (GTK_WINDOW (dialog), 1000, 500);
