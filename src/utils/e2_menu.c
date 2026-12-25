@@ -605,7 +605,12 @@ static void _e2_menu_popup_at_rect (GtkWidget *menu, GdkWindow *win,
 {
 	GdkEvent *event = gtk_get_current_event ();
 	if (event == NULL)
+	{
+		GdkSeat *seat = gdk_display_get_default_seat (gdk_window_get_display (win));
 		event = gdk_event_new (GDK_NOTHING);
+		event->any.window = g_object_ref (win);
+		gdk_event_set_device (event, gdk_seat_get_pointer (seat));
+	}
 	gtk_menu_popup_at_rect (GTK_MENU (menu), win, rect, rect_anchor, menu_anchor, event);
 	gdk_event_free (event);
 }
