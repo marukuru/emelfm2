@@ -909,6 +909,37 @@ static void _e2_edit_dialog_replace_all (const gchar *find, const gchar *replace
 	e2_view_dialog_unattach_search_iters (buffer);
 }
 /**
+@brief get the text which is to be replaced
+
+GTK unselects a match when another widget (e.g. the replacement entry) or another
+program selects something. Then the match is selected again here, if the cursor
+is still there.
+@param start iter to store the start of the text
+@param end iter to store the end of the text
+@param rt runtime struct to work on
+
+@return TRUE if there is something to replace
+*/
+static gboolean _e2_edit_dialog_get_match (GtkTextIter *start, GtkTextIter *end,
+	E2_ViewDialogRuntime *rt)
+{
+	GtkTextBuffer *buffer = rt->textbuffer;
+	if (gtk_text_buffer_get_selection_bounds (buffer, start, end))
+		return TRUE;
+	GtkTextMark *mark1 = gtk_text_buffer_get_mark (buffer, "e2-search-start");
+	GtkTextMark *mark2 = gtk_text_buffer_get_mark (buffer, "e2-search-end");
+	if (mark1 == NULL || mark2 == NULL)
+		return FALSE;
+	GtkTextIter cursor;
+	gtk_text_buffer_get_iter_at_mark (buffer, start, mark1);
+	gtk_text_buffer_get_iter_at_mark (buffer, end, mark2);
+	gtk_text_buffer_get_iter_at_mark (buffer, &cursor, gtk_text_buffer_get_insert (buffer));
+	if (gtk_text_iter_equal (start, end) || !gtk_text_iter_equal (start, &cursor))
+		return FALSE;
+	gtk_text_buffer_select_range (buffer, start, end);
+	return TRUE;
+}
+/**
 @brief perform replacement
 Assumes BGL closed
 @param menuitem UNUSED the selected widget, or NULL
@@ -938,7 +969,7 @@ static void _e2_edit_dialog_replace_cb (GtkWidget *menuitem,
 	if (!rt->is_hidden) //search panel is visible
 	{
 		GtkTextIter start, end;
-		if (!gtk_text_buffer_get_selection_bounds (rt->textbuffer, &start, &end))
+		if (!_e2_edit_dialog_get_match (&start, &end, rt))
 		{	//nothing selected, presumably after a replace that's just happened
 			//lazy user, try for another match, like Ctrl F
 			e2_view_dialog_search (FALSE, FALSE, rt);

@@ -541,6 +541,29 @@ static void check_keys (void)
 	pump ();
 	CHECK (gtk_widget_get_mapped (panel));
 	gtk_dialog_response (find_viewer (), GTK_RESPONSE_CLOSE);
+	/* Return in the replacement entry replaces, too */
+	GPtrArray *entries = g_ptr_array_new ();
+	collect_entries (GTK_WIDGET (DIALOG), entries);
+	CHECK (entries->len == 2);
+	gtk_entry_set_text (entries->pdata[0], "text");
+	gtk_entry_set_text (entries->pdata[1], "new");
+	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	CHECK (gtk_text_buffer_get_has_selection (BUFFER));
+	/* that selects the text in the entry, so the match isn't selected any more */
+	gtk_widget_grab_focus (entries->pdata[1]);
+	CHECK (!gtk_text_buffer_get_has_selection (BUFFER));
+	press_key_at (entries->pdata[1], GDK_Return, 0);
+	CHECK_TEXT ("new text", TRUE);
+	/* nothing is replaced if the cursor was moved */
+	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	CHECK (gtk_text_buffer_get_has_selection (BUFFER));
+	GtkTextIter iter;
+	gtk_text_buffer_get_start_iter (BUFFER, &iter);
+	gtk_text_buffer_place_cursor (BUFFER, &iter);
+	press_key_at (entries->pdata[1], GDK_Return, 0);
+	CHECK_TEXT ("new text", TRUE);
+	save ();
+	g_ptr_array_free (entries, TRUE);
 	close_editor ();
 	g_free (path);
 }
