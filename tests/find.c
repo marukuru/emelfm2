@@ -606,6 +606,45 @@ static void check_protected (void)
 	}
 }
 
+/* A search which can't be done as desired isn't started, the user is told why */
+static void check_invalid (void)
+{
+	static const struct
+	{
+		const gchar *options, *page, *text;
+	} cases[] =
+	{
+		{"name/matches this regex", "name", "(a"},
+		{"content/matches this regex", "content", "(a"},
+		{"", "name", "%f"},
+		{"", "size", "big"},
+		{"owners/specific user id|owners/this user id", "owners", "no such user"},
+		{"save/during the preceding:", "save", "x"},
+		{"", "name", ""},
+	};
+	guint i;
+	run ("mkdir invalid; touch invalid/x");
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		current = g_strdup_printf ("invalid %s \"%s\"", cases[i].page, cases[i].text);
+		prepare ("invalid");
+		if (*cases[i].text != '\0')
+			set_options ("type/regular");
+		set_options (cases[i].options);
+		set_text (cases[i].page, 0, cases[i].text);
+		start ();
+		WAIT_FOR (is_idle ());
+		gchar *found = get_found ("invalid");
+		if (*found != '!' || strchr (found, '|') != NULL)
+		{
+			g_printerr ("%s: \"%s\" instead of a message\n", current, found);
+			wrong = TRUE;
+		}
+		g_free (found);
+		check_lock ();
+	}
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -752,6 +791,7 @@ static const struct
 	{"owners", check_owners},
 	{"mimetypes", check_mimetypes},
 	{"protected", check_protected},
+	{"invalid", check_invalid},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

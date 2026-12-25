@@ -1079,6 +1079,32 @@ static void _e2p_find_clear_match_data (findtargets *data)
 #endif
 }
 /**
+@brief get a message about a value which can't be used
+
+@param value the value entered by the user
+
+@return newly-allocated message
+*/
+static gchar *_e2p_find_get_invalid_message (const gchar *value)
+{
+	return g_strdup_printf (_("Cannot find anything with '%s', that's not valid here"), value);
+}
+/**
+@brief get the number of a user, group or period from its text
+
+@param text the text, without surrounding whitespace
+@param id store for the number
+
+@return TRUE if @a text is such a number
+*/
+static gboolean _e2p_find_get_id (const gchar *text, guint32 *id)
+{
+	gchar *end;
+	guint64 value = g_ascii_strtoull (text, &end, 10);
+	*id = (guint32) value;
+	return (g_ascii_isdigit (*text) && *end == '\0' && value <= G_MAXUINT32);
+}
+/**
 @brief get the conditions for one of the times of an item from the dialog
 
 @param condition pointer to store for the result
@@ -1087,9 +1113,9 @@ static void _e2p_find_clear_match_data (findtargets *data)
 @param entry widget for the length of a preceding period
 @param combo widget for the unit of that
 
-@return
+@return NULL if all is well, or else a newly-allocated message
 */
-static void _e2p_find_get_time_condition (timecondition *condition, findflag_t first,
+static gchar *_e2p_find_get_time_condition (timecondition *condition, findflag_t first,
 	spinners *times, GtkWidget *entry, GtkWidget *combo)
 {
 	guint i;
@@ -1102,18 +1128,22 @@ static void _e2p_find_get_time_condition (timecondition *condition, findflag_t f
 	if ((condition->conditions & (ANY_LESS | ANY_EQUAL | ANY_MORE))
 		&& !_e2p_find_get_datetime (&condition->minute, times))
 	{
-		//FIXME warn user
-		condition->conditions &= ANY_RECENT;
+		//the only possible reason
+		return _e2p_find_get_invalid_message (gtk_entry_get_text (GTK_ENTRY (times->year_spin)));
 	}
 	if (condition->conditions & ANY_RECENT)
 	{
-		condition->recent = _e2p_find_get_past_time (entry, combo);
-		if (condition->recent == (time_t)-1)
-		{
-			//FIXME warn user
-			condition->conditions &= ~ANY_RECENT;
-		}
+		guint32 count;
+		const gchar *text = gtk_entry_get_text (GTK_ENTRY (entry));
+		gchar *stripped = g_strstrip (g_strdup (text));
+		gboolean valid = _e2p_find_get_id (stripped, &count);
+		g_free (stripped);
+		if (valid)
+			condition->recent = _e2p_find_get_past_time (entry, combo);
+		if (!valid || condition->recent == (time_t)-1)
+			return _e2p_find_get_invalid_message (text);
 	}
+	return NULL;
 }
 /**
 @brief convert text with wildcards to an extended regular expression
@@ -1143,29 +1173,14 @@ static gchar *_e2p_find_get_content_regex (const gchar *text)
 	return g_string_free (regex, FALSE);
 }
 /**
-@brief get the number of a user or group from its text
-
-@param text the text, without surrounding whitespace
-@param id store for the number
-
-@return TRUE if @a text is such a number
-*/
-static gboolean _e2p_find_get_id (const gchar *text, guint32 *id)
-{
-	gchar *end;
-	guint64 value = g_ascii_strtoull (text, &end, 10);
-	*id = (guint32) value;
-	return (g_ascii_isdigit (*text) && *end == '\0' && value <= G_MAXUINT32);
-}
-/**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
 
-@param data ptr to search parameters
+@param data ptr to search parameters, to be cleaned by the caller in any case
 @param rt pointer to dialog data struct
 
-@return
+@return NULL if all is well, or else a newly-allocated message about a setting which can't be used
 */
-static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *rt)
+static gchar *_e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *rt)
 {
 	const gchar *tmp;
 	gchar *tmp2;
@@ -1183,7 +1198,7 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			if (info != NULL)
 				tmp2 = g_strdup (info->filename);
 			else
-				return;
+				return g_strdup (_("No item selected"));
 		}
 		else if (!strcmp (tmp, "%F"))
 		{
@@ -1191,7 +1206,7 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			if (info != NULL)
 				tmp2 = g_strdup (info->filename);
 			else
-				return;
+				return g_strdup (_("No item selected in other pane"));
 		}
 		else
 		{
@@ -1200,14 +1215,16 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			if (*tmp2 == '\0')
 			{
 				g_free (tmp2);
-				return;
+				tmp2 = NULL;
 			}
 		}
 
 		data->name_anycase = _e2p_find_get_flag (ANYCASE_FILENAME_P);	//, rt)
 		data->nametarget = tmp2;
 
-		if (_e2p_find_get_flag (STRING_FILENAME_P)	//, rt))
+		if (tmp2 == NULL)
+			data->nameop = ISNA;
+		else if (_e2p_find_get_flag (STRING_FILENAME_P)	//, rt))
 			|| _e2p_find_get_flag (WILDCARD_FILENAME_P))	//, rt))
 		{
 			//a selected item's name is not a pattern
@@ -1235,12 +1252,8 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			if (data->name_anycase)
 				cflags |= REG_ICASE;
 			if (regcomp (&data->compiledname, tmp2, cflags))
-			{
-				//FIXME warn user
-				data->nameop = ISNA;
-			}
-			else
-				data->nameop = REGX;
+				return g_strdup_printf (_("Error in regular expression %s"), tmp);
+			data->nameop = REGX;
 		}
 	}
 	else
@@ -1300,6 +1313,10 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			//(matcher uses grep(1) which expects encoding determined from environment variables)
 			if (_e2p_find_get_flag (REGEXP_CONTENT_P))
 			{
+				regex_t compiled;
+				if (regcomp (&compiled, tmp, REG_EXTENDED | REG_NOSUB))
+					return g_strdup_printf (_("Error in regular expression %s"), tmp);
+				regfree (&compiled);
 				data->contenttarget = g_strdup (tmp);
 				data->contentop = REGX;
 			}
@@ -1317,12 +1334,14 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 #endif
 
 	//TIMES
-	_e2p_find_get_time_condition (&data->mtim, MTIME_LT_P, &rt->mtime,
-		rt->mrel_entry, rt->mrel_combo);
-	_e2p_find_get_time_condition (&data->atim, ATIME_LT_P, &rt->atime,
-		rt->arel_entry, rt->arel_combo);
-	_e2p_find_get_time_condition (&data->ctim, CTIME_LT_P, &rt->ctime,
-		rt->crel_entry, rt->crel_combo);
+	gchar *message;
+	if ((message = _e2p_find_get_time_condition (&data->mtim, MTIME_LT_P, &rt->mtime,
+			rt->mrel_entry, rt->mrel_combo)) != NULL
+	 || (message = _e2p_find_get_time_condition (&data->atim, ATIME_LT_P, &rt->atime,
+			rt->arel_entry, rt->arel_combo)) != NULL
+	 || (message = _e2p_find_get_time_condition (&data->ctim, CTIME_LT_P, &rt->ctime,
+			rt->crel_entry, rt->crel_combo)) != NULL)
+		return message;
 	//USER
 	if (_e2p_find_get_flag (UID_NONE_P))	//, rt))
 		data->userop = ISLT;	//special use of this
@@ -1349,8 +1368,9 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 				data->usertarget = (uid_t) id;
 				data->userop = ISEQ;
 			}
-			//FIXME else warn user
 			g_free (tmp2);
+			if (data->userop == ISNA)
+				return _e2p_find_get_invalid_message (tmp);
 		}
 	}
 	//GROUP
@@ -1380,6 +1400,8 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 				data->groupop = ISEQ;
 			}
 			g_free (tmp2);
+			if (data->groupop == ISNA)
+				return _e2p_find_get_invalid_message (tmp);
 		}
 	}
 	//SIZE
@@ -1408,8 +1430,9 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 			//no file is bigger than that
 			data->sizetarget = (value < (gdouble) G_MAXINT64) ? (guint64) (value + 0.5) : G_MAXINT64;
 		}
-		//FIXME else warn user
 		g_free (tmp2);
+		if (data->sizes == 0)
+			return _e2p_find_get_invalid_message (tmp);
 	}
 	//PERMISSIONS
 	if (_e2p_find_get_flag (MODE_NOT_P))	//, rt))
@@ -1474,6 +1497,23 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 	{
 		data->typeop = ISNA;
 	}
+
+	if (data->contentop == ISNA
+		&& data->nameop == ISNA
+#ifdef MIMEFIND
+		&& data->mimeop == ISNA
+#endif
+		&& data->sizes == 0
+		&& data->permop == ISNA
+		&& data->mtim.conditions == 0
+		&& data->atim.conditions == 0
+		&& data->ctim.conditions == 0
+		&& data->userop == ISNA
+		&& data->groupop == ISNA
+		&& data->typeop == ISNA
+		)
+		return g_strdup (_("There is no condition for the items to find"));
+	return NULL;
 }
 /* *
 @brief add surrounding quotes to @a original if needed
@@ -2353,23 +2393,11 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 
 	NEEDCLOSEBGL
 	//setup search parameters
-	_e2p_find_get_match_data (&data, rt);
-	if (
-		data.contentop == ISNA
-		&& data.nameop == ISNA
-#ifdef MIMEFIND
-		&& data.mimeop == ISNA
-#endif
-		&& data.sizes == 0
-		&& data.permop == ISNA
-		&& data.mtim.conditions == 0
-		&& data.atim.conditions == 0
-		&& data.ctim.conditions == 0
-		&& data.userop == ISNA
-		&& data.groupop == ISNA
-		&& data.typeop == ISNA
-		)
+	gchar *message = _e2p_find_get_match_data (&data, rt);
+	if (message != NULL)
 	{
+		e2_output_print_error (message, TRUE);
+		_e2p_find_clear_match_data (&data);
 		NEEDOPENBGL
 		return;
 	}
