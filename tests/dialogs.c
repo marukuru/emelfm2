@@ -783,6 +783,26 @@ static void check_plugins (void)
 	}
 }
 
+/* The dialog with a question about its data can't be closed before the answer */
+static gboolean close_both (gpointer dialog)
+{
+	GList *windows = gtk_window_list_toplevels (), *window;
+	GtkWidget *question = NULL;
+	guint count = count_dialogs ();
+	for (window = windows; window != NULL; window = window->next)
+		if (window->data != dialog && GTK_IS_DIALOG (window->data) && gtk_widget_get_mapped (window->data))
+			question = window->data;
+	g_list_free (windows);
+	if (question == NULL)
+		return TRUE;
+	CLOSEBGL
+	send_event (dialog, GDK_DELETE);
+	g_assert_cmpuint (count_dialogs (), ==, count);
+	gtk_dialog_response (GTK_DIALOG (question), GTK_RESPONSE_NO);
+	OPENBGL
+	return FALSE;
+}
+
 /* There's only one at a time, and discarding concerns only what isn't applied */
 static void check_configuration (void)
 {
@@ -808,6 +828,12 @@ static void check_configuration (void)
 				0, "new", 1, "", 2, "", 3, "/", -1);
 			if (j == 0)
 				press (dialog, "Apply");
+		}
+		if (i == 2)
+		{
+			g_timeout_add (50, close_both, dialog);
+			press (dialog, "Default");
+			g_assert_cmpuint (count_dialogs (), ==, count + 1);
 		}
 		press (dialog, "Discard");
 		while (count_dialogs () > count)

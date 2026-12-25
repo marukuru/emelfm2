@@ -1800,9 +1800,10 @@ DialogButtons e2_dialog_warning (gchar *prompt, const gchar *yes_label)
 		yes_btn.name = E2_BUTTON_APPLY.name;
 	}
 	yes_btn.showflags &= ~E2_BTN_DEFAULT;
-	//block until user responds
+	//block until user responds, no other window (e.g. the one with the button for
+	//whatever is to be confirmed) can be used or closed before that
 	return (e2_dialog_show (dialog, app.main_window,
-			E2_DIALOG_BLOCKED | E2_DIALOG_FREE,
+			E2_DIALOG_MODAL | E2_DIALOG_FREE,
 			&no_btn, &yes_btn, NULL));
 }
 /**
