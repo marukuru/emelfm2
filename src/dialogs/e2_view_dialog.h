@@ -94,6 +94,7 @@ typedef struct _E2_ViewDialogRuntime
 #ifdef E2_MARK_FINDS
 	gboolean research;	//TRUE when whole_words or case_sensitive has been changed, until next highlight update
 	gboolean is_lit;
+	gchar *lit_text;	//the text which is highlighted when is_lit is TRUE
 #endif
 	gboolean is_dirty;
 	gboolean saved_ok;

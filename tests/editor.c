@@ -568,6 +568,44 @@ static void check_keys (void)
 	g_free (path);
 }
 
+static void search (GtkDialog *dialog, const gchar *text)
+{
+	GPtrArray *entries = g_ptr_array_new ();
+	collect_entries (GTK_WIDGET (dialog), entries);
+	gtk_entry_set_text (entries->pdata[0], text);
+	g_ptr_array_free (entries, TRUE);
+	gtk_dialog_response (dialog, E2_RESPONSE_FIND);
+}
+
+static gboolean is_highlighted (gint offset)
+{
+	GtkTextIter iter;
+	GtkTextTag *tag = gtk_text_tag_table_lookup (gtk_text_buffer_get_tag_table (BUFFER), "matched");
+	gtk_text_buffer_get_iter_at_offset (BUFFER, &iter, offset);
+	return gtk_text_iter_has_tag (&iter, tag);
+}
+
+/* Matches are highlighted independently in each window */
+static void check_highlighting (void)
+{
+	gchar *path = file ("highlighted");
+	write_file ("highlighted", "one two", -1);
+	CHECK (open_file (path));
+	e2_view_dialog_create (path);
+	/* the first response only shows the entries */
+	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	gtk_dialog_response (find_viewer (), E2_RESPONSE_FIND);
+	search (DIALOG, "one");
+	CHECK (is_highlighted (0) && !is_highlighted (4));
+	search (find_viewer (), "two");
+	CHECK (is_highlighted (0) && !is_highlighted (4));
+	search (DIALOG, "two");
+	CHECK (!is_highlighted (0) && is_highlighted (4));
+	gtk_dialog_response (find_viewer (), GTK_RESPONSE_CLOSE);
+	close_editor ();
+	g_free (path);
+}
+
 static GtkWidget *toggle (const gchar *label)
 {
 	GtkWidget *found = find_shown (GTK_TYPE_LABEL, label);
@@ -918,6 +956,7 @@ static const struct
 	{"binary data", check_binary},
 	{"timers", check_timers},
 	{"keys", check_keys},
+	{"highlighting", check_highlighting},
 	{"undone changes", check_undo},
 	{"replacing", check_replacing},
 	{"reverting", check_reverting},

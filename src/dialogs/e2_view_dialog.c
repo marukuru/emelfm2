@@ -104,19 +104,17 @@ The current state of the case-insensitive flag is used when searching
 static void _e2_view_dialog_set_hilites (const gchar *searchstr,
 	E2_ViewDialogRuntime *rt)
 {
-	static gchar *prior_search = NULL;
 	//when some search-options are changed, need to cleanup first, then re-search
 	if (rt->research)
 		rt->research = FALSE;
 	//avoid repeated scans for the same string
-	else if (rt->is_lit && prior_search != NULL && !strcmp (searchstr, prior_search))
+	else if (rt->is_lit && !strcmp (searchstr, rt->lit_text))
 		return;
 	//clear anything from last scan
 	e2_view_dialog_clear_hilites (rt);
 
-	if (prior_search != NULL)
-		g_free (prior_search);
-	prior_search = g_strdup (searchstr);
+	g_free (rt->lit_text);
+	rt->lit_text = g_strdup (searchstr);
 
 	GtkTextIter start, end, iter;
 	gtk_text_buffer_get_bounds (rt->textbuffer, &start, &end);
@@ -1359,6 +1357,9 @@ void e2_view_dialog_destroy (E2_ViewDialogRuntime *rt)
 	e2_viewer_free (rt->viewer);
 	gtk_widget_grab_focus (curr_view->treeview);	//CHECKME consistency ok ?
 	g_free (rt->localpath);
+#ifdef E2_MARK_FINDS
+	g_free (rt->lit_text);
+#endif
 //	if (rt->idle_id != 0)
 //		g_source_remove (rt->idle_id);
 	DEALLOCATE (E2_ViewDialogRuntime, rt);
