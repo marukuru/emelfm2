@@ -1757,9 +1757,12 @@ static GtkWidget *_e2_toolbar_add_button (E2_ToolbarRuntime *rt, gint bstyle,
 			G_CALLBACK (e2_utils_generic_press_cb), NULL);
 		g_signal_connect (G_OBJECT (button), "button-release-event",
 			G_CALLBACK (_e2_toolbar_button_release_cb), art);
-		g_signal_connect_data (G_OBJECT (button), "mnemonic-activate",
-			G_CALLBACK (_e2_toolbar_button_mnemonic_cb), art,
-			(GClosureNotify) e2_action_free_runtime, 0);
+		g_signal_connect (G_OBJECT (button), "mnemonic-activate",
+			G_CALLBACK (_e2_toolbar_button_mnemonic_cb), art);
+		//the action may destroy the button, e.g. when it re-creates this bar, but
+		//the button itself, and so the data, will persist until the callback is finished
+		g_object_set_data_full (G_OBJECT (button), "e2-actruntime", art,
+			(GDestroyNotify) e2_action_free_runtime);
 	}
 
 	GtkToolItem *tool = gtk_tool_item_new ();

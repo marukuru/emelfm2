@@ -80,6 +80,64 @@ static void check_styles (void)
 	}
 }
 
+static guint runs;
+static const gchar *argument;
+
+static gboolean recreate_bars (gpointer from, E2_ActionRuntime *art)
+{
+	e2_toolbar_recreate_all ();
+	g_assert_cmpstr (art->data, ==, argument);
+	runs++;
+	return TRUE;
+}
+
+static void send_click (GtkWidget *button, GdkEventType type)
+{
+	gboolean handled;
+	GdkEvent *event = gdk_event_new (type);
+	event->button.window = g_object_ref (gtk_widget_get_window (button));
+	event->button.button = 1;
+#ifdef USE_GTK3_0
+	GdkDevice *device = gdk_seat_get_pointer (gdk_display_get_default_seat (gtk_widget_get_display (button)));
+	gdk_event_set_device (event, device);
+#else
+	event->button.device = gdk_device_get_core_pointer ();
+#endif
+	g_signal_emit_by_name (button, (type == GDK_BUTTON_PRESS) ? "button-press-event" : "button-release-event",
+		event, &handled);
+	gdk_event_free (event);
+}
+
+/* An action may destroy the button which it belongs to */
+static void check_destroyed_button (void)
+{
+	E2_Action action = {g_strdup ("test.recreate"), recreate_bars, TRUE, E2_ACTION_TYPE_ITEM, 0, NULL, NULL};
+	e2_action_register (&action);
+	E2_OptionSet *set = e2_option_get ("commandbar");
+	guint i;
+	for (i = 0; i < 4; i++)
+	{
+		GtkTreeIter iter;
+		argument = (i % 2 == 0) ? "argument" : "";
+		void *row[] = {"Test", "", "", "test.recreate", (void *) argument};
+		runs = 0;
+		e2_option_tree_add (set, &iter, NULL, FALSE, TRUE, 5, row);
+		e2_toolbar_recreate_all ();
+		GList *last = g_list_last (app.bars[E2_BAR_COMMAND]->rt->bar_items_list);
+		GtkWidget *button = gtk_bin_get_child (GTK_BIN (last->data));
+		if (i < 2)
+			gtk_widget_mnemonic_activate (button, FALSE);
+		else
+		{
+			send_click (button, GDK_BUTTON_PRESS);
+			send_click (button, GDK_BUTTON_RELEASE);
+		}
+		g_assert_cmpuint (runs, ==, 1);
+		e2_option_tree_del_direct (set, &iter);
+	}
+	e2_toolbar_recreate_all ();
+}
+
 static const struct
 {
 	const gchar *name;
@@ -87,6 +145,7 @@ static const struct
 } checks[] =
 {
 	{"styles of toggle buttons", check_styles},
+	{"destroyed buttons", check_destroyed_button},
 };
 
 static gboolean tick (gpointer data)
