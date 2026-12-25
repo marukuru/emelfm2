@@ -107,6 +107,21 @@ static void type_text (const gchar *text)
 	gtk_text_buffer_insert_interactive_at_cursor (BUFFER, text, -1, TRUE);
 }
 
+static void press_key (guint keyval, GdkModifierType state)
+{
+	GdkEvent *event = gdk_event_new (GDK_KEY_PRESS);
+	event->key.window = g_object_ref (gtk_widget_get_window (GTK_WIDGET (editor)));
+	event->key.keyval = keyval;
+	event->key.state = state;
+	event->key.string = g_strdup ("");
+#ifdef USE_GTK3_0
+	gdk_event_set_device (event, gdk_seat_get_keyboard (
+		gdk_display_get_default_seat (gdk_display_get_default ())));
+#endif
+	gtk_widget_event (GTK_WIDGET (editor), event);
+	gdk_event_free (event);
+}
+
 static gchar *get_text (void)
 {
 	GtkTextIter start, end;
@@ -145,6 +160,19 @@ static void check_file (gint line, const gchar *name, const gchar *data, gssize 
 	g_free (path);
 }
 #define CHECK_FILE(name,data,length) check_file (__LINE__, name, data, length)
+
+static void check_text (gint line, const gchar *expected, gboolean modified)
+{
+	gchar *text = get_text ();
+	if (strcmp (text, expected) || gtk_text_buffer_get_modified (BUFFER) != modified)
+	{
+		g_printerr ("\"%s\", modified: %d, instead of \"%s\", modified: %d\n",
+			g_strescape (text, NULL), !modified, g_strescape (expected, NULL), modified);
+		fail (line, "edited text");
+	}
+	g_free (text);
+}
+#define CHECK_TEXT(text,modified) check_text (__LINE__, text, modified)
 
 static guint file_mode (const gchar *name)
 {
@@ -353,6 +381,100 @@ static void check_binary (void)
 	g_free (path);
 }
 
+/* What is undone together, and whether the text is the saved one */
+static void check_undo (void)
+{
+	guint i;
+	GtkTextIter start, end;
+	gchar *path = file ("undo");
+	#define UNDO press_key (GDK_z, GDK_CONTROL_MASK)
+	#define REDO press_key (GDK_z, GDK_CONTROL_MASK | GDK_SHIFT_MASK)
+	write_file ("undo", "text", -1);
+	CHECK (open_file (path));
+	press_key (GDK_a, 0);
+	press_key (GDK_b, 0);
+	CHECK_TEXT ("abtext", TRUE);
+	UNDO;
+	CHECK_TEXT ("text", FALSE);
+	UNDO;
+	CHECK_TEXT ("text", FALSE);
+	REDO;
+	CHECK_TEXT ("abtext", TRUE);
+	save ();
+	CHECK_TEXT ("abtext", FALSE);
+	/* the state before saving isn't the saved one */
+	UNDO;
+	CHECK_TEXT ("text", TRUE);
+	REDO;
+	CHECK_TEXT ("abtext", FALSE);
+	/* a different change instead of the saved one */
+	UNDO;
+	press_key (GDK_c, 0);
+	CHECK_TEXT ("ctext", TRUE);
+	type_text ("+");
+	CHECK_TEXT ("c+text", TRUE);
+	UNDO;
+	CHECK_TEXT ("ctext", TRUE);
+	UNDO;
+	CHECK_TEXT ("text", TRUE);
+	save ();
+	CHECK_TEXT ("text", FALSE);
+	CHECK_FILE ("undo", "text", -1);
+	/* typed in the middle of what was saved */
+	press_key (GDK_a, 0);
+	save ();
+	press_key (GDK_b, 0);
+	CHECK_TEXT ("abtext", TRUE);
+	UNDO;
+	CHECK_TEXT ("atext", FALSE);
+	UNDO;
+	CHECK_TEXT ("text", TRUE);
+	save ();
+	/* several changes in one step, like an insertion which replaces the selection */
+	for (i = 0; i < 3; i++)
+	{
+		gtk_text_buffer_get_bounds (BUFFER, &start, &end);
+		gtk_text_buffer_select_range (BUFFER, &start, &end);
+		if (i == 0)
+			press_key (GDK_x, 0);
+		else
+		{
+			gtk_text_buffer_begin_user_action (BUFFER);
+			gtk_text_buffer_delete_selection (BUFFER, TRUE, TRUE);
+			type_text ("x");
+			if (i == 2)
+				type_text ("y");
+			gtk_text_buffer_end_user_action (BUFFER);
+		}
+		CHECK_TEXT ((i == 2) ? "xy" : "x", TRUE);
+		UNDO;
+		CHECK_TEXT ("text", FALSE);
+		REDO;
+		CHECK_TEXT ((i == 2) ? "xy" : "x", TRUE);
+		UNDO;
+		CHECK_TEXT ("text", FALSE);
+	}
+	/* a step doesn't include the one before */
+	press_key (GDK_a, 0);
+	type_text ("b");
+	type_text ("c");
+	UNDO;
+	CHECK_TEXT ("abtext", TRUE);
+	UNDO;
+	CHECK_TEXT ("atext", TRUE);
+	UNDO;
+	CHECK_TEXT ("text", FALSE);
+	/* insertion of a part of a string */
+	gtk_text_buffer_get_start_iter (BUFFER, &start);
+	gtk_text_buffer_insert_interactive (BUFFER, &start, "abcdef", 3, TRUE);
+	CHECK_TEXT ("abctext", TRUE);
+	UNDO;
+	CHECK_TEXT ("text", FALSE);
+	close_editor ();
+	CHECK_FILE ("undo", "text", -1);
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -364,6 +486,7 @@ static const struct
 	{"line ends", check_line_ends},
 	{"encodings", check_encodings},
 	{"binary data", check_binary},
+	{"undone changes", check_undo},
 };
 
 static gboolean tick (gpointer data)

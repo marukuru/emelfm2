@@ -59,74 +59,65 @@ static void _e2edtdlg_set_redo_enabled (gboolean state, E2_ViewDialogRuntime *rt
 }
 #endif
 /**
-@brief cleanup all @a info_list
+@brief cleanup all undo or redo items
 
-@param info_list list of UndoInfo's to be cleared (can be NULL)
+@param list queue of UndoInfo's to be cleared
 
-@return NULL
+@return
 */
-static GList *_e2edtdlg_undo_clear_info_list (GList *info_list)
+static void _e2edtdlg_undo_clear_info_list (GQueue *list)
 {
-	GList *iterator;
-	for (iterator = info_list; iterator != NULL; iterator = iterator->next)
+	E2_UndoInfo *ui;
+	while ((ui = g_queue_pop_tail (list)) != NULL)
 	{
-		g_free (((E2_UndoInfo *)iterator->data)->str);
-		DEALLOCATE (E2_UndoInfo, iterator->data);
+		g_free (ui->str);
+		DEALLOCATE (E2_UndoInfo, ui);
 	}
-	g_list_free (info_list);
-	return NULL;
 }
-/**
-@brief change the "sequence" flag of the last item in the undo list
-
-@param seq the new value of the flag
-
-@return
-*/
-static void _e2edtdlg_undo_set_sequency (gboolean seq, E2_ViewDialogRuntime *rt)
-{
-	printd (DEBUG,"undo_set_sequency: %d", seq);
-	if (g_list_length (rt->undo_list))
-		((E2_UndoInfo *)g_list_last(rt->undo_list)->data)->seq = seq;
-}
-/**
-@brief change the "next sequence" flag
-
-@return
-*/
-//CHECKME needed ?
-/*static void _e2edtdlg_undo_set_sequency_reserve (void)
-{
-	seq_reserve = TRUE;
-} */
 /**
 @brief create and fill an undo data item, and add it to the undo list
 
-@param buffer the text buffer being processed
 @param command code for INS, DEL, BS
-@param start index into @a buffer of the start of the change
-@param end index into @a buffer of the end of the change
-@param str the text that comprises the change
+@param start index into the text buffer of the start of the change
+@param end index into the text buffer of the end of the change
+@param str the text that comprises the change, to be freed with the item
+@param rt data struct for the dialog
 
 @return
 */
 static void _e2edtdlg_undo_append_undo_info
-	(GtkTextBuffer *buffer, gchar command, guint start, guint end, gchar *str,
-		E2_ViewDialogRuntime *rt)
+	(gchar command, guint start, guint end, gchar *str, E2_ViewDialogRuntime *rt)
 {
 	printd (DEBUG,"undo_cb: %d %s (%d-%d)", command, str, start, end);
 	E2_UndoInfo *ui = ALLOCATE (E2_UndoInfo);
-	CHECKALLOCATEDWARN (ui, return;)
+	CHECKALLOCATEDWARN (ui, g_free (str); return;)
 	ui->command = command;
 	ui->start = start;
 	ui->end = end;
-//	ui->seq = FALSE;
-	ui->seq = rt->seq_reserve;	//what is this ?? STATIC or not ?
+	ui->seq = FALSE;
 	ui->str = str;
 
-	rt->seq_reserve = FALSE;
+	//after another change instead of an undone one, undo and redo don't get back
+	//to the saved text
+	if (g_queue_get_length (&rt->undo_list) < rt->changes_count)
+		rt->changes_count = G_MAXUINT;
+	g_queue_push_tail (&rt->undo_list, ui);
+}
+/**
+@brief move undo information from sequence-buffer to the changes list
 
-	rt->undo_list = g_list_append (rt->undo_list, ui);
+@param rt data struct for the dialog
+
+@return
+*/
+static void _e2edtdlg_undo_flush_sequence_buffer (E2_ViewDialogRuntime *rt)
+{
+	if (rt->undo_gstr->len > 0)
+	{
+		_e2edtdlg_undo_append_undo_info (rt->ui_tmp.command,
+			rt->ui_tmp.start, rt->ui_tmp.end, g_strdup (rt->undo_gstr->str), rt);
+		g_string_truncate (rt->undo_gstr, 0);
+	}
 }
 /**
 @brief log a change ready for it to be undone
@@ -144,7 +135,11 @@ static void _e2edtdlg_undo_create_undo_info (GtkTextBuffer *buffer,
 {
 	GtkTextIter start_iter, end_iter;
 	gboolean seq_flag = FALSE;
+	//TRUE if there's another change in the same action of the user before this one
+	gboolean joined = !rt->first_change;
 	gchar *str;
+
+	rt->first_change = FALSE;
 
 	gtk_text_buffer_get_iter_at_offset (buffer, &start_iter, start);
 	gtk_text_buffer_get_iter_at_offset (buffer, &end_iter, end);
@@ -153,25 +148,25 @@ static void _e2edtdlg_undo_create_undo_info (GtkTextBuffer *buffer,
 	if (rt->undo_gstr->len)
 	{	//we have something in the sequence-store GString, so
 		//check if this change extends the sequence
-		if ((end - start == 1) && (command == rt->ui_tmp->command))
+		if ((end - start == 1) && (command == rt->ui_tmp.command))
 		{
 			switch (rt->keyval)
 			{
 				case GDK_BackSpace:
-					if (end == rt->ui_tmp->start)
+					if (end == rt->ui_tmp.start)
 						seq_flag = TRUE;
 					break;
 				case GDK_Delete:
-					if (start == rt->ui_tmp->start)
+					if (start == rt->ui_tmp.start)
 						seq_flag = TRUE;
 					break;
 				case GDK_Tab:
 				case GDK_space:
-					if (start == rt->ui_tmp->end)
+					if (start == rt->ui_tmp.end)
 						seq_flag = TRUE;
 					break;
 				default:
-					if (start == rt->ui_tmp->end)
+					if (start == rt->ui_tmp.end)
 						if (rt->keyval && (rt->keyval < 0xF000 || rt->keyval > 0xFFFF))
 							switch (rt->prev_keyval)
 							{
@@ -193,70 +188,59 @@ static void _e2edtdlg_undo_create_undo_info (GtkTextBuffer *buffer,
 			{
 				case BS:
 					rt->undo_gstr = g_string_prepend(rt->undo_gstr, str);
-					rt->ui_tmp->start--;
+					rt->ui_tmp.start--;
 					break;
 				default:
 					rt->undo_gstr = g_string_append(rt->undo_gstr, str);
-					rt->ui_tmp->end++;
+					rt->ui_tmp.end++;
 			}
 			rt->prev_keyval = rt->keyval;
 			_e2edtdlg_set_undo_enabled (TRUE, rt);
-#ifdef E2_REDO_ENABLED
-			//CHECKME why do these when extending a sequence ?
-			rt->redo_list = _e2edtdlg_undo_clear_info_list (rt->redo_list);
-			_e2edtdlg_set_redo_enabled (FALSE, rt);
-#endif
+			g_free (str);
 			return;
 		}
 		//this one doesn't extend the sequence, so that's ended now
 		//update the undo list from the sequence-store
-		_e2edtdlg_undo_append_undo_info (buffer, rt->ui_tmp->command,
-			rt->ui_tmp->start, rt->ui_tmp->end, g_strdup (rt->undo_gstr->str), rt);
-		//and clear the sequence-store
-		rt->undo_gstr = g_string_erase (rt->undo_gstr, 0, -1);
+		_e2edtdlg_undo_flush_sequence_buffer (rt);
 	}
 	//begin a new change-data process
-	if (!rt->keyval && rt->prev_keyval)
-		_e2edtdlg_undo_set_sequency (TRUE, rt);
+	if (joined && !g_queue_is_empty (&rt->undo_list))
+		((E2_UndoInfo *) g_queue_peek_tail (&rt->undo_list))->seq = TRUE;
 
 	if (end - start == 1 && (rt->keyval &&
 		  (rt->keyval < 0xF000 || rt->keyval > 0xFFFF ||
 		  rt->keyval == GDK_BackSpace || rt->keyval == GDK_Delete ||
 		  rt->keyval == GDK_Tab)))
 	{
-		rt->ui_tmp->command = command;
-		rt->ui_tmp->start = start;
-		rt->ui_tmp->end = end;
-		rt->undo_gstr = g_string_erase (rt->undo_gstr, 0, -1);
-		g_string_append (rt->undo_gstr, str);
+		rt->ui_tmp.command = command;
+		rt->ui_tmp.start = start;
+		rt->ui_tmp.end = end;
+		g_string_assign (rt->undo_gstr, str);
+		g_free (str);
 	}
 	else
-		_e2edtdlg_undo_append_undo_info (buffer, command, start, end, g_strdup(str), rt);
+		_e2edtdlg_undo_append_undo_info (command, start, end, str, rt);
 	_e2edtdlg_set_undo_enabled (TRUE, rt);
 #ifdef E2_REDO_ENABLED
 	//after a change is logged, we can undo it, but not yet redo it
-	rt->redo_list = _e2edtdlg_undo_clear_info_list (rt->redo_list);
+	_e2edtdlg_undo_clear_info_list (&rt->redo_list);
 	_e2edtdlg_set_redo_enabled (FALSE, rt);
 #endif
 	rt->prev_keyval = rt->keyval;
 	rt->keyval = 0;
 }
 /**
-@brief move undo information from sequence-buffer to the changes list
+@brief remember that the current text is the saved one
 
-@param buffer the text buffer being processed
+@param rt data struct for the dialog
 
 @return
 */
-static void _e2edtdlg_undo_flush_sequence_buffer (GtkTextBuffer *buffer,
-	E2_ViewDialogRuntime *rt)
+static void _e2edtdlg_undo_mark_saved (E2_ViewDialogRuntime *rt)
 {
-	if (rt->undo_gstr->len)
-	{
-		_e2edtdlg_undo_append_undo_info (buffer, rt->ui_tmp->command,
-			rt->ui_tmp->start, rt->ui_tmp->end, g_strdup (rt->undo_gstr->str), rt);
-		rt->undo_gstr = g_string_erase (rt->undo_gstr, 0, -1);
-	}
+	//further characters must not be added to what is saved
+	_e2edtdlg_undo_flush_sequence_buffer (rt);
+	rt->changes_count = g_queue_get_length (&rt->undo_list);
 }
 /**
 @brief sync gtk's "buffer-dirty" flag with the cumulative un/re-do's
@@ -268,9 +252,9 @@ static void _e2edtdlg_undo_flush_sequence_buffer (GtkTextBuffer *buffer,
 static void _e2edtdlg_undo_sync_modified_status (GtkTextBuffer *buffer,
 	E2_ViewDialogRuntime *rt)
 {
-	gboolean flag = (rt->changes_count == g_list_length (rt->undo_list));
+	gboolean flag = (rt->changes_count == g_queue_get_length (&rt->undo_list));
 	printd (DEBUG,"sync status flag = %s (%d - %d)", (flag) ? "TRUE" : "FALSE",
-		rt->changes_count, g_list_length (rt->undo_list));
+		rt->changes_count, g_queue_get_length (&rt->undo_list));
 	if (gtk_text_buffer_get_modified (buffer) == flag)
 	{
 		gtk_text_buffer_set_modified (buffer, !flag);
@@ -288,7 +272,7 @@ static void _e2edtdlg_undo_sync_modified_status (GtkTextBuffer *buffer,
 @param buffer the text buffer being processed
 @param iter iter after the end of the insertion
 @param str the inserted string
-@param len UNUSED byte-length of @a str
+@param len byte-length of @a str, which may continue after that
 @param rt data struct for the dialog
 
 @return
@@ -299,7 +283,7 @@ static void _e2edtdlg_insert_text_cb (GtkTextBuffer *buffer,
 	printd (DEBUG,"insert-text cb: %s", str);
 	guint start, end;
 	end = gtk_text_iter_get_offset (iter);
-	start = end - g_utf8_strlen (str, -1);
+	start = end - g_utf8_strlen (str, len);
 	NEEDCLOSEBGL
 	_e2edtdlg_undo_create_undo_info (buffer, INS, start, end, rt);
 	NEEDOPENBGL
@@ -342,6 +326,7 @@ static void _e2edtdlg_begin_user_action_cb (GtkTextBuffer *buffer,
 	E2_ViewDialogRuntime *rt)
 {
 	printd (DEBUG,"begin-user-action(unblock_func): keyval = 0x%X", rt->keyval);
+	rt->first_change = TRUE;
 //	NEEDCLOSEBGL
 //	NEEDOPENBGL
 	g_signal_handlers_unblock_by_func (G_OBJECT (buffer),
@@ -373,6 +358,25 @@ static void _e2edtdlg_end_user_action_cb (GtkTextBuffer *buffer,
 /******************/
 
 /**
+@brief forget all changes, without handling the buffer
+
+@param rt data struct for the dialog
+
+@return
+*/
+static void _e2edtdlg_undo_reset (E2_ViewDialogRuntime *rt)
+{
+	g_string_truncate (rt->undo_gstr, 0);
+	_e2edtdlg_undo_clear_info_list (&rt->undo_list);
+	_e2edtdlg_set_undo_enabled (FALSE, rt);
+#ifdef E2_REDO_ENABLED
+	_e2edtdlg_undo_clear_info_list (&rt->redo_list);
+	_e2edtdlg_set_redo_enabled (FALSE, rt);
+#endif
+	rt->changes_count = 0;
+	rt->prev_keyval = 0;
+}
+/**
 @brief initialize undo arrangements
 
 Called only from _e2_edit_dialog_create() with BGL closed
@@ -384,29 +388,8 @@ Called only from _e2_edit_dialog_create() with BGL closed
 static void _e2edtdlg_undo_initialize (GtkTextBuffer *buffer,
 	E2_ViewDialogRuntime *rt)
 {
-	if (rt->ui_tmp == NULL)
-	{
-		rt->ui_tmp = ALLOCATE0 (E2_UndoInfo)
-		CHECKALLOCATEDWARN (rt->ui_tmp, return);
-	}
-	else
-		memset (rt->ui_tmp, 0, sizeof(E2_UndoInfo));
-	rt->ui_tmp->command = INS;
-
-	if (rt->undo_gstr == NULL)
-		rt->undo_gstr = g_string_new ("");
-	else
-		rt->undo_gstr = g_string_erase (rt->undo_gstr, 0, -1);
-
-	rt->undo_list = _e2edtdlg_undo_clear_info_list (rt->undo_list);
-	_e2edtdlg_set_undo_enabled (FALSE, rt);
-#ifdef E2_REDO_ENABLED
-	rt->redo_list = _e2edtdlg_undo_clear_info_list (rt->redo_list);
-	_e2edtdlg_set_redo_enabled (FALSE, rt);
-#endif
-	rt->seq_reserve = FALSE;
-	rt->changes_count = 0;
-	rt->prev_keyval = 0;
+	rt->undo_gstr = g_string_new ("");
+	_e2edtdlg_undo_reset (rt);
 
 	g_signal_connect_after (G_OBJECT (buffer), "insert-text",
 		G_CALLBACK (_e2edtdlg_insert_text_cb), rt);
@@ -421,134 +404,91 @@ static void _e2edtdlg_undo_initialize (GtkTextBuffer *buffer,
 //	NEEDCLOSEBGL
 }
 /**
-@brief undo a single change
+@brief undo the last change, and earlier ones which belong to the same action
 
-@param buffer the text buffer being processed
+@param rt data struct for the dialog
 
-@return TRUE if any undo was completed successfully
+@return
 */
-static gboolean _e2edtdlg_undo_undo_one (E2_ViewDialogRuntime *rt)
+static void _e2edtdlg_undo_undo_one (E2_ViewDialogRuntime *rt)
 {
 	GtkTextIter start_iter, end_iter;
 	E2_UndoInfo *ui;
 	GtkTextBuffer *buffer = rt->textbuffer;
 
-	_e2edtdlg_undo_flush_sequence_buffer (buffer, rt);
-	if (g_list_length (rt->undo_list))
+	_e2edtdlg_undo_flush_sequence_buffer (rt);
+	if (g_queue_is_empty (&rt->undo_list))
+		return;
+	do
 	{
-//		undo_block_signal(buffer);
-		ui = g_list_last (rt->undo_list)->data;
-		gtk_text_buffer_get_iter_at_offset(buffer, &start_iter, ui->start);
-		switch (ui->command) {
-		case INS:
+		ui = g_queue_pop_tail (&rt->undo_list);
+		gtk_text_buffer_get_iter_at_offset (buffer, &start_iter, ui->start);
+		if (ui->command == INS)
+		{
 			gtk_text_buffer_get_iter_at_offset (buffer, &end_iter, ui->end);
 			gtk_text_buffer_delete (buffer, &start_iter, &end_iter);
-			break;
-		default:
-			gtk_text_buffer_insert(buffer, &start_iter, ui->str, -1);
-		}
-#ifdef E2_REDO_ENABLED
-		rt->redo_list = g_list_append (rt->redo_list, ui);
-#endif
-		rt->undo_list = g_list_delete_link (rt->undo_list, g_list_last (rt->undo_list));
-#ifdef E2_REDO_ENABLED
-		printd (DEBUG,"edit_undo_cb: undo left = %d, redo left = %d",
-			g_list_length(rt->undo_list), g_list_length (rt->redo_list));
-#else
-		printd (DEBUG,"edit_undo_cb: undo left = %d", g_list_length (rt->undo_list));
-#endif
-//		undo_unblock_signal(buffer);
-		if (g_list_length (rt->undo_list))
-		{
-			if (((E2_UndoInfo *)g_list_last (rt->undo_list)->data)->seq)
-				return TRUE;
 		}
 		else
-			_e2edtdlg_set_undo_enabled (FALSE, rt);
+			gtk_text_buffer_insert (buffer, &start_iter, ui->str, -1);
 #ifdef E2_REDO_ENABLED
-		_e2edtdlg_set_redo_enabled (TRUE, rt);
+		g_queue_push_tail (&rt->redo_list, ui);
 #endif
 		if (ui->command == DEL)
-			gtk_text_buffer_get_iter_at_offset(buffer, &start_iter, ui->start);
-		gtk_text_buffer_place_cursor (buffer, &start_iter);
-		GtkTextMark *mark = gtk_text_buffer_get_mark (buffer, "insert");
-		gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview), mark, 0.05, FALSE, 0,0);
-	}
-	_e2edtdlg_undo_sync_modified_status (buffer, rt);
-	return FALSE;
-}
-/**
-@brief undo everything
+			gtk_text_buffer_get_iter_at_offset (buffer, &start_iter, ui->start);
+#ifndef E2_REDO_ENABLED
+		g_free (ui->str);
+		DEALLOCATE (E2_UndoInfo, ui);
+#endif
+		ui = g_queue_peek_tail (&rt->undo_list);
+	} while (ui != NULL && ui->seq);
 
-@param buffer the text buffer being processed
+	_e2edtdlg_set_undo_enabled (ui != NULL, rt);
+#ifdef E2_REDO_ENABLED
+	_e2edtdlg_set_redo_enabled (TRUE, rt);
+#endif
+	gtk_text_buffer_place_cursor (buffer, &start_iter);
+	gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview),
+		gtk_text_buffer_get_insert (buffer), 0.05, FALSE, 0, 0);
+	_e2edtdlg_undo_sync_modified_status (buffer, rt);
+}
+#ifdef E2_REDO_ENABLED
+/**
+@brief redo the last undone change, and others which belong to the same action
+
+@param rt data struct for the dialog
 
 @return
 */
-/* UNUSED
-static void _e2edtdlg_undo_all (E2_ViewDialogRuntime *rt)
-{
-	while (_e2edtdlg_undo_undo_one (rt)) {};
-} */
-#ifdef E2_REDO_ENABLED
-/**
-@brief redo a single change
-
-@param buffer the text buffer being processed
-
-@return TRUE if a redo happened
-*/
-static gboolean _e2edtdlg_undo_redo_one (E2_ViewDialogRuntime *rt)
+static void _e2edtdlg_undo_redo_one (E2_ViewDialogRuntime *rt)
 {
 	GtkTextIter start_iter, end_iter;
 	E2_UndoInfo *ri;
 	GtkTextBuffer *buffer = rt->textbuffer;
 
-	if (g_list_length (rt->redo_list))
+	if (g_queue_is_empty (&rt->redo_list))
+		return;
+	do
 	{
-//		_e2edtdlg_undo_block_signal (buffer);
-		ri = g_list_last (rt->redo_list)->data;
+		ri = g_queue_pop_tail (&rt->redo_list);
 		gtk_text_buffer_get_iter_at_offset (buffer, &start_iter, ri->start);
-		switch (ri->command)
-		{
-		case INS:
+		if (ri->command == INS)
 			gtk_text_buffer_insert (buffer, &start_iter, ri->str, -1);
-			break;
-		default:
-			gtk_text_buffer_get_iter_at_offset (buffer, &end_iter, ri->end);
-			gtk_text_buffer_delete(buffer, &start_iter, &end_iter);
-		}
-		rt->undo_list = g_list_append (rt->undo_list, ri);
-		rt->redo_list = g_list_delete_link (rt->redo_list, g_list_last (rt->redo_list));
-		printd (DEBUG,"edit_redo_cb: undo left = %d, redo left = %d",
-			g_list_length (rt->undo_list), g_list_length (rt->redo_list));
-//		_e2edtdlg_undo_unblock_signal (buffer);
-		if (ri->seq)
+		else
 		{
-			_e2edtdlg_undo_set_sequency (TRUE, rt);
-			return TRUE;
+			gtk_text_buffer_get_iter_at_offset (buffer, &end_iter, ri->end);
+			gtk_text_buffer_delete (buffer, &start_iter, &end_iter);
 		}
-		if (!g_list_length(rt->redo_list))
-			_e2edtdlg_set_redo_enabled (FALSE, rt);
-		_e2edtdlg_set_undo_enabled (TRUE, rt);
-		gtk_text_buffer_place_cursor (buffer, &start_iter);
-		GtkTextMark *mark = gtk_text_buffer_get_mark (buffer, "insert");
-		gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview), mark, 0.05, FALSE, 0,0);
-	}
+		//not a new change, so this doesn't concern rt->changes_count
+		g_queue_push_tail (&rt->undo_list, ri);
+	} while (ri->seq && !g_queue_is_empty (&rt->redo_list));
+
+	_e2edtdlg_set_redo_enabled (!g_queue_is_empty (&rt->redo_list), rt);
+	_e2edtdlg_set_undo_enabled (TRUE, rt);
+	gtk_text_buffer_place_cursor (buffer, &start_iter);
+	gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview),
+		gtk_text_buffer_get_insert (buffer), 0.05, FALSE, 0, 0);
 	_e2edtdlg_undo_sync_modified_status (buffer, rt);
-	return FALSE;
 }
-/**
-@brief redo everything
-
-@param buffer the text buffer being processed
-
-@return
-*/
-/* UNUSED
-static void _e2edtdlg_undo_redo_all (E2_ViewDialogRuntime *rt)
-{
-	while (_e2edtdlg_undo_redo_one (rt)) {};
-} */
 #endif	//def E2_REDO_ENABLED
 
 #endif //def INCLUDED_IN_PARENT

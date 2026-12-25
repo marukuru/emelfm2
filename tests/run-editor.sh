@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/emelfm2-editor.XXXXXX")
-trap 'chmod -R u+rwX "$test_dir"; rm -rf "$test_dir"' EXIT HUP INT TERM
+trap 'chmod -R u+rwX "$test_dir" 2>/dev/null || :; rm -rf "$test_dir"' EXIT HUP INT TERM
 gtk_package=${GTK_PACKAGE:-gtk+-2.0}
 ${CC:-cc} -shared -fPIC -Wno-deprecated-declarations -fcommon -D_FILE_OFFSET_BITS=64 \
     -Isrc -Isrc/actions -Isrc/build -Isrc/command -Isrc/command/complete \
@@ -11,7 +11,7 @@ ${CC:-cc} -shared -fPIC -Wno-deprecated-declarations -fcommon -D_FILE_OFFSET_BIT
     $(pkg-config --cflags "$gtk_package") tests/editor.c \
     $(pkg-config --libs "$gtk_package") -ldl -o "$test_dir/test.so"
 export E2_EDITOR_TEST="$test_dir"
-LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_MODULE_DIR="$test_dir" GSETTINGS_BACKEND=memory \
+LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_MODULE_DIR="$test_dir" GSETTINGS_BACKEND=memory GTK_IM_MODULE=gtk-im-context-simple \
     dbus-run-session -- xvfb-run -a python3 - <<'PY'
 import os, pathlib, subprocess
 root = pathlib.Path(os.environ['E2_EDITOR_TEST'])

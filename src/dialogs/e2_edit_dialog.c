@@ -342,6 +342,7 @@ static void _e2_edit_dialog_save_cb (GtkMenuItem *menuitem,
 #endif
 			NEEDOPENBGL
 		}
+		_e2edtdlg_undo_mark_saved (rt);
 		gtk_text_buffer_set_modified (GTK_TEXT_BUFFER (rt->textbuffer), FALSE);
 	}
 }
@@ -1197,7 +1198,7 @@ static void _e2_edit_dialog_blink_stop (E2_ViewDialogRuntime *rt)
 static void _e2_edit_dialog_dirty_change_cb (GtkTextBuffer *textbuffer,
 	E2_ViewDialogRuntime *rt)
 {
-	rt->is_dirty = !rt->is_dirty;
+	rt->is_dirty = gtk_text_buffer_get_modified (textbuffer);
 	NEEDCLOSEBGL
 	gtk_widget_set_sensitive (rt->savebtn, rt->is_dirty);
 	NEEDOPENBGL
@@ -1281,7 +1282,7 @@ gboolean e2_edit_dialog_key_press_cb (GtkWidget *textview,
 			_e2_edit_dialog_hide_cb (NULL, rt);
 			return TRUE;
 		}
-		else if (lower == undo_keycode || (asciicode == GDK_z && mask != GDK_MOD1_MASK)) //no Alt-z support
+		else if (lower == undo_keycode || (asciicode == GDK_z && mask == GDK_CONTROL_MASK)) //no Alt-z support
 		{
 			if (rt->undo_enabled)
 				_e2edtdlg_undo_undo_one (rt);
@@ -1542,16 +1543,10 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	rt->whole_words = whole_words;
 	rt->search_backward = search_backward;
 	rt->search_wrap = search_wrap;
-//	gtk_text_buffer_set_modified (rt->textbuffer, FALSE);
+	if (!fileedit)
+		rt->textbuffer = buf;
 	gtk_text_buffer_set_modified (rt->textbuffer, !fileedit);
-//	rt->is_dirty = FALSE; not needed if FALSE set above
 	rt->is_dirty = !fileedit;
-//	rt->undo_list = NULL;
-#ifdef E2_REDO_ENABLED
-//	rt->redo_list = NULL;
-#endif
-//	rt->ui_tmp = NULL;
-//	rt->seq_reserve = FALSE;	//default value for ui->seq ??
 
 	//hard-code processing of localised <Ctrl>g for find-next
 	findnext_keycode = GDK_g;
@@ -1589,7 +1584,6 @@ static void _e2_edit_dialog_create (VPATH *localpath, GtkTextBuffer *buf, E2_Vie
 	}
 	else
 	{
-		rt->textbuffer = buf;
 		//preserve appearance of output pane
 		const gchar *fntname = e2_utils_get_output_font ();
 		e2_widget_set_font (rt->textview, fntname);

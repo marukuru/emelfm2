@@ -46,7 +46,7 @@ typedef struct _E2_UndoInfo
 	//guint offsets allow for reasonably large files ...
 	guint start;	//text-buffer offset to start of str
 	guint end;	//text-buffer offset to end of str
-	gboolean seq; // sequency flag ??
+	gboolean seq;	//TRUE if this and the next change are undone and redone together
 } E2_UndoInfo;
 
 //this struct is used for viewing and editing, to enable shared functions
@@ -102,16 +102,17 @@ typedef struct _E2_ViewDialogRuntime
 	gboolean ow_mode;	//T = overwrite, F = insert
 	guint blink_id;
 	guint blink_init_id;
-	GList *undo_list;	//init to NULL;	//list of UndoInfo's for changes made to buffer
+	GQueue undo_list;	//UndoInfo's for changes made to buffer
 	gboolean undo_enabled;	//widget sensitivity controller
 #ifdef E2_REDO_ENABLED
-	GList *redo_list;	//init to NULL; //list of UndoInfo's for buffer changes undone
+	GQueue redo_list;	//UndoInfo's for buffer changes undone
 	gboolean redo_enabled;
 #endif
 	GString *undo_gstr;	//buffer for accumulating sequentially-entered characters
-	E2_UndoInfo *ui_tmp;	//template undo-data struct
-	gboolean seq_reserve;	//init to FALSE;	//default value for ui->seq ??
-	guint changes_count;	//no. of changes recorded in the undo list
+	E2_UndoInfo ui_tmp;	//undo-data for the characters in undo_gstr
+	gboolean first_change;	//TRUE until something is changed by the current action of the user
+	guint changes_count;	//no. of changes in the undo list when the text was saved, G_MAXUINT if
+							//that state isn't accessible any more
 	guint keyval;	//keycode from the keypress callback
 	guint prev_keyval;	//remembered previous key, for sequencing
 #ifdef E2_SPELLCHECK
