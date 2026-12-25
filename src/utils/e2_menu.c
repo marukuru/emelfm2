@@ -509,7 +509,7 @@ GtkWidget *e2_menu_add_toggle (GtkWidget *menu, gboolean onetime,
 	static gchar *firstlabel;
 	static gchar *firsticon;
 	static gchar *firsttip;
-	static gchar *firstcmd; //NEVER FREE THIS
+	static gchar *firstcmd;
 	if (label == NULL) label = "";
 	if (icon == NULL) icon = "";
 	if (tip == NULL) tip = "";
@@ -549,6 +549,8 @@ GtkWidget *e2_menu_add_toggle (GtkWidget *menu, gboolean onetime,
 			data->true_action = g_strdup (cmd);
 		}
 	}
+	else
+		g_free (firstcmd);
 
 	const gchar *uselabel, *useicon, *usetip;
 	if (data->current_state == firststate)

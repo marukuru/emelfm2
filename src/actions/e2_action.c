@@ -1052,7 +1052,8 @@ static void _e2_action_free_toggle (E2_ToggleData *ex)
 {
 	GList *member;
 	for (member = ex->boxes; member != NULL; member = member->next)
-		DEALLOCATE (E2_ToggleBox, member->data);
+		e2_toolbar_free_togglebox (member->data);
+	g_list_free (ex->boxes);
 	if (ex->true_action != NULL)
 		g_free (ex->true_action);
 	if (ex->false_action != NULL)

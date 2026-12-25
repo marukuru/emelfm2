@@ -103,10 +103,8 @@ typedef struct _E2_ToggleData
 typedef struct _E2_ToggleBox
 {
 	E2_ToolbarRuntime *bar_rt;  //ptr to data for the bar that includes this (instance of a toggle
-	GtkWidget *true_image;
-	GtkWidget *false_image;
-	GtkWidget *true_label;
-	GtkWidget *false_label;
+	GtkWidget *true_content;	//icon and/or label shown when the state is TRUE
+	GtkWidget *false_content;	//ditto for FALSE
 #ifdef USE_GTK2_12TIPS
 	GtkToolItem *tool;
 	gboolean tipped;
@@ -116,7 +114,6 @@ typedef struct _E2_ToggleBox
 #else
 	GtkTooltipsData *tips;
 #endif
-	gint button_style;
 } E2_ToggleBox;
 
 //index for "self-managed" toggle actions
@@ -146,6 +143,7 @@ GdkGravity e2_toolbar_get_button_gravity (GtkWidget *button);
 void e2_toolbar_set_menu_position (GtkMenu *menu, gint *x, gint *y,
 	gboolean *push_in, GtkWidget *button);
 #endif
+void e2_toolbar_free_togglebox (E2_ToggleBox *ex);
 gboolean e2_toolbar_button_toggle (gchar *action_name);
 gboolean e2_toolbar_button_toggle_custom (gchar *hashkey);
 gboolean e2_toolbar_toggle_button_get_state (gchar *action_name);

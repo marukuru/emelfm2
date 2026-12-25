@@ -45,6 +45,7 @@ TEST_VTE="$vte" tests/run-application-smoke.sh
 tests/run-content-drag.sh
 tests/run-directory-context.sh
 tests/run-output.sh
+tests/run-toolbars.sh
 tests/run-output-wrap.sh
 tests/run-output-clear-styles.sh
 tests/run-overwrite-choices.sh

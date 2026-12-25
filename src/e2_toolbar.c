@@ -1780,6 +1780,56 @@ static GtkWidget *_e2_toolbar_add_button (E2_ToolbarRuntime *rt, gint bstyle,
  /*** toggle-button functions ***/
 /*******************************/
 /**
+@brief free data for a toggle button
+@param ex pointer to the data
+
+@return
+*/
+void e2_toolbar_free_togglebox (E2_ToggleBox *ex)
+{
+#ifdef USE_GTK2_12TIPS
+	g_free (ex->true_tip);
+	g_free (ex->false_tip);
+#endif
+	DEALLOCATE (E2_ToggleBox, ex);
+}
+/**
+@brief show the icon and/or label, and the tooltip, for @a state of a toggle button
+@param ex pointer to data for the button
+@param state the state to be shown
+
+@return
+*/
+static void _e2_toolbar_show_state (E2_ToggleBox *ex, gboolean state)
+{
+	gtk_widget_hide ((state) ? ex->false_content : ex->true_content);
+	gtk_widget_show ((state) ? ex->true_content : ex->false_content);
+#ifdef USE_GTK2_12TIPS
+	if (ex->tipped && ex->trueactive != state)
+	{
+		gtk_tool_item_set_tooltip_text (ex->tool, (state) ? ex->true_tip : ex->false_tip);
+		ex->trueactive = state;
+	}
+#else
+	if (ex->tips != NULL)
+	{	//tips are enabled for the bar where the button is located
+# if GTK_CHECK_VERSION (2,12,0)
+		gchar *tmp = g_strdup (ex->tips->tip_text);
+		gchar *tmp2 = g_strdup (ex->tips->tip_private);
+		//ex->tips address remains correct after this
+		gtk_tooltips_set_tip (app.tooltips, ex->tips->widget, tmp2, tmp);
+		g_free (tmp);
+		g_free (tmp2);
+# else
+		//CHECKME does this still work ?
+		gchar *tmp = ex->tips->tip_text;
+		ex->tips->tip_text = ex->tips->tip_private;
+		ex->tips->tip_private = tmp;
+# endif
+	}
+#endif
+}
+/**
 @brief swap the state of toggle button associated with @a action_name
 
 For a specified action, this hides the current toggle button,
@@ -1814,63 +1864,7 @@ gboolean e2_toolbar_button_toggle_custom (gchar *hashkey)
 	gboolean state_new = data->current_state;
 	GList *member;
 	for (member = data->boxes; member != NULL; member = member->next)
-	{
-		E2_ToggleBox *ex = member->data;
-		if (state_new)
-		{
-			if (ex->false_image != NULL) gtk_widget_hide (ex->false_image);
-			if (ex->false_label != NULL) gtk_widget_hide (ex->false_label);
-			if (ex->true_image != NULL)
-				printd (DEBUG, "showing TRUE image");
-			if (ex->true_image != NULL) gtk_widget_show (ex->true_image);
-			if (ex->true_label != NULL) gtk_widget_show (ex->true_label);
-#ifdef USE_GTK2_12TIPS
-			if (ex->tipped && !ex->trueactive)
-			{
-		printd (DEBUG, "applying TRUE tip");
-				gtk_tool_item_set_tooltip_text (ex->tool, ex->true_tip);
-				ex->trueactive = TRUE;
-			}
-#endif
-		}
-		else //false now
-		{
-			if (ex->true_image != NULL) gtk_widget_hide (ex->true_image);
-			if (ex->true_label != NULL) gtk_widget_hide (ex->true_label);
-			if (ex->false_image != NULL)
-				printd (DEBUG, "showing FALSE image");
-			if (ex->false_image != NULL) gtk_widget_show (ex->false_image);
-			if (ex->false_label != NULL) gtk_widget_show (ex->false_label);
-#ifdef USE_GTK2_12TIPS
-			if (ex->tipped && ex->trueactive)
-			{
-		printd (DEBUG, "applying FALSE tip");
-				gtk_tool_item_set_tooltip_text (ex->tool, ex->false_tip);
-				ex->trueactive = FALSE;
-			}
-#endif
-		}
-
-#ifndef USE_GTK2_12TIPS
-		if (ex->tips != NULL)
-		{	//tips are enabled for the bar where the button is located
-# if GTK_CHECK_VERSION (2,12,0)
-			gchar *tmp = g_strdup (ex->tips->tip_text);
-			gchar *tmp2 = g_strdup (ex->tips->tip_private);
-			//ex->tips address remains correct after this
-			gtk_tooltips_set_tip (app.tooltips, ex->tips->widget, tmp2, tmp);
-			g_free (tmp);
-			g_free (tmp2);
-# else
-			//CHECKME does this still work ?
-			gchar *tmp = ex->tips->tip_text;
-			ex->tips->tip_text = ex->tips->tip_private;
-			ex->tips->tip_private = tmp;
-# endif
-			printd (DEBUG, "using old tip process, tip is now %s", ex->tips->tip_text);
-		}
-#endif
-	}
+		_e2_toolbar_show_state (member->data, state_new);
 	printd (DEBUG, "state for toggle action %s changed to %s",
 			data->true_action, (state_new) ? "true" : "false" );
 	return state_new;
@@ -1903,57 +1897,7 @@ void e2_toolbar_toggle_button_set_state (gchar *action_name, gboolean state)
 	data->current_state = state;
 	GList *member;
 	for (member = data->boxes; member != NULL; member = member->next)
-	{
-		E2_ToggleBox *ex = member->data;
-		if (state)
-		{
-			if (ex->false_image != NULL) gtk_widget_hide (ex->false_image);
-			if (ex->false_label != NULL) gtk_widget_hide (ex->false_label);
-			if (ex->true_image != NULL) gtk_widget_show (ex->true_image);
-			if (ex->true_label != NULL) gtk_widget_show (ex->true_label);
-#ifdef USE_GTK2_12TIPS
-			if (ex->tipped && !ex->trueactive)
-			{
-				gtk_tool_item_set_tooltip_text (ex->tool, ex->true_tip);
-				ex->trueactive = TRUE;
-			}
-#endif
-		}
-		else //false now
-		{
-			if (ex->true_image != NULL) gtk_widget_hide (ex->true_image);
-			if (ex->true_label != NULL) gtk_widget_hide (ex->true_label);
-			if (ex->false_image != NULL) gtk_widget_show (ex->false_image);
-			if (ex->false_label != NULL) gtk_widget_show (ex->false_label);
-#ifdef USE_GTK2_12TIPS
-			if (ex->tipped && ex->trueactive)
-			{
-				gtk_tool_item_set_tooltip_text (ex->tool, ex->false_tip);
-				ex->trueactive = FALSE;
-			}
-#endif
-		}
-
-#ifndef USE_GTK2_12TIPS
-		if (ex->tips != NULL)
-		{	//tips are enabled for the bar where the button is located
-# if GTK_CHECK_VERSION (2,12,0)
-			gchar *tmp = g_strdup (ex->tips->tip_text);
-			gchar *tmp2 = g_strdup (ex->tips->tip_private);
-			//ex->tips address remains correct after this
-			gtk_tooltips_set_tip (app.tooltips, ex->tips->widget, tmp2, tmp);
-			g_free (tmp);
-			g_free (tmp2);
-# else
-			//CHECKME does this still work ?
-			gchar *tmp = ex->tips->tip_text;
-			ex->tips->tip_text = ex->tips->tip_private;
-			ex->tips->tip_private = tmp;
-# endif
-//			printd (DEBUG, "tip is now %s", ex->tips->tip_text);
-		}
-#endif
-	}
+		_e2_toolbar_show_state (member->data, state);
 }
 /**
 @brief get current state of toggle button associated with @a action
@@ -1988,8 +1932,7 @@ static void _e2_toolbar_toggle_button_clear (gchar *key, E2_ToggleData *ex,
 		E2_ToggleBox *box = member->data;
 		if (box->bar_rt == rt)
 		{
-			//CHECKME tooltip text cleanup ?
-			DEALLOCATE (E2_ToggleBox, box);
+			e2_toolbar_free_togglebox (box);
 			if (member->prev != NULL)
 			{
 				member = member->prev;
@@ -2381,11 +2324,31 @@ static void _e2_toolbar_populate_menu (GtkWidget *menu, GtkTreeModel *model,
 		g_free (icon);
 		g_free (tip);
 		g_free (type);
-		if (action->type != E2_ACTION_TYPE_TOGGLE)
-			g_free (arg);
+		g_free (arg);
 		if (action->type != E2_ACTION_TYPE_ITEM)
 			g_free (realarg);
 	} while ((*nextfunc)(model, iter));
+}
+/**
+@brief move the icon and/or label of @a button into @a box
+@param button a button created by e2_button_get_full ()
+@param box the box
+
+@return the widget which was moved
+*/
+static GtkWidget *_e2_toolbar_move_content (GtkWidget *button, GtkWidget *box)
+{
+	GtkWidget *content =
+#ifdef USE_GTK2_14
+		gtk_bin_get_child (GTK_BIN (button));
+#else
+		GTK_BIN (button)->child;
+#endif
+	g_object_ref (G_OBJECT (content));
+	gtk_container_remove (GTK_CONTAINER (button), content);
+	gtk_box_pack_start (GTK_BOX (box), content, TRUE, TRUE, 0);
+	g_object_unref (G_OBJECT (content));
+	return content;
 }
 /**
 @brief add items to the toolbar specified by @a rt
@@ -2410,6 +2373,14 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 	}
 
 	gboolean dirline = FALSE;
+	//data for 1st of a pair of toggle rows
+	gboolean first = TRUE;
+	gboolean firststate = FALSE;
+	gchar *firstlabel = NULL;
+	gchar *firsticon = NULL;
+	gchar *firsttip = NULL;
+	gchar *firstcmd = NULL;
+	GtkTreePath *firstpath = NULL;
 	do
 	{
 		gchar *label, *icon, *tip, *task, *arg, *realarg;
@@ -2619,13 +2590,6 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 					Tooltips are paired by using both pointers in the
 					GtkTooltipsData struct for the tool widget which contains
 					the button */
-					static gboolean first = TRUE;
-					static gboolean firststate;
-					static gchar *firstlabel = NULL;
-					static gchar *firsticon = NULL;
-					static gchar *firsttip = NULL;
-					static gchar *firstcmd = NULL;
-					static GtkTreePath *firstpath = NULL;
 					if (first)
 					{	//process 1st of a pair
 						first = FALSE;
@@ -2633,11 +2597,11 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 						firststate = g_str_has_suffix (task, _A(119));	//_(on
 						firstlabel = g_strdup (label);
 						firsticon = g_strdup (icon);
-						firsttip = g_strdup (tip); //SOMETIMES FREE THIS
-						firstcmd = g_strdup (arg);//NEVER FREE THIS
+						firsttip = g_strdup (tip);
+						firstcmd = g_strdup (arg);
 						//for constructing an overflow menu, we need the path of
 						//the 1st of the pair
-						firstpath = gtk_tree_model_get_path (model, iter); //NEVER FREE THIS
+						firstpath = gtk_tree_model_get_path (model, iter);
 					}
 					else
 					{	//process 2nd of the pair
@@ -2665,13 +2629,15 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 								data->true_action = g_strdup (arg);
 							}
 						}
+						else
+							g_free (firstcmd);
 
 						//setup and populate extended toggle data
 						E2_ToggleBox *ex = ALLOCATE (E2_ToggleBox);
 						CHECKALLOCATEDWARN (ex, break;)
 						data->boxes = g_list_append (data->boxes, ex);
 						ex->bar_rt = rt;	//remember the bar, for specific cleanups
-						ex->button_style = bstyle;
+						gboolean tipped = e2_option_bool_get_direct (rt->tooltips);
 #ifdef USE_GTK2_12TIPS
 						button = _e2_toolbar_add_button (rt, bstyle, firstlabel,
 							firsticon, NULL, e2_action_pack_runtime (action, hashkey, g_free));
@@ -2681,148 +2647,45 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 #else
 							GTK_TOOL_ITEM (button->parent);
 #endif
-						if (e2_option_bool_get_direct (rt->tooltips))
-						{
-							ex->true_tip = (firststate) ? firsttip : g_strdup (tip);
-							ex->false_tip = (firststate) ? g_strdup (tip) : firsttip;
-							if (firststate)
-							{
-								gtk_tool_item_set_tooltip_text (ex->tool, ex->true_tip);
-								ex->trueactive = TRUE;
-							}
-							else
-							{
-								gtk_tool_item_set_tooltip_text (ex->tool, ex->false_tip);
-								ex->trueactive = FALSE;
-							}
-							ex->tipped = TRUE;
-						}
-						else
-							ex->tipped = FALSE;
+						ex->true_tip = g_strdup ((firststate) ? firsttip : tip);
+						ex->false_tip = g_strdup ((firststate) ? tip : firsttip);
+						ex->tipped = tipped;
+						ex->trueactive = !data->current_state;	//so the tip is set, below
 #else
-						gchar *usetip;
-						if (e2_option_bool_get_direct (rt->tooltips))
-						{
-							usetip = (data->current_state == firststate) ?
-								firsttip : tip;
-						}
-						else
-							usetip = NULL;
+						//in accord with this, the tips are swapped below
 						button = _e2_toolbar_add_button (rt, bstyle, firstlabel,
-							firsticon, usetip, e2_action_pack_runtime (action, hashkey, g_free));
-						if (e2_option_bool_get_direct (rt->tooltips))
-						{
-							ex->tips = gtk_tooltips_data_get (button);
-							if (ex->tips != NULL)
-								ex->tips->tip_private = (data->current_state != firststate) ?
-									firsttip : g_strdup (tip);
-						}
-						else
-							ex->tips = NULL;
-#endif
-						g_free (firstlabel);
-						g_free (firsticon);
-#ifndef USE_GTK2_12TIPS
-						if (usetip == firsttip)
-							g_free (firsttip);
+							firsticon, (data->current_state == firststate) ? tip : firsttip,
+							e2_action_pack_runtime (action, hashkey, g_free));
+						ex->tips = (tipped) ? gtk_tooltips_data_get (button) : NULL;
+						if (ex->tips != NULL)
+							ex->tips->tip_private = g_strdup (
+								(data->current_state == firststate) ? firsttip : tip);
 #endif
 						//setup alternate image, label
 						GtkWidget *btn2 = e2_button_get_full (
 							(bstyle == 1) ? NULL : label,
 							(bstyle == 2) ? NULL : icon,
 							rt->icon_size, NULL, NULL, NULL,
-							(bstyle == 1) ? E2_BUTTON_SHOW_MISSING_ICON : 0);
-						//move image &/| label to the real button
-#ifdef USE_GTK3_14
-						//each button has zero or one child (a box) and (as a GtkBin) is allowed only one
-						GList *firstchildren = gtk_container_get_children (GTK_CONTAINER (button));
-						GList *children = gtk_container_get_children (GTK_CONTAINER (btn2));
-						GtkOrientation way = (e2_option_bool_get_direct (rt->hori)) ?
-							GTK_ORIENTATION_HORIZONTAL:GTK_ORIENTATION_VERTICAL;
-						GtkWidget *holder = gtk_box_new (way, 0);
-						if (firstchildren)
-						{
-							g_object_ref (G_OBJECT (firstchildren->data));
-							gtk_container_remove (GTK_CONTAINER(button), (GtkWidget*)firstchildren->data);
-							gtk_container_add (GTK_CONTAINER(holder), (GtkWidget*)firstchildren->data);
-							g_object_unref (G_OBJECT (firstchildren->data));
-						}
-						if (children)
-						{
-							g_object_ref (G_OBJECT (children->data));
-							gtk_container_remove (GTK_CONTAINER(btn2), (GtkWidget*)children->data);
-							gtk_container_add (GTK_CONTAINER(holder), (GtkWidget*)children->data);
-							g_object_unref (G_OBJECT (children->data));
-							gtk_widget_show_all ((GtkWidget*)children->data);
-						}
-						gtk_container_add (GTK_CONTAINER(button), holder);
-						gtk_widget_show (holder);
+							(bstyle == 1) ? E2_BUTTON_SHOW_MISSING_ICON : (bstyle == 3) ? E2_BUTTON_ICON_ABOVE_LABEL : 0);
+						//put the whole contents of both into the real button, one of
+						//them will be hidden. Any icon or label may be missing.
+#ifdef USE_GTK3_0
+						GtkWidget *holder = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
 #else
-						//provided that one or both of name, icon != NULL,
-						//button contains alignment which contains a box we want
-						GtkWidget *bbox1 =
-#ifdef USE_GTK2_14
-							gtk_bin_get_child (GTK_BIN (button));
-						bbox1 = gtk_bin_get_child (GTK_BIN (bbox1));
-#else
-							GTK_BIN (GTK_BIN (button)->child)->child;
+						GtkWidget *holder = gtk_hbox_new (FALSE, 0);
 #endif
-						GList *firstchildren = gtk_container_get_children (GTK_CONTAINER (bbox1));
-						GtkWidget *bbox2 =
-#ifdef USE_GTK2_14
-							gtk_bin_get_child (GTK_BIN (btn2));
-						bbox2 = gtk_bin_get_child (GTK_BIN (bbox2));
-#else
-							GTK_BIN (GTK_BIN (btn2)->child)->child;
-#endif
-						GList *children = gtk_container_get_children (GTK_CONTAINER (bbox2));
-						if (children != NULL)
-						{
-							gtk_widget_reparent ((GtkWidget*)children->data, bbox1);
-							gtk_widget_show_all ((GtkWidget*)children->data);
-						}
-#endif //ndef USE_GTK3_14
+						GtkWidget *content1 = _e2_toolbar_move_content (button, holder);
+						GtkWidget *content2 = _e2_toolbar_move_content (btn2, holder);
 						gtk_widget_destroy (btn2);
-						ex->true_image = (ex->button_style == 2 || firstchildren == NULL) ? //there is no icon
-							NULL : firstchildren->data;
-						ex->false_image = (ex->button_style == 2 || children == NULL) ?
-							NULL : children->data;
-						if (ex->button_style == 1) //there is no label
-						{
-							ex->true_label = NULL;
-							ex->false_label = NULL;
-						}
-						else if (ex->button_style == 2) //there is no icon
-						{
-							ex->true_label = firstchildren->data;
-							ex->false_label = children->data;
-						}
-						else
-						{
-							ex->true_label = firstchildren->next->data;
-							ex->false_label = children->next->data;
-						}
+						gtk_container_add (GTK_CONTAINER (button), holder);
+						gtk_widget_show_all (holder);
+						ex->true_content = (firststate) ? content1 : content2;
+						ex->false_content = (firststate) ? content2 : content1;
+						_e2_toolbar_show_state (ex, data->current_state);
 
-						if (!firststate)
-						{
-							GtkWidget *tmp;
-							tmp = ex->true_image;
-							ex->true_image = ex->false_image;
-							ex->false_image = tmp;
-							tmp = ex->true_label;
-							ex->true_label = ex->false_label;
-							ex->false_label = tmp;
-						}
-						//setup initial display
-						if (ex->button_style != 2) //there is an icon
-							gtk_widget_hide ((data->current_state) ?
-								ex->false_image : ex->true_image);
-						if (ex->button_style != 1)	//there is a label
-							gtk_widget_hide ((data->current_state) ?
-								ex->false_label : ex->true_label);
-
-						g_list_free (firstchildren);
-						g_list_free (children);
+						g_free (firstlabel);
+						g_free (firsticon);
+						g_free (firsttip);
 
 						//replicate the normal end-of-switch button data-assigments
 						g_object_set_data (G_OBJECT (button), "bar-runtime", rt);
@@ -2914,6 +2777,14 @@ static void _e2_toolbar_add_items (GtkTreeModel *model,
 		 && action->type != E2_ACTION_TYPE_HOVER)
 			g_free (realarg);
 	} while (gtk_tree_model_iter_next (model, iter));
+	if (!first)
+	{	//the 2nd of a pair of toggles is missing
+		g_free (firstlabel);
+		g_free (firsticon);
+		g_free (firsttip);
+		g_free (firstcmd);
+		gtk_tree_path_free (firstpath);
+	}
 #ifdef FOLDBARS
 	if (rt->has_command_line
 		&& dirline
