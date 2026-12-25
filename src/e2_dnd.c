@@ -760,6 +760,19 @@ typedef struct _E2_MenuWait
 static void _e2_dnd_drag_op_selected_cb (GtkMenuItem *menuitem, E2_MenuWait *w)
 {
 	w->chosen = GTK_WIDGET(menuitem);
+}
+/**
+@brief stop waiting for the drag op menu
+This is the callback for its "selection-done" signal, which is emitted after an
+item was activated, or when the menu is just closed
+
+@param menu UNUSED the menu widget
+@param w wait-data for this callback
+
+@return
+*/
+static void _e2_dnd_drag_op_done_cb (GtkWidget *menu, E2_MenuWait *w)
+{
 	NEEDCLOSEBGL
 	e2_main_loop_quit (w->loopdata);
 	NEEDOPENBGL
@@ -907,16 +920,31 @@ void e2_dnd_drag_data_received_cb (GtkWidget *treeview, GdkDragContext *context,
 				_e2_dnd_drag_op_selected_cb, &wdata);
 			wdata.chosen = item4; //default in case of abort == cancel
 
+			g_signal_connect (G_OBJECT (drag_op_menu), "selection-done",
+				G_CALLBACK (_e2_dnd_drag_op_done_cb), &wdata);
+
 			NEEDCLOSEBGL
 
 #ifdef USE_GTK3_22
-			gtk_menu_popup_at_pointer (GTK_MENU (drag_op_menu), NULL);	
+			GdkRectangle place = { x, y, 1, 1 };
+			gtk_menu_popup_at_rect (GTK_MENU (drag_op_menu),
+				gtk_widget_get_window (treeview), &place,
+				GDK_GRAVITY_SOUTH_EAST, GDK_GRAVITY_NORTH_WEST, NULL);
 #else
 			gtk_menu_popup (GTK_MENU (drag_op_menu), NULL, NULL, NULL, NULL, 0,
 				(guint32) time);
 #endif
 
+			//the menu isn't shown if the pointer can't be grabbed
+#ifdef USE_GTK2_18
+			if (!gtk_widget_get_visible (drag_op_menu))
+#else
+			if (!GTK_WIDGET_VISIBLE (drag_op_menu))
+#endif
+				e2_main_loop_quit (wdata.loopdata);
 			e2_main_loop_run (wdata.loopdata);
+			g_signal_handlers_disconnect_by_func (G_OBJECT (drag_op_menu),
+				_e2_dnd_drag_op_done_cb, &wdata);
 
 			NEEDOPENBGL
 
