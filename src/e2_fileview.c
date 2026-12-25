@@ -4173,15 +4173,17 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 
 		if (view == curr_view)
 		{
-			//run refocus hooklist (BGL open)
+			//run refocus hooklist (BGL closed, that also protects the list)
 #ifdef E2_VFSTMP
 			//CHECKME hook for v-dir
 #else
+			CLOSEBGL
 			e2_hook_list_run (&app.hook_pane_focus_changed, curr_pane);
+			OPENBGL
 #endif
 		}
 
-		//run cd hooklist (BGL open)
+		//run cd hooklist (BGL closed, that also protects the list)
 		if (hook
 #ifdef E2_VFSTMP
 	//CHECKME mkdir dialog for v-dir's
@@ -4194,7 +4196,9 @@ static gpointer _e2_fileview_change_dir (E2_Listman *cddata)
 #ifdef E2_VFSTMP
 			//FIXME hook process for v-dir's
 #else
+			CLOSEBGL
 			e2_hook_list_run (&rt->hook_change_dir, newpath);	//not rt->path if that can be altered in any other thread
+			OPENBGL
 #endif
 		}
 

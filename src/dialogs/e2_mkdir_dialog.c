@@ -544,7 +544,9 @@ static void _e2_mkdirdlg_update_follow_dir (E2_MkdirDialogRuntime *rt, gboolean 
 	if (follow)
 	{
 		g_free (rt->path);
+		LISTS_LOCK
 		rt->path = g_strdup (curr_pane->path);
+		LISTS_UNLOCK
 		_e2_mkdirdlg_update_status (rt);
 #ifdef E2_VFSTMP
 	//CHECKME hooks for non-mounted dirs
@@ -562,7 +564,7 @@ static void _e2_mkdirdlg_update_follow_dir (E2_MkdirDialogRuntime *rt, gboolean 
 }
 /**
 @brief hook function for app.paneX.hook_change_dir
-This is initiated from cd thread, with BGL off/open
+This is initiated from cd thread, with BGL closed
 @param path path of an opened directory, UTF-8 string
 @param rt pointer to dialog's data struct
 @return TRUE
@@ -571,15 +573,13 @@ static gboolean _e2_mkdirdlg_change_dir_hook (gchar *path, E2_MkdirDialogRuntime
 {
 	g_free (rt->path);
 	rt->path = g_strdup (path);
-	CLOSEBGL
 	_e2_mkdirdlg_update_status (rt);
 	_e2_mkdirdlg_update_dialog_size (rt);
-	OPENBGL
 	return TRUE;
 }
 /**
 @brief hook function for app.hook_pane_focus_changed
-This is called with BGL off/open
+This is called with BGL closed
 @param pane_rt data struct for the currenly-focused pane
 @param rt pointer to dialog's data struct
 @return TRUE
@@ -594,10 +594,8 @@ static gboolean _e2_mkdirdlg_change_focus_hook (E2_PaneRuntime *pane_rt, E2_Mkdi
 	rt->path = g_strdup (pane_rt->path);
 	LISTS_UNLOCK
 #endif
-	CLOSEBGL
 	_e2_mkdirdlg_update_status (rt);
 	_e2_mkdirdlg_update_dialog_size (rt);
-	OPENBGL
 	return TRUE;
 }
 /**

@@ -377,9 +377,7 @@ void e2_pane_activate_other (void)
 	 * pane, while preserving focus in command/directory entries or output. */
 	if (gtk_window_get_focus (GTK_WINDOW (app.main_window)) == other_view->treeview)
 		gtk_widget_grab_focus (curr_view->treeview);
-	OPENBGL
 	e2_hook_list_run (&app.hook_pane_focus_changed, tmp);
-	CLOSEBGL
 }
 /**
 @brief decide which pane is relevant, from available resources

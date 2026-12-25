@@ -728,7 +728,7 @@ static void _e2p_unpack_response_decode_cb (GtkDialog *dialog, gint response,
 }
 /**
 @brief hook function for cd in either pane (app.paneX.hook_change_dir)
-This is initiated from a cd thread, and with BGL open/off
+This is initiated from a cd thread, and with BGL closed
 @param path UNUSED path of an opened directory, utf-8 string
 @param data pointer to operation data struct
 @return TRUE always so hook remains active
@@ -761,9 +761,7 @@ static gboolean _e2p_unpack_change_dir_hook (gchar *path, E2P_Unpackdata *data)
 	printd (DEBUG, "ready to cleanup unpack dir");
 
 	//ask user what to do with the unpacked items
-	CLOSEBGL
 	GtkWidget *dialog = e2_dialog_create (NULL, STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2p_unpack_response_decode_cb, data, _("What do you want to do with the unpacked items ?"));
-	OPENBGL
 
 	//re-pack button for types that allow it
 	//we haven't yet decoded which re-pack commands are un-available, so need
@@ -777,12 +775,10 @@ static gboolean _e2p_unpack_change_dir_hook (gchar *path, E2P_Unpackdata *data)
 	GtkWidget *button = e2_dialog_add_simple_button (dialog, STOCK_NAME_DELETE,
 		_("_Delete"), E2_RESPONSE_REMOVE);
 
-	CLOSEBGL
 	e2_dialog_setup (dialog, app.main_window);
 	gtk_widget_show_all (dialog);
 	gtk_widget_grab_focus (button);
 	gtk_window_present (GTK_WINDOW (dialog));
-	OPENBGL
 
 	return TRUE; 	//no hook cleanup here
 					//done in response cb, as we need to check both panes and data

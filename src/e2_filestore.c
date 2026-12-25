@@ -343,7 +343,9 @@ So they should check for those races, and respond accordingly.
 */
 static gboolean _e2_filestore_propogate_refresh (ViewInfo *view)
 {
+	CLOSEBGL	//this also protects the list
 	e2_hook_list_run (&view->hook_refresh, view);
+	OPENBGL
 	return FALSE;
 }
 /**

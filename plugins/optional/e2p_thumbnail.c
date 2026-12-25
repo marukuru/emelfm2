@@ -726,7 +726,7 @@ static gboolean _e2p_thumbs_wait_to_refresh (E2_ThumbDialogRuntime *rt)
 }
 /**
 @brief hook function to do a store refresh after filelist for @a view is refreshed
-This is initiated from an idle-callback, so BGL is off
+This is initiated from an idle-callback, with BGL closed
 @param view UNUSED pointer to data struct for refreshed pane
 @param rt pointer to dialog's data struct
 @return TRUE unless the dialog is destroyed already
@@ -753,14 +753,16 @@ static gboolean _e2p_thumbs_refresh_hook (ViewInfo *view,
 	{
 		working = TRUE;
 		printd (DEBUG, "replicating REFRESH of icons liststore");
+		OPENBGL
 		_e2p_thumbs_refresh_store (rt);
+		CLOSEBGL
 		working = FALSE;
 	}
 	return TRUE;
 }
 /**
 @brief hook function for app.paneX.hook_change_dir
-This is initiated from cd thread, with BGL off/open
+This is initiated from cd thread, with BGL closed
 @param newpath UNUSED path of opened directory, utf-8 string
 @param rt pointer to dialog's data struct
 @return TRUE always
@@ -781,7 +783,11 @@ static gboolean _e2p_thumbs_change_dir_hook (gchar *newpath, E2_ThumbDialogRunti
 			rt->timer_id = g_timeout_add (300, (GSourceFunc)_e2p_thumbs_wait_to_refresh, rt);
 	}
 	else
+	{
+		OPENBGL
 		_e2p_thumbs_refresh_store (rt);
+		CLOSEBGL
+	}
 
 	return TRUE;
 }
