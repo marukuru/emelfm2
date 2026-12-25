@@ -59,13 +59,13 @@ void e2_opendir_dialog_create (ViewInfo *view, gchar *startdir, gchar **newdir)
 	if (response == GTK_RESPONSE_OK)
 	{
 		gchar *dir = gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dialog));
-//		if (dir != NULL)
-//		{
+		if (dir != NULL)	//there's no path for e.g. recently-used items
+		{
 			gchar *utf = F_FILENAME_FROM_LOCALE (dir);	//not DISPLAY
 			*newdir = g_strconcat (utf, G_DIR_SEPARATOR_S, NULL);
-			g_free (dir);
 			F_FREE (utf, dir);
-//		}
+			g_free (dir);
+		}
 	}
 	if (GTK_IS_WIDGET (dialog))	//did not close using window-manager close-button
 		gtk_widget_destroy (dialog);
