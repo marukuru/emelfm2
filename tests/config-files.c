@@ -773,6 +773,42 @@ static void check_edits (void)
 	press_key (app.main_window, GDK_F10);
 }
 
+/* Text of any kind is the same after the options were read again, except for line breaks
+ * and what would be confused with a separator or with the level of a row */
+static void check_texts (void)
+{
+	const gchar *texts[][2] = {
+		{"plain", NULL}, {"a|b\\|c||", NULL}, {">more", NULL}, {"#1", NULL}, {"\\n", NULL},
+		{"two\nlines\r\n", "two lines  "}, {"back\\", "back\\ "}, {"\\", "\\ "}, {"\ttab\t", " tab\t"}};
+	GtkTreeModel *model = get_rows ("command-aliases");
+	guint i;
+	gtk_tree_store_clear (GTK_TREE_STORE (model));
+	for (i = 0; i < G_N_ELEMENTS (texts); i++)
+	{
+		GtkTreeIter iter;
+		gtk_tree_store_insert_with_values (GTK_TREE_STORE (model), &iter, NULL, -1,
+			0, texts[i][0], 1, TRUE, 2, texts[i][0], -1);
+	}
+	e2_option_str_set_direct (e2_option_get ("command-xterm"), "two\nbookmarks=<\nlines");
+	e2_option_file_write (NULL);
+	e2_option_refresh (TRUE, TRUE);
+	pump ();
+	model = get_rows ("command-aliases");
+	g_assert_cmpint (gtk_tree_model_iter_n_children (model, NULL), ==, G_N_ELEMENTS (texts));
+	for (i = 0; i < G_N_ELEMENTS (texts); i++)
+	{
+		gchar *row = g_strdup_printf ("%u", i);
+		const gchar *expected = (texts[i][1] != NULL) ? texts[i][1] : texts[i][0];
+		check_cell ("command-aliases", row, 0, expected);
+		/* there's nothing after the last column */
+		gchar *end = g_strdelimit (g_strdup (texts[i][0]), "\n\r", ' ');
+		check_cell ("command-aliases", row, 2, g_strchomp (end));
+		g_free (end);
+		g_free (row);
+	}
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "two bookmarks=< lines");
+}
+
 static void write_config (void)
 {
 	e2_option_file_write (NULL);
@@ -848,6 +884,7 @@ static gboolean tick (gpointer data)
 		{"renewal", check_renewal},
 		{"full", check_full},
 		{"edits", check_edits},
+		{"texts", check_texts},
 		{"keys", check_keys}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;

@@ -2178,7 +2178,10 @@ void e2_option_tree_create_store (E2_OptionSet *set)
 This is a helper fn for backup and config file writing
 Depth is represented by leading tabs
 Columns are separated by '|'
-Any other embedded '|', or an initial '>', is escaped with '\'
+Any other embedded '|', or an initial '>' or '#', is escaped with '\'
+Line breaks can't be represented, so they are replaced by spaces, as is a tab at
+the start of the row. A space is appended to a trailing '\', as that would
+escape the separator.
 c.f. e2_tree_row_to_string() which does not store bools as "true" or "false"
 
 @param set set data structure
@@ -2232,8 +2235,15 @@ gchar *e2_option_tree_row_write_to_string (E2_OptionSet *set,
 
 				if (str_data != NULL)
 				{
-					if (j == 0 && str_data[0] == '>')
-						treerow = g_string_append (treerow, "\\");
+					g_strdelimit (str_data, "\n\r", ' ');
+					if (j == 0)
+					{
+						gchar *s;
+						for (s = str_data; *s == '\t'; s++)
+							*s = ' ';	//not the level of the row
+						if (str_data[0] == '>' || str_data[0] == '#')
+							treerow = g_string_append (treerow, "\\");
+					}
 					if ((str_data[0] != '\0') && ((strchr (str_data, '|')) != NULL))	//if always ascii |, don't need g_utf8_strchr()
 					{
 						gchar **split = g_strsplit (str_data, "|", -1);
@@ -2242,6 +2252,8 @@ gchar *e2_option_tree_row_write_to_string (E2_OptionSet *set,
 						g_strfreev (split);
 					}
 					treerow = g_string_append (treerow, str_data);
+					if (g_str_has_suffix (str_data, "\\") && column->next != NULL)
+						treerow = g_string_append_c (treerow, ' ');
 					g_free (str_data);
 				}
 			}
@@ -2788,7 +2800,7 @@ gboolean e2_option_tree_set_from_array (gchar *name, gchar *f[], gint *index,
 			firstline = FALSE;
 		}
 		//"unescape" the first character if need be
-		if (line[0] == '\\' && line[1] == '>')
+		if (line[0] == '\\' && (line[1] == '>' || line[1] == '#'))
 			line++;
 
 		//strsplit() isn't a great approach because it makes

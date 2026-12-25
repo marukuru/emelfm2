@@ -127,6 +127,7 @@ run('dialogs', current)
 run('menus', current)
 run('renewal', current)
 run('full', current)
+run('texts', current)
 run('keys', current + '''action-search-binding-added=true
 keybindings=<
 general||false||

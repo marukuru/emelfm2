@@ -626,7 +626,8 @@ gboolean e2_option_backup (gchar *name)
 			case E2_OPTION_TYPE_FONT:
 			case E2_OPTION_TYPE_COLOR:
 			case E2_OPTION_TYPE_SEL:
-				saveme = g_strconcat (name, "=", set->sval, NULL);
+				saveme = g_strdelimit (g_strconcat (name, "=", set->sval, NULL),
+					"\n\r", ' ');
 				break;
 /*			case E2_OPTION_TYPE_TREE:
 				saveme = %s=<, option
@@ -883,9 +884,16 @@ void e2_option_file_write (const gchar *utfpath)
 				case E2_OPTION_TYPE_FONT:
 				case E2_OPTION_TYPE_COLOR:
 				case E2_OPTION_TYPE_SEL:
+				{
 					_e2_option_file_write_comment (set->desc, f);
-					if (e2_fs_file_write (f, "%s=%s\n", set->name, set->sval) < 0)
+					//each option has a single line
+					gchar *value = g_strdup ((set->sval != NULL) ? set->sval : "");
+					g_strdelimit (value, "\n\r", ' ');
+					gint res = e2_fs_file_write (f, "%s=%s\n", set->name, value);
+					g_free (value);
+					if (res < 0)
 						goto error_handler;
+				}
 					break;
 				case E2_OPTION_TYPE_TREE:
 					if (e2_fs_file_write (f, "# %s\n%s=<\n",
