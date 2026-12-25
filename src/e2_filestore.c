@@ -819,7 +819,10 @@ gboolean e2_filestore_check_dirty (gpointer userdata)
 
 		pthread_attr_destroy (&attr);
 #else
-		if (app.timers[REFRESHBEGIN_T] > 0)
+		//this may be run by a task-thread, so the timer might be finished before its
+		//id has been stored
+		if (app.timers[REFRESHBEGIN_T] > 0
+			&& g_main_context_find_source_by_id (NULL, app.timers[REFRESHBEGIN_T]) != NULL)
 		{
 			//clear any incomplete refresh request
 #ifdef E2_REFRESH_DEBUG
