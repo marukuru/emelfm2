@@ -21,6 +21,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 
 #ifdef USE_GTK2_10
 #include "e2_print.h"
+#include <string.h>
 
 //#define SIMPLEPRINT
 #ifdef SIMPLEPRINT
@@ -300,37 +301,34 @@ void e2_dialog_print_cb (GtkMenuItem *menuitem, E2_ViewDialogRuntime *rt)
 #ifndef SIMPLEPRINT
 /* multiple of raw line-height to use for 'double' spacing */
 #define SPACING_FACTOR 1.5
-
-#ifndef GTK_PRINT_PAGES_SELECTION
-# define GTK_PRINT_PAGES_SELECTION GTK_PRINT_PAGES_RANGES + 1
-#endif
+/* distance of the page-header above the text */
+#define HEADER_POINTS (10 * 72 / 25.4)
+/* paragraphs to be processed for each "paginate" signal */
+#define PAGINATE_CHUNK 500
 
 typedef struct _PrintData
 {
-	/* printed-file details */
-	GtkWidget *textview;
-	GtkTextBuffer *buf;
-	const gchar *localpath;
+	/* printed-file details. These are copies, as the dialog may be closed, or its
+	   content changed, before the job is finished */
+	gchar *text;		/* all of the text */
+	gsize start;		/* bytes-offset in text of start of selection, or of the cursor */
+	gsize end;			/* bytes-offset in text of end of selection, or same as start */
+	gchar *title;		/* UTF-8 path or name, for page-header */
+	PangoFontDescription *font_desc;
+	gdouble fore[3];	/* inverted colours of the text, red, green, blue 0..1 */
+	gdouble back[3];
 
-	guint16 curr_page;	/* for header - no. of page being/to be printed, 1-based */
-	guint16 n_pages;	/* for header - no. of pages in the print-job,
-							maybe != pages served by GtkPrintOperation  */
-	guint16 page_lines;	/* no. of printable lines between top and bottom margins */
-	guint16 page_last_lines; /* 'forecast' no. of lines to be printed on last page of job */
-	gfloat page_height;	/* points-height of each page of printed text (between top and bottom margins) */
-	gfloat page_width;	/* ditto for width */
-	gfloat line_height;	/* points-height of each un-wrapped line of printed text,
-							includes padding if doublespace is TRUE. Wrapped lines
-							have only 1 padding per layout */
-	GtkPrintPages printpages; /* indicator of which part(s) of document are to be printed */
-	GtkPageSet pageset; /* another indicator of which part(s) of document are to be printed */
-	GArray *range_pages;/* array of guint16 page-numbers for each nomimated page */
-	guint16 rangeindx;	/* 0-based index of page being processed, in page_ranges */
-	guint16 rangecount;	/* no. of pages in page_ranges */
-	guint startline;	/* 1-based count of 1st line of the file to be printed */
-	guint endline;		/* 1-based count of last line to be printed */
-	GtkTextMark *carry_start; /* mark at start of wrapped text carried from a
-								page to the next one */
+	/* the part of the text which is to be printed */
+	const gchar *from;
+	const gchar *to;
+	/* for determination of pages */
+	const gchar *next;	/* start of the next paragraph to process */
+	gdouble top;		/* points-offset of that from the top of the page */
+	GArray *pages;		/* a pointer into text, for start of each page */
+
+	gdouble page_height;/* points-height of each page of printed text (between top and bottom margins) */
+	gdouble page_width;	/* ditto for width */
+	gdouble extra_height; /* points-height added to each paragraph, if doublespace is TRUE */
 	/* cached layouts */
 	PangoLayout *lo_name; /* for file-path, in page-header if any */
 	PangoLayout *lo_pagenum; /* for page-number, in header if any */
@@ -353,15 +351,6 @@ static GtkPrintSettings *print_settings = NULL;
 static GtkPageSetup *page_setup = NULL;
 
 /**
-@brief get an allocated, 0-filled, data struct for a print job
-
-@return pointer to the struct, or NULL
-*/
-static inline PrintData *_e2_print_data_new (void)
-{
-	return ((PrintData *) g_slice_new0 (PrintData));
-}
-/**
 @brief cleanup allocated contents of @a pd, and the struct itself
 
 @param pd data struct for the print job
@@ -370,7 +359,10 @@ static inline PrintData *_e2_print_data_new (void)
 */
 static void _e2_print_data_free (PrintData *pd)
 {
-	if (pd->range_pages) g_array_free (pd->range_pages, TRUE);
+	g_free (pd->text);
+	g_free (pd->title);
+	if (pd->font_desc) pango_font_description_free (pd->font_desc);
+	if (pd->pages) g_array_free (pd->pages, TRUE);
 	if (pd->lo_name) g_object_unref (G_OBJECT (pd->lo_name));
 	if (pd->lo_pagenum) g_object_unref (G_OBJECT (pd->lo_pagenum));
 	if (pd->lo_line) g_object_unref (G_OBJECT (pd->lo_line));
@@ -378,180 +370,94 @@ static void _e2_print_data_free (PrintData *pd)
 }
 /**
 @brief invert @a color
-@param color pointer to colour-data to be inverted
+@param color array with red, green, blue 0..1, to be inverted
 @return
 */
+static void _e2_print_color_invert (gdouble *color)
+{
+	gint i;
+	gdouble mean = (color[0] + color[1] + color[2]) / 3;
+	for (i = 0; i < 3; i++)
+	{
+		if (mean < 0.00005)
+			color[i] = 1.0;
+		else
+			color[i] = MIN (1.0, color[i] * (1.0 - mean) / mean);
+	}
+}
+/**
+@brief get font and colours of the text in @a textview
+
+@param textview the widget
+@param pd data struct for the print job
+
+@return
+*/
+static void _e2_print_get_style (GtkWidget *textview, PrintData *pd)
+{
 #ifdef USE_GTK3_0
-static void _e2_print_color_invert (GdkRGBA *color)
-{
-	gdouble red, green, blue, added;
-
-	red = color->red;
-	green = color->green;
-	blue = color->blue;
-	added = (red + green + blue);
-	if (added < 0.00005)
+	GtkStyleContext *sc = gtk_widget_get_style_context (textview);
+# ifdef USE_GTK3_8
+	gtk_style_context_get (sc, GTK_STATE_FLAG_NORMAL,
+		GTK_STYLE_PROPERTY_FONT, &pd->font_desc, NULL);
+# else
+	pd->font_desc = pango_font_description_copy (
+		gtk_style_context_get_font (sc, GTK_STATE_FLAG_NORMAL));
+# endif
+	GdkRGBA *fore, *back;
+	gtk_style_context_get (sc, GTK_STATE_FLAG_NORMAL,
+		GTK_STYLE_PROPERTY_COLOR, &fore,
+		GTK_STYLE_PROPERTY_BACKGROUND_COLOR, &back,
+		NULL);
+	pd->fore[0] = fore->red;
+	pd->fore[1] = fore->green;
+	pd->fore[2] = fore->blue;
+	if (back->alpha > 0.5)
 	{
-		red = 1.0;
-		green = 1.0;
-		blue = 1.0;
+		pd->back[0] = back->red;
+		pd->back[1] = back->green;
+		pd->back[2] = back->blue;
 	}
-	else
-	{
-		gdouble opposed = 1.0 - (added / 3);
-		red *= opposed;
-		green *= opposed;
-		blue *= opposed;
-	}
-	color->red = red;
-	color->green = green;
-	color->blue = blue;
-}
+	else	//the colour belongs to some other part of the widget, ensure some contrast
+		pd->back[0] = pd->back[1] = pd->back[2] =
+			(pd->fore[0] + pd->fore[1] + pd->fore[2] > 1.5) ? 0.0 : 1.0;
+	gdk_rgba_free (fore);
+	gdk_rgba_free (back);
 #else
-static void _e2_print_color_invert (GDKCOLOR *color)
-{
-	guint16 red, green, blue, added;
-
-	red = color->red;
-	green = color->green;
-	blue = color->blue;
-	added = (red + green + blue) / 3;
-	if (added == 0)
-	{
-		red = 0xffff;
-		green = 0xffff;
-		blue = 0xffff;
-	}
-	else
-	{
-		guint16 opposed = 0xffff - added;
-		red = red * opposed / added;
-		green = green * opposed / added;
-		blue = blue * opposed / added;
-	}
-	color->red = red;
-	color->green = green;
-	color->blue = blue;
-}
+	GtkStyle *style = gtk_widget_get_style (textview);
+	pd->font_desc = pango_font_description_copy (style->font_desc);
+	GdkColor c = style->text[GTK_STATE_NORMAL];
+	pd->fore[0] = c.red / 65535.0;
+	pd->fore[1] = c.green / 65535.0;
+	pd->fore[2] = c.blue / 65535.0;
+	c = style->base[GTK_STATE_NORMAL];
+	pd->back[0] = c.red / 65535.0;
+	pd->back[1] = c.green / 65535.0;
+	pd->back[2] = c.blue / 65535.0;
 #endif
+	_e2_print_color_invert (pd->fore);
+	_e2_print_color_invert (pd->back);
+}
 /**
-@brief helper for _e2_print_begin_cb()
-Sets pd->startline, pd->endline, pd->page_last_lines, according to pd->blocktype
+@brief set text of the layout for the next paragraph
 
 @param pd data struct for the print job
+@param start start of the paragraph, or of the remainder of a wrapped one
+@param limit where to stop, if the paragraph doesn't end before that
 
-@return the no. of lines to be printed for the job
+@return the start of the following paragraph, may be > @a limit
 */
-static gint _e2_print_set_lines (PrintData *pd)
+static const gchar *_e2_print_set_paragraph (PrintData *pd, const gchar *start,
+	const gchar *limit)
 {
-	switch (pd->printpages)
-	{
-		case GTK_PRINT_PAGES_ALL:
-//			pd->rangeindx = 0;
-//			pd->rangecount = 1;
-			pd->startline = 1;
-			pd->endline = gtk_text_buffer_get_line_count (pd->buf);
-			pd->page_last_lines = pd->endline % pd->page_lines;
-			return pd->endline;
-
-		case GTK_PRINT_PAGES_RANGES:
-//UPSTREAM	pd->rangeindx = 0;
-//UPSTREAM	pd->rangecount = ?;
-			pd->startline = 1;
-			pd->endline = gtk_text_buffer_get_line_count (pd->buf);
-			pd->page_last_lines = pd->page_lines; /* whole page(s), last page is full */
-			return pd->endline;
-
-		case GTK_PRINT_PAGES_CURRENT:
-		{
-//			pd->rangeindx = 0;
-//			pd->rangecount = 1;
-			GtkTextMark *current = gtk_text_buffer_get_insert (pd->buf);
-			GtkTextIter iter;
-			gtk_text_buffer_get_iter_at_mark (pd->buf, &iter, current);
-			gint line = gtk_text_iter_get_line (&iter);
-			gint last = gtk_text_buffer_get_line_count (pd->buf);
-
-			line = (line - 1) / pd->page_lines * pd->page_lines;
-			if (line + pd->page_lines <= last)
-			{
-				pd->startline = line + 1;
-				pd->endline = line + pd->page_lines;
-			}
-			else
-			{
-				pd->startline = last - pd->page_lines + 1;
-				if (pd->startline < 1)
-					pd->startline = 1;
-				pd->endline = last;
-			}
-			pd->page_last_lines = pd->endline - pd->startline + 1;
-			return pd->page_last_lines;
-		}
-
-		case GTK_PRINT_PAGES_SELECTION:
-		{
-			GtkTextIter start, end;
-			if (gtk_text_buffer_get_selection_bounds (pd->buf, &start, &end))
-			{
-				pd->startline = gtk_text_iter_get_line (&start);
-				pd->endline = gtk_text_iter_get_line (&end);
-				gint n_lines = pd->endline - pd->startline + 1;
-				pd->page_last_lines = n_lines % pd->page_lines;
-				return n_lines;
-			}
-			else
-				return 0;
-		}
-
-		default:
-			return 0;	/* error signal */
-	}
-}
-
-static gint space_width;
-/**
-@brief set 'raw' pd->line_height i.e. no allowance for double-spacing
-
-@param context print context for the operation
-@param pd data struct for the print job
-
-@return
-*/
-static void _e2_print_set_line_height (GtkPrintContext *context, PrintData *pd)
-{
-	gint space_height;
-
-	pango_layout_set_text (pd->lo_line, " ", 1);
-	pango_layout_get_size (pd->lo_line, &space_width, &space_height);  //in device units (points) * PANGO_SCALE
-	printd (DEBUG, "Space width %5.3f", (gfloat)space_width / PANGO_SCALE);
-	pd->line_height = (gfloat)space_height / PANGO_SCALE;
-}
-/**
-@brief get points-width of a ' ' character
-Must be called after _e2_print_set_line_height()
-
-@return the width
-*/
-static inline gfloat _e2_print_get_space_width (void)
-{
-	return ((gfloat)space_width / PANGO_SCALE);
-}
-/**
-@brief comparison function for sorting pages specified for a range-job
-
-@param a pointer to a page number in array
-@param b pointer to a page number in array
-
-@return <0, 0 or >0 according to whether the page for @a a is <, = or > the page for @a b
-*/
-static gint _e2_print_range_pages_compare (gconstpointer a, gconstpointer b)
-{
-	guint16 pa, pb;
-
-	pa = *((guint16*)a);
-	pb = *((guint16*)b);
-	return (pa - pb);
+	const gchar *end = memchr (start, '\n', limit - start);
+	const gchar *next = (end == NULL) ? limit + 1 : end + 1;
+	if (end == NULL)
+		end = limit;
+	else if (end > start && *(end - 1) == '\r')
+		end--;
+	pango_layout_set_text (pd->lo_line, start, end - start);
+	return next;
 }
 /**
 @brief "create-custom-widget" signal callback on @a po
@@ -641,7 +547,7 @@ static void _e2_print_apply_extras_cb (GtkPrintOperation *po,
 }
 /**
 @brief callback for "begin-print" signal on @a po
-Setup printing generally, plus some specifics for the first page to be printed
+Setup printing generally. The pages are determined later
 
 @param po the print operation data
 @param context print context for the job
@@ -652,282 +558,141 @@ Setup printing generally, plus some specifics for the first page to be printed
 static void _e2_print_begin_cb (GtkPrintOperation *po, GtkPrintContext *context,
 	PrintData *pd)
 {
-	GtkPrintSettings *current_settings;
-	guint n_lines;
-	gint served_pages, i;
-
-	if (gtk_text_buffer_get_line_count (pd->buf) == 0)
+	pd->from = pd->text;
+	pd->to = pd->text + strlen (pd->text);
+	GtkPrintSettings *current_settings = gtk_print_operation_get_print_settings (po);
+	if (current_settings != NULL && pd->start != pd->end
+		&& gtk_print_settings_get_print_pages (current_settings) == GTK_PRINT_PAGES_SELECTION)
 	{
-		gtk_print_operation_cancel (po); /* file is empty */
-		return;
+		pd->from = pd->text + pd->start;
+		pd->to = pd->text + pd->end;
 	}
+	//the end of the last line isn't the start of another one
+	if (pd->to > pd->from && *(pd->to - 1) == '\n')
+		pd->to--;
 
 	NEEDCLOSEBGL
 	PangoAttrList *attrs = pango_attr_list_new ();
-#ifdef USE_GTK3_0
-	GtkStyleContext *sc = gtk_widget_get_style_context (pd->textview);
-# ifdef USE_GTK3_8
-	const PangoFontDescription *font_desc;
-	gtk_style_context_get (sc, GTK_STATE_FLAG_NORMAL,
-		GTK_STYLE_PROPERTY_FONT, &font_desc, NULL);
-# else
-	const PangoFontDescription *font_desc = gtk_style_context_get_font (sc,
-		GTK_STATE_NORMAL);
-# endif
-#else
-	PangoFontDescription *font_desc = gtk_widget_get_style (pd->textview)->font_desc;
-#endif
-	const gchar *family = pango_font_description_get_family (font_desc);
-	PangoAttribute *at = pango_attr_family_new (family);
-	pango_attr_list_insert (attrs, at);
-	gint count = pango_font_description_get_size (font_desc);
-	if (!pango_font_description_get_size_is_absolute (font_desc))
-	{
-		gdouble dpi = gtk_print_context_get_dpi_y (context);
-		count = count * 72 / dpi; //now in points
-	}
-//	printd (DEBUG, "%s %d font used for printing", family, count / PANGO_SCALE);
-	at = pango_attr_size_new (count);
-	pango_attr_list_insert (attrs, at);
+	pango_attr_list_insert (attrs, pango_attr_font_desc_new (pd->font_desc));
 	if (printinvert)
 	{
-#ifdef USE_GTK3_0
-		GdkRGBA *fore, *back;
-		gtk_style_context_get (sc, GTK_STATE_NORMAL,
-			GTK_STYLE_PROPERTY_COLOR, &fore,
-			GTK_STYLE_PROPERTY_BACKGROUND_COLOR, &back,
-			NULL);
-		_e2_print_color_invert (fore);
-		at = pango_attr_foreground_new ((guint16)(65535 * fore->red),
-			(guint16)(65535 * fore->green), (guint16)(65535 * fore->blue));
-		pango_attr_list_insert (attrs, at);
-		gdk_rgba_free (fore);
-		_e2_print_color_invert (back);
-		at = pango_attr_background_new ((guint16)(65535 * back->red),
-			(guint16)(65535 * back->green), (guint16)(65535 * back->blue));
-		pango_attr_list_insert (attrs, at);
-		gdk_rgba_free (back);
-#else
-		GtkStyle *style = gtk_rc_get_style (pd->textview);
-		GdkColor c = style->text[GTK_STATE_NORMAL];
-		_e2_print_color_invert (&c);
-		at = pango_attr_foreground_new (c.red, c.green, c.blue);
-		pango_attr_list_insert (attrs, at);
-
-		c = style->bg[GTK_STATE_NORMAL];
-		_e2_print_color_invert (&c);
-		at = pango_attr_background_new (c.red, c.green, c.blue);
-		pango_attr_list_insert (attrs, at);
-#endif
+		pango_attr_list_insert (attrs, pango_attr_foreground_new (
+			(guint16)(65535 * pd->fore[0]), (guint16)(65535 * pd->fore[1]),
+			(guint16)(65535 * pd->fore[2])));
+		pango_attr_list_insert (attrs, pango_attr_background_new (
+			(guint16)(65535 * pd->back[0]), (guint16)(65535 * pd->back[1]),
+			(guint16)(65535 * pd->back[2])));
 	}
+
+	pd->page_height = gtk_print_context_get_height (context); //in points
+	pd->page_width = gtk_print_context_get_width (context); //in points
 
 	/* layout for each line of printed text */
 	pd->lo_line = gtk_print_context_create_pango_layout (context);
 	pango_layout_set_attributes (pd->lo_line, attrs);
-	pango_attr_list_unref (attrs);
-//	pango_layout_set_spacing (pd->lo_line, 0); probably default (pango code not explicit)
-//	pango_layout_set_alignment (pd->lo_line, PANGO_ALIGN_LEFT); default
 	pango_layout_set_auto_dir (pd->lo_line, FALSE);
+	pango_layout_set_width (pd->lo_line, pd->page_width * PANGO_SCALE);
 	if (wraplines)
-	{
 		pango_layout_set_wrap (pd->lo_line, PANGO_WRAP_WORD_CHAR); //default is WORD
-//		pango_layout_set_ellipsize (pd->lo_line, (pd->wraplines), PANGO_ELLIPSIZE_NONE); //default
-	}
 	else
-	{
-		pango_layout_set_wrap (pd->lo_line, PANGO_WRAP_CHAR);
 		pango_layout_set_ellipsize (pd->lo_line, PANGO_ELLIPSIZE_END);
-	}
 
-	_e2_print_set_line_height (context, pd);
+	gint space_width, space_height, i;
+	pango_layout_set_text (pd->lo_line, " ", 1);
+	pango_layout_get_size (pd->lo_line, &space_width, &space_height);
+	pd->extra_height = (doublespace) ?
+		(gdouble) space_height / PANGO_SCALE * (SPACING_FACTOR - 1) : 0.0;
 
-	gint tabcount = 80/tabsize;
-	PangoTabArray *tabs = pango_tab_array_new (tabcount, TRUE); //positions in pixels
-	/* populate tab positions for tabsize spaces per tab */
-	gfloat tab_points = _e2_print_get_space_width ();
-	for (i = 1; i <= tabcount; i++)
-	{
-		gint location;
-		location = tabsize * tab_points * i; /* NOTE no PANGO_SCALE! */
-		pango_tab_array_set_tab (tabs, i, PANGO_TAB_LEFT, location);
-	}
+	/* populate tab positions for tabsize spaces per tab, any others have the same distance */
+	gint tabcount = 80 / tabsize;
+	PangoTabArray *tabs = pango_tab_array_new (tabcount, FALSE);
+	for (i = 0; i < tabcount; i++)
+		pango_tab_array_set_tab (tabs, i, PANGO_TAB_LEFT, tabsize * space_width * (i + 1));
 	pango_layout_set_tabs (pd->lo_line, tabs);
 	pango_tab_array_free (tabs);
 
-	pd->page_height = gtk_print_context_get_height (context); //in pixels (or device-units = points?)
-	pd->page_width = gtk_print_context_get_width (context); //in pixels (or device-units = points?)
-
-	if (doublespace)
-		pd->page_lines = pd->page_height / pd->line_height / SPACING_FACTOR;
-	else
-		pd->page_lines = pd->page_height / pd->line_height; //assuming no wrapping
-	pd->page_lines++; //TODO explain this!!
-
-	current_settings = gtk_print_operation_get_print_settings (po);
-	pd->printpages = gtk_print_settings_get_print_pages (current_settings);
-	if (pd->printpages == GTK_PRINT_PAGES_CURRENT)
-		pd->pageset = GTK_PAGE_SET_ALL;
-	else
-#ifdef USE_GTK2_18
-		pd->pageset = gtk_print_settings_get_page_set (current_settings);
-#else
-	{
-		if (gtk_text_buffer_get_has_selection (pd->buf))
-			pd->pageset = GTK_PRINT_PAGES_SELECTION;
-		else
-			pd->pageset = gtk_print_settings_get_page_set (current_settings);
-	}
-#endif
-
-	switch (pd->printpages)
-	{
-//	case GTK_PRINT_PAGES_ALL:
-	default:
-		n_lines = _e2_print_set_lines (pd);
-		pd->n_pages = n_lines / pd->page_lines; /* if wrapping happens, may be increased */
-		if (n_lines % pd->page_lines > 0)
-			pd->n_pages++;
-		break;
-	case GTK_PRINT_PAGES_RANGES:
-	{
-		gint n_ranges;
-		GtkPageRange *ranges;
-		ranges = gtk_print_settings_get_page_ranges (current_settings, &n_ranges);
-		if (n_ranges > 0)
-		{
-			GtkPageRange *this;
-			gint i;
-			guint16 pn;
-
-			pd->range_pages = g_array_sized_new (FALSE, FALSE, sizeof (gint16),
-								n_ranges * 2);
-			for (i = 0, this = ranges; i < n_ranges; i++, this++)
-			{
-				gint j;
-				/* cache the specified pages NOTE: supplied page-numbers are
-					0-based, not 1-base counts that we use */
-				for (j = this->start; j <= this->end; j++)
-				{
-					if (pd->pageset == GTK_PAGE_SET_ALL
-					|| (pd->pageset == GTK_PAGE_SET_ODD && (j&1) == 0)
-					|| (pd->pageset == GTK_PAGE_SET_EVEN && (j&1) > 0))
-					{
-						pn = j+1;
-						g_array_append_vals (pd->range_pages, &pn, 1);
-					}
-				}
-			}
-			g_free (ranges);
-			if (pd->range_pages->len > 0)
-			{
-				/* in case the chosen pages are not in ascending order ... */
-				g_array_sort (pd->range_pages, _e2_print_range_pages_compare);
-				/* chosen-page(s) that are too big are handled when printing page(s)
-				   cuz the no. of pages can grow during printing, due to wrapping */
-				n_lines = _e2_print_set_lines (pd);
-				pd->n_pages = n_lines / pd->page_lines; /* if wrapping happens, may be increased */
-				if (n_lines % pd->page_lines > 0)
-					pd->n_pages++;
-				pd->rangeindx = 0;
-				pd->rangecount = pd->range_pages->len;
-				break;
-			}
-			else
-			{
-				gtk_print_operation_cancel (po);
-				NEEDOPENBGL
-				return;
-			}
-		}
-		else /* some problem with the page-range(s) entered */
-		{
-			gtk_print_operation_cancel (po);
-			NEEDOPENBGL
-			return;
-		}
-	}
-	case GTK_PRINT_PAGES_CURRENT:
-		_e2_print_set_lines (pd); /* just setup parameters */
-		pd->n_pages = 1;
-		break;
-	case GTK_PRINT_PAGES_SELECTION:
-		if (gtk_text_buffer_get_has_selection (pd->buf))
-		{
-			n_lines = _e2_print_set_lines (pd);
-			pd->n_pages = n_lines / pd->page_lines;
-			if (n_lines % pd->page_lines > 0)
-				pd->n_pages++;
-			break;
-		}
-		else
-		{
-			gtk_print_operation_cancel (po);
-			NEEDOPENBGL
-			return;
-		}
-	}
-
-	if (pd->printpages == GTK_PRINT_PAGES_CURRENT)
-		served_pages = 1;
-	else if (pd->printpages == GTK_PRINT_PAGES_RANGES)
-		served_pages = pd->rangecount;
-	else
-	{
-		switch (pd->pageset)
-		{
-		case GTK_PAGE_SET_ODD:
-			served_pages = pd->n_pages / 2;
-			if ((pd->n_pages & 0x1) != 0)
-				served_pages++;
-			break;
-		case GTK_PAGE_SET_EVEN:
-			served_pages = pd->n_pages / 2;
-			break;
-		default:
-			served_pages = pd->n_pages;
-			break;
-		}
-	}
-	gtk_print_operation_set_n_pages (po, served_pages);
-
-	pd->curr_page = 1; /* default start-page for the print job */
 	if (printheader)
 	{
-		gchar *file_path;
-
 		pd->lo_name = gtk_print_context_create_pango_layout (context);
-		pango_layout_set_attributes (pd->lo_name, attrs); //no further unref
+		pango_layout_set_attributes (pd->lo_name, attrs);
 		pango_layout_set_auto_dir (pd->lo_name, FALSE);
+		pango_layout_set_ellipsize (pd->lo_name, PANGO_ELLIPSIZE_START);
+		pango_layout_set_text (pd->lo_name, pd->title, -1);
 
-		file_path = F_FILENAME_FROM_LOCALE (pd->localpath);
-		pango_layout_set_text (pd->lo_name, file_path, -1);
-		F_FREE (file_path, pd->localpath);
-		if (pd->n_pages > 1)
-		{
-			pd->lo_pagenum = gtk_print_context_create_pango_layout (context);
-			pango_layout_set_attributes (pd->lo_pagenum, attrs); //no further unref
-			pango_layout_set_auto_dir (pd->lo_pagenum, FALSE);
-			pango_layout_set_alignment (pd->lo_pagenum, PANGO_ALIGN_RIGHT);
-		}
-		else
-			pd->lo_pagenum = NULL;
+		pd->lo_pagenum = gtk_print_context_create_pango_layout (context);
+		pango_layout_set_attributes (pd->lo_pagenum, attrs);
+		pango_layout_set_auto_dir (pd->lo_pagenum, FALSE);
 	}
-	else
-	{
-		pd->lo_name = NULL;
-		pd->lo_pagenum = NULL;
-	}
+	pango_attr_list_unref (attrs);
+
+	pd->pages = g_array_new (FALSE, FALSE, sizeof (gchar *));
+	g_array_append_val (pd->pages, pd->from);
+	pd->next = pd->from;
+	pd->top = 0.0;
 	NEEDOPENBGL
 }
 /**
-@brief callback for "draw-page" signal on @a po
-Renders a page onto the cairo context obtained from @a context. Expects several
-page-parameters to have been set, in _e2_print_begin_cb() or at the end of a
-previous call to this function
+@brief callback for "paginate" signal on @a po
+Determines where the pages start. This is called repeatedly until it returns TRUE.
 
 @param po the print operation data
+@param context UNUSED print context for the job
+@param pd data struct for the print job
+
+@return TRUE when all pages are known
+*/
+static gboolean _e2_print_paginate_cb (GtkPrintOperation *po,
+	GtkPrintContext *context, PrintData *pd)
+{
+	gint count;
+	NEEDCLOSEBGL
+	for (count = 0; count < PAGINATE_CHUNK && pd->next < pd->to; count++)
+	{
+		const gchar *start = pd->next;
+		pd->next = _e2_print_set_paragraph (pd, start, pd->to);
+		gint lines = pango_layout_get_line_count (pd->lo_line);
+		gint i;
+		for (i = 0; i < lines; i++)
+		{
+#ifdef USE_GTK2_10	//pango 1.16
+			PangoLayoutLine *line = pango_layout_get_line_readonly (pd->lo_line, i);
+#else
+			PangoLayoutLine *line = pango_layout_get_line (pd->lo_line, i);
+#endif
+			PangoRectangle rect;
+			pango_layout_line_get_extents (line, NULL, &rect);
+			gdouble height = (gdouble) rect.height / PANGO_SCALE;
+			if (pd->top > 0.0 && pd->top + height > pd->page_height)
+			{	//there's no more room on this page
+				const gchar *page = start + line->start_index;
+				g_array_append_val (pd->pages, page);
+				pd->top = 0.0;
+			}
+			pd->top += height;
+		}
+		pd->top += pd->extra_height;
+	}
+	NEEDOPENBGL
+	if (pd->next < pd->to)
+		return FALSE;
+
+	//GTK selects the wanted ones of these pages
+	gtk_print_operation_set_n_pages (po, pd->pages->len);
+	const gchar *cursor = pd->text + pd->start;
+	guint current = 0;
+	while (current + 1 < pd->pages->len
+			&& g_array_index (pd->pages, const gchar *, current + 1) <= cursor)
+		current++;
+	gtk_print_operation_set_current_page (po, current);
+	return TRUE;
+}
+/**
+@brief callback for "draw-page" signal on @a po
+Renders a page onto the cairo context obtained from @a context
+
+@param po UNUSED the print operation data
 @param context print context for the operation
-@param page_num 0-based index of pages 'served' by gtk
+@param page_num 0-based index of the page
 @param pd data struct for the print job
 
 @return
@@ -935,236 +700,43 @@ previous call to this function
 static void _e2_print_draw_page_cb (GtkPrintOperation *po,
 	GtkPrintContext *context, gint page_num, PrintData *pd)
 {
-	cairo_t *cr;
-	PangoLayout *layout;
-	gboolean show;
-	gdouble line_top; /* offset (points) of top of next line's layout */
-	guint printed_wraps;
-	guint16 fullpages;
-	gint bufferlineindex;
+	if (page_num < 0 || page_num >= (gint) pd->pages->len)
+		return;
 
 	NEEDCLOSEBGL
-	cr = gtk_print_context_get_cairo_context (context);
-next_page:
-	if (!GTK_IS_TEXT_BUFFER (pd->buf)) //TODO (if relevant) check its selection unchanged
-		gtk_print_operation_cancel (po);
-	/* When printing odd/even/ranged page(s), we render all of the document,
-	   but don't show unwanted pages. Otherwise, it's too complicated to maintain
-	   consistency amont these different page-sets when line-wrapping is enabled
-	*/
-	if (pd->printpages == GTK_PRINT_PAGES_RANGES)
-		show = (pd->curr_page == g_array_index (pd->range_pages, guint16, pd->rangeindx));
-	else if (pd->pageset == GTK_PAGE_SET_ODD)
-		show = ((pd->curr_page & 1) > 0);
-	else if (pd->pageset == GTK_PAGE_SET_EVEN)
-		show = ((pd->curr_page & 1) == 0);
-	else
-		show = TRUE;
-
-	if (show && printheader)
+	cairo_t *cr = gtk_print_context_get_cairo_context (context);
+	if (printheader)
 	{
-		/* print header */
-		cairo_move_to (cr, 0.0, - 10 * 72 / 25.4);	/* left margin, up 10 mm from top of text */
+		gint number_width = 0;
+		if (pd->pages->len > 1)
+		{
+			gchar *page_text = g_strdup_printf ("%d / %u", page_num + 1, pd->pages->len);
+			pango_layout_set_text (pd->lo_pagenum, page_text, -1);
+			g_free (page_text);
+			pango_layout_get_size (pd->lo_pagenum, &number_width, NULL);
+			cairo_move_to (cr, pd->page_width - (gdouble) number_width / PANGO_SCALE,
+				- HEADER_POINTS); //above the top of text
+			pango_cairo_show_layout (cr, pd->lo_pagenum);
+			number_width += 12 * PANGO_SCALE;	//some space between
+		}
+		pango_layout_set_width (pd->lo_name,
+			MAX (0, pd->page_width * PANGO_SCALE - number_width));
+		cairo_move_to (cr, 0.0, - HEADER_POINTS);
 		pango_cairo_show_layout (cr, pd->lo_name);
-
-		if (pd->n_pages > 1)
-		{
-			PangoLayout *layout2 = pd->lo_pagenum;
-			if (layout2 != NULL)
-			{
-				gint layout_width;
-				gchar *page_text = g_strdup_printf ("%d / %d", pd->curr_page, pd->n_pages);
-				pango_layout_set_text (layout2, page_text, -1);
-				g_free (page_text);
-				pango_layout_get_size (layout2, &layout_width, NULL); /* in device-units (points) * PANGO_SCALE */
-				cairo_move_to (cr,
-					pd->page_width - layout_width / PANGO_SCALE, - 10 * 72 / 25.4); /* up 10 mm from top of text */
-				pango_cairo_show_layout (cr, layout2);
-			}
-		}
 	}
 
-	printed_wraps = 0;
-	line_top = 0.0;
-	layout = pd->lo_line;
-	GtkTextIter start, end;
-
-	if (pd->carry_start != NULL)
+	const gchar *next = g_array_index (pd->pages, const gchar *, page_num);
+	const gchar *stop = (page_num + 1 < (gint) pd->pages->len) ?
+		g_array_index (pd->pages, const gchar *, page_num + 1) : pd->to;
+	gdouble top = 0.0;
+	while (next < stop)
 	{
-		/* process previous-page linewrap carry-over */
-		gtk_text_buffer_get_iter_at_mark (pd->buf, &start, pd->carry_start);
-		end = start;
-		gtk_text_iter_forward_to_line_end (&end);
-		gtk_text_buffer_delete_mark (pd->buf, pd->carry_start);
-		pd->carry_start = NULL;
-		bufferlineindex = pd->startline - 1; /* offset end-of-loop increment */
-		goto carry_on;
-	}
-
-	bufferlineindex = pd->startline;
-	do
-	{
-		/* get line-text to be printed */
-		if (pd->printpages == GTK_PRINT_PAGES_SELECTION)
-		{
-			if (bufferlineindex == pd->startline)
-			{
-				gtk_text_buffer_get_selection_bounds (pd->buf, &start, NULL);
-				end = start;
-				gtk_text_iter_forward_to_line_end (&end);
-			}
-			else if (bufferlineindex == pd->endline)
-			{
-				gtk_text_buffer_get_iter_at_line (pd->buf, &start, bufferlineindex-1);
-				gtk_text_buffer_get_selection_bounds (pd->buf, NULL, &end);
-			}
-			else
-			{
-				gtk_text_buffer_get_iter_at_line (pd->buf, &start, bufferlineindex-1);
-				end = start;
-				gtk_text_iter_forward_to_line_end (&end);
-			}
-		}
-		else
-		{
-			gtk_text_buffer_get_iter_at_line (pd->buf, &start, bufferlineindex-1);
-			end = start;
-			gtk_text_iter_forward_to_line_end (&end);
-		}
-carry_on:
-		if (gtk_text_iter_compare (&start, &end) < 0)
-		{
-			gchar *linetext = gtk_text_buffer_get_text (pd->buf, &start, &end, FALSE);
-			pango_layout_set_text (layout, linetext, -1);
-
-			/* must reset width after text applied */
-			pango_layout_set_width (layout, pd->page_width * PANGO_SCALE);
-
-			if (show)
-				cairo_move_to (cr, 0.0, line_top); /* the top-position from last time */
-
-			if (wraplines && pango_layout_is_wrapped (layout))
-			{
-				gint layout_lines, j;
-
-				layout_lines = pango_layout_get_line_count (layout);
-				line_top += pd->line_height; /* we can always print at least 1 line */
-				for (j = 1; j < layout_lines; j++)
-				{
-					if (line_top <= pd->page_height) /* page isn't full yet */
-					{
-						printed_wraps++;
-						line_top += pd->line_height;
-					}
-					else /* page is full before all of layout is printed */
-					{
-						PangoLayoutLine *line = pango_layout_get_line_readonly (layout, j);
-						gint tail_index = line->start_index;
-						pango_layout_set_text (layout, linetext, tail_index);
-						pango_layout_set_width (layout, pd->page_width * PANGO_SCALE);
-						if (show)
-							pango_cairo_show_layout (cr, layout);
-						/* remember what to process at top of next page */
-						gtk_text_iter_set_line_index (&start, tail_index);
-						pd->carry_start = gtk_text_buffer_create_mark (pd->buf,
-							NULL, &start, TRUE);
-						/* at least one extra line to print (any more will be counted as wraps on next page) */
-						pd->page_last_lines++;
-//						printd (DEBUG, "Page-carry, add 1 line to last-page count");
-						break;
-					}
-				}
-				if (show)
-					pango_cairo_show_layout (cr, layout);
-
-				g_free (linetext);
-				bufferlineindex++;
-
-				if (doublespace)
-					line_top += pd->line_height * (SPACING_FACTOR  - 1);
-				if (line_top > pd->page_height) /* not enough room for another line */
-					break;
-			}
-			else /* no wrapping */
-			{
-				if (show)
-					pango_cairo_show_layout (cr, layout);
-				g_free (linetext);
-				goto checkspace2;
-			}
-		}
-		else /* empty line */
-		{
-checkspace2:
-			bufferlineindex++;
-			if (doublespace)
-				line_top += pd->line_height * SPACING_FACTOR;
-			else
-				line_top += pd->line_height;
-			if (line_top >pd->page_height) //page full
-				break;
-		}
-	} while (bufferlineindex < pd->endline); /* end of lines-per-page loop */
-
-	/* line(s) might have been added to this page due to (unflagged) carry from
-		previous page and/or wrap(s) on this page */
-	pd->page_last_lines += printed_wraps;
-	fullpages = pd->page_last_lines / pd->page_lines;
-	if (fullpages > 0)
-	{
-		gint served_pages;
-		pd->n_pages += fullpages;
-		printd (DEBUG, "Bump pages count to %d", pd->n_pages);
-		pd->page_last_lines %= pd->page_lines;
-
-		g_object_get (G_OBJECT (po), "n-pages", &served_pages, NULL);
-		switch (pd->pageset)
-		{
-		case GTK_PAGE_SET_ODD:
-			if ((pd->n_pages & 1) > 0)
-				g_object_set (G_OBJECT (po), "n-pages", served_pages + 1, NULL);
-			break;
-		case GTK_PAGE_SET_EVEN:
-			if ((pd->n_pages & 1) == 0)
-				g_object_set (G_OBJECT (po), "n-pages", served_pages + 1, NULL);
-			break;
-		default:
-			g_object_set (G_OBJECT (po), "n-pages", served_pages + fullpages, NULL);
-			break;
-		}
-	}
-	/* setup for next page (tho' not actually needed for last page) */
-	if (pd->n_pages > 1)
-	{
-		pd->startline = bufferlineindex;
-		pd->curr_page++;
-
-		if (pd->printpages == GTK_PRINT_PAGES_RANGES)
-		{
-			if (!show)
-				goto next_page;
-			else if (pd->rangeindx + 1 < pd->rangecount)
-			{
-				guint16 pn;
-
-				pd->rangeindx++;
-				pn = g_array_index (pd->range_pages, guint16, pd->rangeindx);
-				if (pn > pd->n_pages)
-					/* force end now, or else we may loop infinitely */
-					g_object_set (G_OBJECT (po), "n-pages", page_num + 1, NULL);
-			}
-			else /* finished all chosen pages */
-			{
-				/* force end now, or else we may loop infinitely */
-				g_object_set (G_OBJECT (po), "n-pages", page_num + 1, NULL);
-			}
-		}
-		else if (pd->pageset == GTK_PAGE_SET_ODD
-			  || pd->pageset == GTK_PAGE_SET_EVEN)
-		{
-			if (!show)
-				goto next_page;
-		}
+		gint height;
+		next = _e2_print_set_paragraph (pd, next, stop);
+		cairo_move_to (cr, 0.0, top);
+		pango_cairo_show_layout (cr, pd->lo_line);
+		pango_layout_get_size (pd->lo_line, NULL, &height);
+		top += (gdouble) height / PANGO_SCALE + pd->extra_height;
 	}
 	NEEDOPENBGL
 }
@@ -1212,18 +784,28 @@ void e2_dialog_print_cb (GtkMenuItem *menuitem, E2_ViewDialogRuntime *rt)
 	PrintData *pd;
 	GtkPrintOperation *po;
 	GtkPrintOperationResult res;
-	gchar *base, *utf;
+	gchar *base;
 
-	pd = _e2_print_data_new ();
-#if (CHECKALLOCATEDWARN)
-	CHECKALLOCATEDWARN (pd, return;)
-#else
-	if (pd == NULL) return;
-#endif
-
-	pd->buf = rt->textbuffer;
-	pd->textview = rt->textview;
-	pd->localpath = rt->localpath;
+	NEEDCLOSEBGL
+	pd = g_slice_new0 (PrintData);
+	GtkTextIter start, end, first, last;
+	gchar *before, *selected, *after;
+	//both are at the cursor if nothing is selected
+	gtk_text_buffer_get_selection_bounds (rt->textbuffer, &start, &end);
+	gtk_text_buffer_get_bounds (rt->textbuffer, &first, &last);
+	before = gtk_text_buffer_get_text (rt->textbuffer, &first, &start, FALSE);
+	selected = gtk_text_buffer_get_text (rt->textbuffer, &start, &end, FALSE);
+	after = gtk_text_buffer_get_text (rt->textbuffer, &end, &last, FALSE);
+	pd->start = strlen (before);
+	pd->end = pd->start + strlen (selected);
+	pd->text = g_strconcat (before, selected, after, NULL);
+	g_free (before);
+	g_free (selected);
+	g_free (after);
+	pd->title = F_DISPLAYNAME_FROM_LOCALE (rt->localpath);
+	if (pd->title == rt->localpath)
+		pd->title = g_strdup (pd->title);
+	_e2_print_get_style (rt->textview, pd);
 
 	if (print_settings == NULL)
 		print_settings = gtk_print_settings_new (); //cleaned in e2_print_clear()
@@ -1243,26 +825,22 @@ void e2_dialog_print_cb (GtkMenuItem *menuitem, E2_ViewDialogRuntime *rt)
 //	gtk_print_operation_set_use_full_page (po, gboolean use_full); default FALSE
 	gtk_print_operation_set_current_page (po, 0); /* enable current-page selection */
 
+	gtk_print_operation_set_unit (po, GTK_UNIT_POINTS);
+
+	gboolean has_selection = (pd->start != pd->end);
 #ifdef USE_GTK2_18
 	gtk_print_operation_set_embed_page_setup (po, TRUE);
 	gtk_print_operation_set_support_selection (po, TRUE);
-	gtk_print_operation_set_has_selection (po, TRUE); /* always selectable */
-
-	NEEDCLOSEBGL
-
-	if (gtk_text_buffer_get_has_selection (rt->textbuffer))
-		gtk_print_settings_set_print_pages (print_settings, GTK_PRINT_PAGES_SELECTION);
-#else
-	NEEDCLOSEBGL
-
-	if (gtk_text_buffer_get_has_selection (rt->textbuffer))
-		pd->printpages = GTK_PRINT_PAGES_SELECTION;
+	gtk_print_operation_set_has_selection (po, has_selection);
 #endif
-//	gtk_print_operation_set_unit (po, GTK_UNIT_POINTS); default GTK_UNIT_PIXEL (is actually points, for printing ?)
-	base = g_path_get_basename (rt->localpath);
-	utf = F_FILENAME_FROM_LOCALE (base);
-	gtk_print_operation_set_job_name (po, utf);
-	F_FREE (utf, base);
+	if (has_selection)
+		gtk_print_settings_set_print_pages (print_settings, GTK_PRINT_PAGES_SELECTION);
+	else if (gtk_print_settings_get_print_pages (print_settings) == GTK_PRINT_PAGES_SELECTION)
+		//from a former job
+		gtk_print_settings_set_print_pages (print_settings, GTK_PRINT_PAGES_ALL);
+
+	base = g_path_get_basename (pd->title);
+	gtk_print_operation_set_job_name (po, base);
 	g_free (base);
 
 	gtk_print_operation_set_custom_tab_label (po, _("Preferences"));
@@ -1273,6 +851,8 @@ void e2_dialog_print_cb (GtkMenuItem *menuitem, E2_ViewDialogRuntime *rt)
 		G_CALLBACK (_e2_print_apply_extras_cb), pd);
 	g_signal_connect (G_OBJECT (po), "begin-print",
 		G_CALLBACK (_e2_print_begin_cb), pd);
+	g_signal_connect (G_OBJECT (po), "paginate",
+		G_CALLBACK (_e2_print_paginate_cb), pd);
 	g_signal_connect (G_OBJECT (po), "draw-page",
 		G_CALLBACK (_e2_print_draw_page_cb), pd);
 //	g_signal_connect (G_OBJECT (po), "status-changed",

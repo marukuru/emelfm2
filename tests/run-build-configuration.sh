@@ -75,3 +75,4 @@ tests/run-quick-search.sh
 tests/run-viewer-text.sh
 sh tests/run-viewer-syntax.sh
 tests/run-viewer-ui.sh
+tests/run-print.sh
