@@ -34,6 +34,8 @@ def run(phase, text, directory='config'):
         '-s', 'single-instance=false', '-s', 'session-end-warning=false'], env=env,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     log = result.stdout.decode(errors='replace')
+    # GTK 3 wants to know the event for a menu, but an action doesn't have any
+    log = '\n'.join(line for line in log.split('\n') if 'no trigger event for menu popup' not in line)
     assert result.returncode == 0 and 'CRITICAL' not in log and 'WARNING' not in log, \
         'exit code %d\n%s' % (result.returncode, log)
     assert 'config checks passed: ' + phase in log, log
@@ -114,5 +116,6 @@ one|||/src/foo-0.3.1
 command-aliases=<
 last|true|true''')
 run('import', current)
+run('menus', current)
 print('config file checks passed')
 PY

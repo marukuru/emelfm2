@@ -370,6 +370,30 @@ static void check_import (void)
 	}
 }
 
+static void run_action (guint group, guint member)
+{
+	gchar *name = g_strconcat (_A(group), ".", _A(member), NULL);
+	OPENBGL
+	e2_action_run_simple_from (name, NULL, app.main_window);
+	CLOSEBGL
+	g_free (name);
+}
+
+/* Menus with options still exist for some time after they have been closed */
+static void check_menus (void)
+{
+	run_action (10, 31);	/* another output tab, except with a terminal */
+	run_action (10, 88);	/* its context menu */
+	pump ();
+	run_action (10, 45);	/* remove the tab */
+	pump ();
+	e2_option_sel_set ("output-wrap-mode", 0);
+	g_assert_cmpint (gtk_text_view_get_wrap_mode (app.tab.text), ==, GTK_WRAP_NONE);
+	e2_option_sel_set ("output-wrap-mode", 2);
+	g_assert_cmpint (gtk_text_view_get_wrap_mode (app.tab.text), !=, GTK_WRAP_NONE);
+	e2_option_bool_set ("output-jump-new", !e2_option_bool_get ("output-jump-new"));
+}
+
 static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
@@ -377,7 +401,8 @@ static gboolean tick (gpointer data)
 		{"defaults", check_defaults},
 		{"categories", check_categories},
 		{"update", check_update},
-		{"import", check_import}};
+		{"import", check_import},
+		{"menus", check_menus}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))

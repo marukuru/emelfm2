@@ -1741,6 +1741,10 @@ static void _e2_output_show_context_menu (GtkWidget *textview,
 	gchar *item_name;
 	GtkWidget *item;
 	GtkWidget *menu = e2_menu_get ();
+	//Items use the tab and its textview. A closed menu exists for some more time,
+	//and follows changes of options then, so it mustn't outlive the tab
+	g_signal_connect_object (G_OBJECT (textview), "destroy",
+		G_CALLBACK (gtk_widget_destroy), menu, G_CONNECT_SWAPPED);
 #if defined(E2_TABS_DETACH) && !defined(E2_VTE)
 	if (!rt->detached)
 	{
