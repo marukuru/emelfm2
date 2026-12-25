@@ -801,14 +801,15 @@ static void _e2pc_select_icondir_cb (GtkButton *button, E2P_ConfigData *rt)
 
 	if (response == GTK_RESPONSE_OK)
 	{
-		gchar *local = gtk_file_chooser_get_current_folder (GTK_FILE_CHOOSER (dialog));
-//		if (strlen (local) > 0)
-//		{
+		//the selected folder, which may be different from the one that's shown
+		gchar *local = gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dialog));
+		if (local != NULL)
+		{
 			gchar *opendir = F_FILENAME_FROM_LOCALE (local);
 			gtk_entry_set_text (GTK_ENTRY (rt->icondir_entry), opendir);
 			F_FREE (opendir, local);
-//		}
-		g_free (local);
+			g_free (local);
+		}
 	}
 	gtk_widget_destroy (dialog);
 	NEEDOPENBGL
