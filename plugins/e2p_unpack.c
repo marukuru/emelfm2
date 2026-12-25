@@ -54,8 +54,6 @@ typedef struct _E2P_Unpackdata
 //	guint chdir_id;	//id of timer which checks for whether to ask user what to do
 	guint pack_id;	//id of timer which checks for repack completion
 	E2_UnPackType type; //enum for type of package being processed
-	guint compress_type; //enum for type of tarball compression in .deb package
-	gpointer from;	//widget which initiated the unpack action
 	E2_CDType cd_completed;	//flag set when cd to temp dir is completed
 	gchar *command;	//the pack (and later, unpack) command to be run, UTF-8 string
 	gboolean departing;	//TRUE when the temp dir is waiting to be processed after
@@ -238,36 +236,32 @@ static E2_UnPackType _e2p_unpack_match_type (VPATH *localpath)
 	return thistype;
 }
 /**
-@brief check for, and if found, decompress, instances of a type of compressed file
+@brief check for, and if found, process, instances of a type of file from an archive
 
-Tarballs need to be handled by 2 calls here.
-
-@param ext compressed file extension ".gz" ... ".xz", ".tar" or ""
+@param ext file extension ".gz" ... ".xz", ".tar"
 @param handler command to be run to process each individual item matching @a ext,
  a format with %1$s for the quoted path of the item
 @param from the button, menu item etc which was activated to initiate this action
-@param localpath localised path string of temporary workdir containing
- now-unpacked but still-compressed items (if any) to be processed
+@param workdir UTF-8 path of temporary directory containing now-unpacked but
+ still-compressed items (if any) to be processed
 
-@return 0 on success, command exit-code or glob error-code otherwise
+@return
 */
-static gint _e2p_unpack_decompress_helper (const gchar *ext, const gchar *handler,
-	gpointer from, const gchar *localpath)
+static void _e2p_unpack_decompress_helper (const gchar *ext, const gchar *handler,
+	gpointer from, const gchar *workdir)
 {
-	gint retval;
 	gchar *pattern;
 	gchar base[16];
 	glob_t matches;
 
 	snprintf (base, sizeof(base), "*%s", ext);
-	pattern = g_build_filename (localpath, base, NULL);
+	gchar *local = F_FILENAME_TO_LOCALE (workdir);
+	pattern = g_build_filename (local, base, NULL);
+	F_FREE (local, workdir);
 
-	retval = glob (pattern, GLOB_NOSORT, NULL, &matches);
-	if (retval == 0)
+	if (glob (pattern, GLOB_NOSORT, NULL, &matches) == 0)
 	{
 		size_t i;
-
-		CLOSEBGL
 		for (i = 0; i < matches.gl_pathc; i++)
 		{
 			//the names come from the archive, there might be anything in them
@@ -276,106 +270,39 @@ static gint _e2p_unpack_decompress_helper (const gchar *ext, const gchar *handle
 			gchar *cmd = g_strdup_printf (handler, qp);
 			F_FREE (utf, matches.gl_pathv[i]);
 			g_free (qp);
-			retval = e2_command_run_at (cmd, localpath, E2_COMMAND_RANGE_DEFAULT,
+			gint result = e2_command_run_at (cmd, workdir, E2_COMMAND_RANGE_DEFAULT,
 				from
 #ifdef E2_COMMANDQ
 				, T/F ?
 #endif
 			);
 			g_free (cmd);
-			if (retval != 0)
+			if (result != 0)
 				break;
 		}
-		OPENBGL
 	}
 	g_free (pattern);
 	globfree (&matches);
-
-	return retval;
 }
 /**
-@brief decompress any compressed file(s) in @a localpath
+@brief decompress and unpack any archives which are the content of a package in @a workdir
 
-Assumes BGL open upon arrival. Downstream relies on that.
-Return value is per (now-unused) strings-array row-index, 0 for uncompressed tar
-... 4 for xz i.e. NOT a E2_UnPackType.
+Expects BGL closed, like for any other command
 
 @param from the button, menu item etc which was activated
-@param localpath temporary workdir containing unpacked items
+@param workdir UTF-8 path of temporary directory containing unpacked items
 
-@return enumerator 0... representing 'latest-compression-type' of files processed,
- or -1 upon error
+@return
 */
-static gint _e2p_unpack_decompress (gpointer from, const gchar *localpath)
+static void _e2p_unpack_decompress (gpointer from, const gchar *workdir)
 {
-	gint retval = -1;
-
-#ifdef DEBUG_MESSAGES
-	gchar *output = NULL;
-	e2_fs_get_command_output ("pwd", (gpointer *)&output);
-	printd (DEBUG, "Decompressing unpacked archives in %s", output);
-	g_free (output);
-#endif
 	//cuz decompressions may be in series, the first ones block till done
-	//process all gz's
-	if (_e2p_unpack_decompress_helper (".gz", "|gzip -d %1$s", from, localpath) == 0)
-		retval = 1;
-	//process all bz2's
-	if (_e2p_unpack_decompress_helper (".bz2", "|bzip2 -d %1$s", from, localpath) == 0)
-		retval = 2;
-	//process all lzma's
-	if (_e2p_unpack_decompress_helper (".lzma", "|lzma -d %1$s", from, localpath) == 0)
-		retval = 3;
-	//process all xz's
-	if (_e2p_unpack_decompress_helper (".xz", "|xz -d %1$s", from, localpath) == 0)
-		retval = 4;
-	//prior unpack may be incomplete
-	if (retval != -1)
-	{
-		WAIT_FOR_EVENTS_UNLOCKED_SLOWLY
-	}
+	_e2p_unpack_decompress_helper (".gz", "|gzip -d %1$s", from, workdir);
+	_e2p_unpack_decompress_helper (".bz2", "|bzip2 -d %1$s", from, workdir);
+	_e2p_unpack_decompress_helper (".lzma", "|lzma -d %1$s", from, workdir);
+	_e2p_unpack_decompress_helper (".xz", "|xz -d %1$s", from, workdir);
 	//process all tar's, perhaps created by prior call to helper
-	if (_e2p_unpack_decompress_helper (".tar", "tar -xpf %1$s && rm -f %1$s",
-		from, localpath) == 0 && retval == -1)
-			retval = 0;
-
-#ifdef E2_FAM
-	e2_filestore_request_refresh (curr_view->dir, FALSE);
-//	e2_filestore_request_refresh (other_view->dir, TRUE);
-#else
-	e2_filestore_check_dirty (GINT_TO_POINTER (1));
-#endif
-
-	return retval;
-}
-/**
-@brief timer callback to complete unpacking of some sorts of item
-
-@param data pointer to unpack data struct
-
-@return FALSE (to cancel timer) after processing has been completed
-*/
-static gboolean _e2p_unpack_expand_contents (E2P_Unpackdata *data)
-{
-	if (!g_str_has_prefix (curr_view->dir, data->workdir))
-		return TRUE; //not at unpack dir yet, wait some more
-//	if (0) //TODO check for not ready yet
-//		return TRUE;
-
-	if (data->type == DEB)
-	{
-		data->compress_type = _e2p_unpack_decompress (data->from, data->workdir);
-	}
-	else if (data->type == RPM)
-	{
-		_e2p_unpack_decompress (data->from, data->workdir);
-	}
-
-	CLOSEBGL
-	e2_window_set_cursor (GDK_LEFT_PTR);
-	OPENBGL
-
-	return FALSE;
+	_e2p_unpack_decompress_helper (".tar", "tar -xpf %1$s && rm -f %1$s", from, workdir);
 }
 /**
 @brief timer callback to resume idle checking
@@ -436,46 +363,31 @@ static gboolean _e2p_unpack_delete_dir (E2P_Unpackdata *data)
 //		while (g_source_remove_by_user_data (data)) {}
 	//now we're ready for cleanup
 	e2_filestore_disable_refresh ();
+	gint res = 0;
+	if (data->type == ISO)
+	{
+		//must unmount before dir can be deleted
+		gchar *qp = e2_command_quote_name (data->workdir, '\0');
+		gchar *cmd = e2_utils_strcat ("|umount ", qp);
+		g_free (qp);
+		CLOSEBGL
+		res = e2_command_run_at (cmd, NULL,
+			E2_COMMAND_RANGE_DEFAULT, app.main_window
+#ifdef E2_COMMANDQ
+			, T/F ?
+#endif
+			);
+		OPENBGL
+		g_free (cmd);
+	}
 	gchar *local = F_FILENAME_TO_LOCALE (data->workdir);
 #ifdef E2_VFS
 	VPATH ddata = { local, NULL };	//local unpacking only
-	if (e2_fs_access2 (&ddata E2_ERR_NONE()) == 0)
-	{
-		if (data->type == ISO)
-		{
-			//must unmount before dir can be deleted
-			gchar *qp = e2_command_quote_name (data->workdir, '\0');
-			gchar *cmd = e2_utils_strcat ("umount ", qp);
-			g_free (qp);
-			e2_command_run_at (cmd, NULL,
-				E2_COMMAND_RANGE_DEFAULT, data->from
-#ifdef E2_COMMANDQ
-				, T/F ?
-#endif
-				);
-			g_free (cmd);
-		}
+	if (res == 0 && e2_fs_access2 (&ddata E2_ERR_NONE()) == 0)
 		e2_task_backend_delete (&ddata);
-	}
 #else
-	if (e2_fs_access2 (local E2_ERR_NONE()) == 0)
-	{
-		if (data->type == ISO)
-		{
-			//must unmount before dir can be deleted
-			gchar *qp = e2_command_quote_name (data->workdir, '\0');
-			gchar *cmd = e2_utils_strcat ("umount ", qp);
-			g_free (qp);
-			e2_command_run_at (cmd, NULL,
-				E2_COMMAND_RANGE_DEFAULT, data->from
-#ifdef E2_COMMANDQ
-				, T/F ?
-#endif
-				);
-			g_free (cmd);
-		}
+	if (res == 0 && e2_fs_access2 (local E2_ERR_NONE()) == 0)
 		e2_task_backend_delete (local);
-	}
 #endif
 
 	e2_filestore_enable_refresh ();
@@ -531,7 +443,7 @@ Needed if repack command does not include cleanup
 @brief repack the temp dir
 This is executed inside a callback with BGL closed
 @param data pointer to plugin data
-@param from the dialog where the action was initiated
+@param from widget for messages from the command
 
 @return
 */
@@ -730,7 +642,7 @@ static void _e2p_unpack_response_decode_cb (GtkDialog *dialog, gint response,
 	switch (response)
 	{
 		case E2_RESPONSE_USER1:	//repack the temp dir
-			_e2p_unpack_repack (data, (gpointer)dialog);
+			_e2p_unpack_repack (data, app.main_window);	//the dialog is gone
 			break;
 		case E2_RESPONSE_USER2: //keep the unpacked archive
 			_e2p_unpack_cleanup (data);
@@ -955,17 +867,15 @@ static gboolean _e2p_unpack (gpointer from, E2_ActionRuntime *art)
 		e2_window_set_cursor (GDK_LEFT_PTR);
 		return FALSE;
 	}
-	//now go see it
-	e2_pane_change_dir_literal (NULL, data->workdir);
-
 	if (uptype == DEB || uptype == RPM)
 	{
-		//wait for async cd before finishing de-compression from there
-		data->from = from;
-		g_timeout_add (50, (GSourceFunc)_e2p_unpack_expand_contents, data);
+		//the first step was done when that command returned, now for the content
+		_e2p_unpack_decompress (from, data->workdir);
 	}
-	else
-		e2_window_set_cursor (GDK_LEFT_PTR);
+	e2_window_set_cursor (GDK_LEFT_PTR);
+
+	//now go see it
+	e2_pane_change_dir_literal (NULL, data->workdir);
 
 	//setup to clean when temp dir not open anymore
 	e2_hook_register (&app.pane1.hook_change_dir,

@@ -212,6 +212,31 @@ static void check_incomplete (const gchar *start)
 	}
 }
 
+/* The other pane becomes the active one before everything is unpacked */
+static void check_other_pane (const gchar *start)
+{
+	gchar *name = g_strconcat (g_getenv ("E2_UNPACK_NAME"), ".deb", NULL);
+	gchar *directory;
+	gint result;
+	E2_PaneRuntime *rt = curr_pane;
+	change_dir (curr_pane, start);
+	select_name (name);
+	OPENBGL
+	result = e2_action_run_simple_from ("file.unpack", NULL, curr_view->treeview);
+	CLOSEBGL
+	CHECK (result);
+	e2_pane_activate_other ();
+	WAIT_FOR (!busy (&rt->view) && strstr (rt->view.dir, "-unpack.tmp") != NULL);
+	directory = g_strdup (rt->view.dir);
+	WAIT_FOR (has_file (directory, "data.txt") && has_file (directory, "control.txt"));
+	change_dir (rt, start);
+	answer ("Delete");
+	WAIT_FOR (!g_file_test (directory, G_FILE_TEST_EXISTS));
+	e2_pane_activate_other ();
+	g_free (directory);
+	g_free (name);
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -222,7 +247,8 @@ static gboolean tick (gpointer data)
 	{
 		const gchar *name;
 		void (*run) (const gchar *);
-	} checks[] = {{"archives", check_archives}, {"incomplete", check_incomplete}};
+	} checks[] = {{"archives", check_archives}, {"incomplete", check_incomplete},
+		{"other pane", check_other_pane}};
 	const gchar *wanted = g_getenv ("E2_UNPACK_CHECK");
 	guint i;
 	CLOSEBGL
