@@ -1156,7 +1156,7 @@ gboolean e2_fs_dir_is_native (const gchar *utfpath, gboolean descend)
 	for (member = fusemounts ; member != NULL; member = member->next)
 	{
 		//member->data is utf with no trailing "/"
-		if (g_str_has_prefix (utfpath, (gchar *)member->data))
+		if (e2_fs_mount_is_inside (utfpath, (gchar *)member->data))
 			break;	//path is a descendant of a fuse mountpoint
 	}
 	if (fusemounts != NULL)

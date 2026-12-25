@@ -336,6 +336,7 @@ gboolean e2_fs_mount_is_ejectable (const gchar *utfpath);
 GList *e2_fs_mount_get_mounts_list (void) G_GNUC_MALLOC;	//gboolean permcheck)
 GList *e2_fs_mount_get_mountable_list (void) G_GNUC_MALLOC;	//gboolean permcheck)
 GList *e2_fs_mount_get_fusemounts_list (void) G_GNUC_MALLOC;
+gboolean e2_fs_mount_is_inside (const gchar *path, const gchar *point);
 gboolean e2_fs_mount_is_fusepoint (VPATH *localpath);
 #ifdef E2_FS_MOUNTABLE
 void e2_fs_mount_actions_register (void);

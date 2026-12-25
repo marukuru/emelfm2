@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <grp.h>
 #include <langinfo.h>
+#include <mntent.h>
 #include <pwd.h>
 #include <string.h>
 #include <unistd.h>
@@ -1014,6 +1015,47 @@ static void check_owners (void)
 	g_assert_false (e2_fs_ingroup (statbuf.st_gid));
 }
 
+/* Instead of the real mountpoints */
+static gchar *mount_table;
+
+FILE *setmntent (const char *path, const char *type)
+{
+	static FILE *(*next) (const char *, const char *);
+	if (next == NULL)
+		next = dlsym (RTLD_NEXT, "setmntent");
+	return (mount_table != NULL) ? fmemopen (mount_table, strlen (mount_table), type) : next (path, type);
+}
+
+static void check_mount_paths (void)
+{
+	const struct
+	{
+		const gchar *path, *point;
+		gboolean fuse;
+	} paths[] =
+	{
+		{"/usb", "/usb", FALSE},
+		{"/usb/file", "/usb", FALSE},
+		{"/usb 2/file", "/usb 2", FALSE},
+		{"/usb3/file", "/", FALSE},
+		{"/fuse", "/", TRUE},
+		{"/fuse/directory/", "/", TRUE},
+		{"/fuse2/", "/", FALSE},
+	};
+	guint i;
+	mount_table = "/dev/a / ext4 rw 0 0\n/dev/b /usb ext4 rw 0 0\n/dev/c /usb\\0402 ext4 rw 0 0\n"
+		"remote /fuse fuse rw 0 0\n";
+	for (i = 0; i < G_N_ELEMENTS (paths); i++)
+	{
+		gchar *point = e2_fs_mount_get_enclosing_point (paths[i].path);
+		g_assert_cmpstr (point, ==, paths[i].point);
+		g_free (point);
+		g_assert_true (e2_fs_mount_is_fusepoint ((VPATH *) paths[i].path) == paths[i].fuse);
+		g_assert_true (e2_fs_dir_is_native (paths[i].path, TRUE) != paths[i].fuse);
+	}
+	mount_table = NULL;
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1034,6 +1076,7 @@ static const struct
 	{"dates and periods for filters", check_filter_dates},
 	{"grouped digits of sizes", check_sizes},
 	{"owners and groups", check_owners},
+	{"paths of mountpoints", check_mount_paths},
 };
 
 static gboolean tick (gpointer data)

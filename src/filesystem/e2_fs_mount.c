@@ -109,6 +109,22 @@ Solaris  statvfs() with sys/statvfs.h */
 //				*s = '\0';
 
 /**
+@brief check whether @a path is @a point or something below that
+Both must have the same encoding, @a path may have a trailing separator
+@param path absolute path string
+@param point absolute path string of a mountpoint
+@return TRUE if so
+*/
+gboolean e2_fs_mount_is_inside (const gchar *path, const gchar *point)
+{
+	gsize len = strlen (point);
+	if (strncmp (path, point, len) != 0)
+		return FALSE;
+	//not e.g. /media/usb2 when the point is /media/usb
+	return (path[len] == '\0' || path[len] == G_DIR_SEPARATOR
+		|| (len > 0 && point[len-1] == G_DIR_SEPARATOR));
+}
+/**
 @brief test whether a device should be included in the list of unmountable ones
 @param dev
 @param type
@@ -401,7 +417,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	while ((mounted = getmntent (f)) != NULL)
 	{
 		current_length = strlen (mounted->mnt_dir);
-		if (strncmp (local, mounted->mnt_dir, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted->mnt_dir))
 		{
 			thisdev = mounted->mnt_fsname;
 			if (current_length == local_length //they'll both be 1
@@ -442,7 +458,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	for (i=0; i<count; i++)
 	{
 		current_length = strlen (mounted[i].f_mntonname);
-		if (strncmp (local, mounted[i].f_mntonname, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted[i].f_mntonname))
 		{
 			thisdev = mounted[i].f_mntfromname;
 			if (current_length == local_length //they'll both be 1
@@ -485,7 +501,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	while ((result = getmntent (f, &mounted)) == 0)
 	{
 		current_length = strlen (mounted.mnt_mountp);
-		if (strncmp (local, mounted.mnt_mountp, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted.mnt_mountp))
 		{
 			thisdev = mounted.mnt_special;
 			if (current_length == local_length //they'll both be 1
@@ -529,7 +545,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	while ((mounted = getmntent (f)) != NULL)
 	{
 		current_length = strlen (mounted->mnt_dir);
-		if (strncmp (local, mounted->mnt_dir, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted->mnt_dir))
 		{
 			thisdev = mounted->mnt_fsname;
 			if (current_length == local_length //they'll both be 1
@@ -572,7 +588,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	while ((result = getmntent (f, &mounted)) == 0)
 	{
 		current_length = strlen (mounted.f_mntonname);
-		if (strncmp (local, mounted.f_mntonname, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted.f_mntonname))
 		{
 			thisdev = mounted.f_mntfromname;
 			if (current_length == local_length //they'll both be 1
@@ -616,7 +632,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	while ((mounted = getmntent (f)) != NULL)
 	{
 		current_length = strlen (mounted->mnt_dir);
-		if (strncmp (local, mounted->mnt_dir, current_length) == 0)
+		if (e2_fs_mount_is_inside (local, mounted->mnt_dir))
 		{
 			thisdev = mounted->mnt_fsname;
 			if (current_length == local_length //they'll both be 1
@@ -734,7 +750,7 @@ gboolean e2_fs_mount_is_fusepoint (VPATH *localpath)
 	while ((mounted = getmntent (f)) != NULL)
 	{
 		if (!strcmp (mounted->mnt_type, "fuse")
-			&& g_str_has_prefix (VPCSTR (localpath), mounted->mnt_dir))
+			&& e2_fs_mount_is_inside (VPCSTR (localpath), mounted->mnt_dir))
 		{
 			retval = TRUE;
 			break;
@@ -750,7 +766,7 @@ gboolean e2_fs_mount_is_fusepoint (VPATH *localpath)
 	for (i=0; i<count; i++)
 	{
 		if (!strcmp (mounted[i].f_fstypename, "fuse")
-			&& g_str_has_prefix (VPCSTR (localpath), mounted[i].f_mntonname))
+			&& e2_fs_mount_is_inside (VPCSTR (localpath), mounted[i].f_mntonname))
 		{
 			retval = TRUE;
 			break;
@@ -1151,7 +1167,7 @@ gchar *e2_fs_mount_get_enclosing_point (const gchar *localpath)
 		for (member = mounts; member != NULL; member = member->next)
 		{
 			gchar *s = (gchar *)member->data;
-			if (g_str_has_prefix (converted, s))
+			if (e2_fs_mount_is_inside (converted, s))
 			{
 				guint len = 0;	//warning prevention
 				if (thispoint == NULL || tlen <= (len = strlen (s)))

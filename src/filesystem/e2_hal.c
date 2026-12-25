@@ -655,7 +655,7 @@ badexit:
 #ifdef E2_VFSTMP
 	//FIXME dir when not mounted local
 #else
-		&& g_str_has_prefix (curr_view->dir, mountpoint))
+		&& e2_fs_mount_is_inside (curr_view->dir, mountpoint))
 #endif
 	{	//if possible, change CWD out of mountpoint so we don't ourself block the unmount
 		gchar *elsewhere;
@@ -934,7 +934,7 @@ static void _e2_hal_remove_device_cb (LibHalContext *ctx, const gchar *udi)
 #ifdef E2_VFSTMP
 		//FIXME dir when not mounted local
 #else
-					if (g_str_has_prefix (curr_view->dir, mountpoint))
+					if (e2_fs_mount_is_inside (curr_view->dir, mountpoint))
 #endif
 					{
 						found = TRUE;
@@ -952,7 +952,7 @@ static void _e2_hal_remove_device_cb (LibHalContext *ctx, const gchar *udi)
 #ifdef E2_VFSTMP
 		//FIXME dir when not mounted local
 #else
-					if (g_str_has_prefix (other_view->dir, mountpoint))
+					if (e2_fs_mount_is_inside (other_view->dir, mountpoint))
 #endif
 					{
 						if (!found)

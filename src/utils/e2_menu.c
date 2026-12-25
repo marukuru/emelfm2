@@ -1151,7 +1151,7 @@ static void _e2_menu_mount_cb (GtkCheckMenuItem *item, gpointer from)
 #ifdef E2_VFSTMP
 	//FIXME dir when not mounted local
 #else
-		&& g_str_has_prefix (curr_view->dir, mpoint))
+		&& e2_fs_mount_is_inside (curr_view->dir, mpoint))
 #endif
 	{	//if possible, change CWD out of mountpoint so we don't ourself block the unmount
 		gchar *s = strrchr (mpoint, G_DIR_SEPARATOR);	//assumes no trailer on mountpoint string

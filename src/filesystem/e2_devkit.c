@@ -957,7 +957,7 @@ static void _e2_devkit_skipaway (const gchar *mountpoint)
 	{
 		if (s > elsewhere) //keep the root dir
 			*s = '\0';
-		if (!g_str_has_prefix (elsewhere, mountpoint))
+		if (!e2_fs_mount_is_inside (elsewhere, mountpoint))
 		{
 			e2_fs_get_valid_path (&elsewhere, TRUE E2_ERR_NONE());
 			e2_pane_change_dir (NULL, elsewhere);
@@ -1009,7 +1009,7 @@ static gboolean _e2_devkit_unmount_volume (DevicesSession *sessionptr, DeviceDat
 # ifdef E2_VFSTMP
 		//FIXME dir when not mounted local
 # endif
-		if (g_str_has_prefix (curr_view->dir, mountpoint))
+		if (e2_fs_mount_is_inside (curr_view->dir, mountpoint))
 		{
 			_e2_devkit_skipaway (mountpoint);
 			moved = TRUE;
@@ -1033,7 +1033,7 @@ static gboolean _e2_devkit_unmount_volume (DevicesSession *sessionptr, DeviceDat
 #ifdef E2_VFSTMP
 			//FIXME dir when not mounted local
 #endif
-			if (g_str_has_prefix (curr_view->dir, mountpoint))
+			if (e2_fs_mount_is_inside (curr_view->dir, mountpoint))
 			{
 				_e2_devkit_skipaway (mountpoint);
 				F_FREE (mountpoint, device->props.device_mount_path);
