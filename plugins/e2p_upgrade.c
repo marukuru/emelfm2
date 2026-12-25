@@ -73,7 +73,6 @@ static void _e2p_upgrade_reload (gboolean read)
 	}
 	e2_option_clear_data ();	//clear current option values
 	e2_option_default_register ();//install defaults
-	e2_option_date_style (); //customise date-format option
 	if (read)
 		e2_option_file_read (NULL);
 }
@@ -225,7 +224,6 @@ static gboolean _e2p_upgrade_too_old (const gchar *localcfg)
 		}
 		e2_option_clear_data ();
 		e2_option_default_register ();
-		e2_option_date_style (); //customise date-format option
 		return TRUE;
 	}
 	return FALSE;

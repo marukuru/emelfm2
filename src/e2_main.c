@@ -777,7 +777,6 @@ WARNING(GTK 3.6 deprecates use of an application-specific display mutex. No reas
 
 		if (confile_ok)
 		{
-			e2_option_date_style (); //customise date-format option
 			//ASAP after config settled
 			if (strcmp (app.cfgfile_version, VERSION RELEASE) < 0)
 			{
@@ -804,6 +803,7 @@ WARNING(GTK 3.6 deprecates use of an application-specific display mutex. No reas
 	gchar **values = e2_list_to_strv (e2_cl_options.option_overrides);
 	e2_option_read_array (values);
 	g_free (values); //strings remain owned by e2_cl_options.option_overrides
+	e2_option_date_style (); //customise date-format option
 	if (!e2_single_instance_start ())
 		return EXIT_SUCCESS;
 	e2_modern_ui_init ();

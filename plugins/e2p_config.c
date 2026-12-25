@@ -561,13 +561,13 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 //			e2_option_clear_data ();
 			//now re-create things, in the same order as at session-start
 //			e2_option_default_register ();
-//			e2_option_date_style (); //customise date-format option
 
 //			if (reload)
 //			{
 //				printd (INFO, "reloading config due to external change");
 //				e2_option_file_read (NULL);
 //			}
+			e2_option_date_style (); //customise date-format option
 
 //			e2_option_tree_install_defaults ();
 

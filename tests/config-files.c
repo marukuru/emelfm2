@@ -112,11 +112,19 @@ static void check_truncated (void)
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "before-tree");
 }
 
+static void check_date (gboolean advanced, gint format)
+{
+	g_assert_cmpint (e2_option_bool_get ("advanced-config"), ==, advanced);
+	g_assert_cmpint (e2_option_sel_get ("date-string"), ==, format);
+}
+
 /* A file of an older version */
 static void check_update (void)
 {
 	const gint icons[] = {1};
 	gchar *text;
+	check_date (TRUE, 5);
+	g_assert_cmpstr (e2_option_str_get ("custom-date-format"), ==, "%Y");
 	g_assert_cmpstr (app.cfgfile_version, ==, VERSION RELEASE);
 	g_assert_cmpstr (e2_option_str_get ("usage-help-doc"), ==, "/usr/share/doc/emelfm2-" VERSION "/USAGE");
 	/* these aren't versions or icons of this program */
@@ -230,10 +238,12 @@ static void check_all (void)
 	/* the dialog is part of this one, which isn't wanted any more */
 	g_assert_null (e2_plugins_get_installed ("config" VERSION));
 	g_assert_nonnull (e2_plugins_get_installed ("du" VERSION));
+	check_date (TRUE, 5);
 }
 
 static void check_groups (void)
 {
+	check_date (FALSE, 1);
 	check_bookmarks (UPDATED_BOOKMARKS);
 	check_aliases ("mine|true\n");
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "mine");
@@ -243,6 +253,7 @@ static void check_groups (void)
 
 static void check_nongroups (void)
 {
+	check_date (TRUE, 5);
 	check_bookmarks ("mine|/mine\n");
 	check_aliases ("mine|true\n");
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "imported");
@@ -251,6 +262,7 @@ static void check_nongroups (void)
 
 static void check_nothing (void)
 {
+	check_date (FALSE, 1);
 	check_bookmarks ("mine|/mine\n");
 	check_aliases ("mine|true\n");
 	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "mine");
@@ -288,6 +300,8 @@ static void set_mine (void)
 	g_free (du);
 	e2_plugins_load_configured ();
 	e2_option_str_set_direct (e2_option_get_simple ("command-xterm"), "mine");
+	e2_option_bool_set ("advanced-config", FALSE);
+	e2_option_sel_set ("date-string", 1);
 	gtk_text_buffer_set_text (app.tab.buffer, "", 0);
 }
 
@@ -368,6 +382,26 @@ static void check_import (void)
 		g_free (path);
 		g_print ("import %u: passed\n", i + 1);
 	}
+}
+
+/* The file is read again, if wanted, when it has been changed elsewhere */
+static void check_reload (void)
+{
+	guint i;
+	check_date (TRUE, 5);
+	for (i = 0; i < 2; i++)
+	{
+		e2_option_refresh (TRUE, TRUE);
+		pump ();
+		check_date (TRUE, 5);
+		g_assert_cmpstr (e2_option_str_get ("custom-date-format"), ==, "%Y");
+	}
+	/* a custom format isn't available in basic mode */
+	e2_option_bool_set ("advanced-config", FALSE);
+	e2_option_refresh (TRUE, TRUE);
+	check_date (FALSE, 4);
+	e2_option_sel_set ("date-string", 5);
+	check_date (FALSE, 4);
 }
 
 static void run_action (guint group, guint member)
@@ -490,6 +524,7 @@ static gboolean tick (gpointer data)
 		{"categories", check_categories},
 		{"update", check_update},
 		{"import", check_import},
+		{"reload", check_reload},
 		{"menus", check_menus},
 		{"renewal", check_renewal}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");

@@ -65,8 +65,12 @@ general||false||
 >
 ''')
 
+date = '''advanced-config=true
+date-string=strftime() format provided below
+custom-date-format=%Y
+'''
 old = '''# emelFM2 (v 0.9.0)
-usage-help-doc=/usr/share/doc/emelfm2-0.9.0/USAGE
+DATEusage-help-doc=/usr/share/doc/emelfm2-0.9.0/USAGE
 command-xterm=imported
 # bookmarks
 bookmarks=<
@@ -97,7 +101,7 @@ general||false||
 \t\t|<Control>r|false|panes.refresh|
 \t\t|<Control>l|false|file.view|
 >
-'''.replace('PLUGINS', plugins)
+'''.replace('PLUGINS', plugins).replace('DATE', date)
 text = run('update', old, 'the "user\'s" $(config)')
 assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
 ancient = '# emelFM2 (v 0.3.9)\ncommand-xterm=imported\n'
@@ -116,6 +120,7 @@ one|||/src/foo-0.3.1
 command-aliases=<
 last|true|true''')
 run('import', current)
+run('reload', current + date)
 run('menus', current)
 run('renewal', current)
 print('config file checks passed')

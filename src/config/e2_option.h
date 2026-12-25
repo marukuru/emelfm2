@@ -103,7 +103,7 @@ typedef struct _E2_OptionTypeExtraInt
 typedef struct _E2_OptionTypeExtraSel
 {
 	gchar **def;
-	gint def_count;
+	gint def_count;	//number of strings in def which can be chosen, maybe not all of them
 } E2_OptionTypeExtraSel;
 
 typedef struct _E2_OptionSet E2_OptionSet;

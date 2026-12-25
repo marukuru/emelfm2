@@ -292,13 +292,14 @@ void e2_option_refresh (gboolean reload, gboolean recreate)
 	e2_option_clear_data ();
 	//now re-create things, in the same order as at session-start
 	e2_option_default_register ();
-	e2_option_date_style (); //customise date-format option
 
 	if (reload)
 	{
 		printd (INFO, "reloading config due to external change");
 		e2_option_file_read (NULL);
 	}
+	e2_option_bool_set ("advanced-config", advanced);
+	e2_option_date_style (); //customise date-format option
 
 	e2_option_tree_install_defaults ();
 	e2_plugins_load_configured (); // load plugins (if any)
@@ -328,7 +329,6 @@ void e2_option_refresh (gboolean reload, gboolean recreate)
 
 	e2_tray_sync ();
 	e2_single_instance_sync ();
-	e2_option_bool_set ("advanced-config", advanced);
 
 	e2_option_enable_config_checks (); //unblock
 }
@@ -750,28 +750,22 @@ void e2_option_clear_data (void)
 	pthread_mutex_unlock (&options_mutex);
 }
 /**
-@brief setup date-format array value
+@brief allow the last choice for the format of dates only in advanced mode
+That's the custom format, whose string can't be seen or changed in basic mode.
+This is needed whenever these options have been read, or the mode has changed.
+The label of the hidden choice remains, for reading config data.
 @return
 */
 void e2_option_date_style (void)
 {
-	//replicate part of e2_option_sel_register()
 	E2_OptionSet *set = e2_option_get_simple ("date-string");
-	gchar **title = &set->ex.sel.def[5];
-	g_free (*title);
-
 	if (e2_option_bool_get ("advanced-config"))
-	{
-		extern const gchar *custom_date_label;
-		*title = g_strdup (custom_date_label);
 		set->ex.sel.def_count = 6;
-	}
 	else
 	{
+		set->ex.sel.def_count = 5;
 		if (e2_option_sel_get_direct (set) == 5)
 			e2_option_sel_set_direct (set, 4); //revert to localised
-		*title = NULL;
-		set->ex.sel.def_count = 5;
 	}
 }
 

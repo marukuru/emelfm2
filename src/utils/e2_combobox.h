@@ -61,7 +61,7 @@ void e2_combobox_prepend_history (GtkWidget *combo, const gchar *newtext,
 	gint limit, gboolean multi);
 void e2_combobox_append_history (GtkWidget *combo, GList *list);
 void e2_combobox_append_history_counted (GtkWidget *combo, guint num, gchar **array);
-void e2_combobox_append_history_strv (GtkWidget *combo, gchar **strv);
+void e2_combobox_append_history_strv (GtkWidget *combo, gchar **strv, guint count);
 gboolean e2_combobox_has_history (GtkComboBox *combo);
 //void e2_combobox_select_last (GtkWidget *combo);
 //gchar *e2_combobox_last_text (GtkComboBox *combo);

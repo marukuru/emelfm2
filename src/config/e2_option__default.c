@@ -38,8 +38,6 @@ The order of registration determines the order of the config dialog
 #include "e2_mousebinding.h"
 #endif
 
-const gchar *custom_date_label = N_("strftime() format provided below");
-gboolean custom_date_label_translated = FALSE;
 
 /**
 @brief setup and register all options, plus a few other initialisation tasks
@@ -304,15 +302,11 @@ void e2_option_default_register (void)
 		_("This is the font used for flle pane text"), "custom-list-font", "Sans 10",//_I( font name
 		E2_OPTION_FLAG_BASIC | E2_OPTION_FLAG_BUILDLISTS);
 
-	if (!custom_date_label_translated)
-	{
-		custom_date_label = _(custom_date_label);
-		custom_date_label_translated = TRUE;
-	}
-	//HACK - custom/last format-string is set to its real value in e2_option_date_style()
+	//the last one is hidden in basic mode, see e2_option_date_style()
 	const gchar *opt_filelist_date_string[] = {_("Default: May 20 09:11"),
 		_("Standard: 20/05/04 09:11"), _("American: 05/20/04 09:11"),
-		"ISO8601: 2004-05-20T09:11", _("LC_TIME locale specified"), custom_date_label, NULL};	//no need to translate ISO string
+		"ISO8601: 2004-05-20T09:11", _("LC_TIME locale specified"),	//no need to translate ISO string
+		_("strftime() format provided below"), NULL};
 	e2_option_sel_register ("date-string", group_name, _("date format"),
 		_("This determines the format of all dates displayed in the panes"),
 			NULL, 0, opt_filelist_date_string,

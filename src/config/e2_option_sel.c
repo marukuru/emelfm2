@@ -117,7 +117,7 @@ void e2_option_sel_add_widget (GtkWidget *dialog, GtkWidget *box,
 	gtk_size_group_add_widget (size_group, label);
 	GtkWidget *combo = e2_combobox_add (hbox, FALSE, E2_PADDING, NULL, NULL, NULL,
 		E2_COMBOBOX_MENU_STYLE);
-	e2_combobox_append_history_strv (combo, set->ex.sel.def);
+	e2_combobox_append_history_strv (combo, set->ex.sel.def, set->ex.sel.def_count);
 	gtk_combo_box_set_active (GTK_COMBO_BOX (combo), set->ival);
 	e2_widget_set_safetip (event, set->tip);
 	set->widget = combo;
@@ -158,8 +158,8 @@ gint e2_option_sel_set_direct (E2_OptionSet *set, gint value)
 {
 	if (value < 0)
 		value = 0;
-	if (value > set->ex.sel.def_count)
-		value = set->ex.sel.def_count;
+	if (value >= set->ex.sel.def_count)
+		value = set->ex.sel.def_count - 1;
 	set->ival = value;
 	set->sval = (gchar *) set->ex.sel.def[value];
 	if (!set->hook_freezed)

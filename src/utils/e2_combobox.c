@@ -685,13 +685,14 @@ This function appends array of strings @a strv to the history of a GtkComboBox.
 NOTE only for boxes created with gtk_combo_box_new_text ()
 @param combo combobox
 @param strv a null-terminated array of utf8 strings
+@param count the maximum number of strings to append
 
 @return
 */
-void e2_combobox_append_history_strv (GtkWidget *combo, gchar **strv)
+void e2_combobox_append_history_strv (GtkWidget *combo, gchar **strv, guint count)
 {
 	guint i;
-	for (i = 0; strv[i] != NULL; i++)
+	for (i = 0; i < count && strv[i] != NULL; i++)
 #ifdef USE_GTK2_24
 		gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), strv[i]);
 #else
