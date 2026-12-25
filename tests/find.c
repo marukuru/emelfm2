@@ -299,6 +299,61 @@ static void expect (const gchar *directory, const gchar *expected)
 	check_lock ();
 }
 
+typedef struct
+{
+	const gchar *options, *text, *expected;
+} Case;
+
+static void run_cases (const gchar *directory, const gchar *page, const Case *cases, guint count)
+{
+	guint i;
+	for (i = 0; i < count; i++)
+	{
+		current = g_strdup_printf ("%s \"%s\" %s", page, cases[i].text, cases[i].options);
+		prepare (directory);
+		set_options (cases[i].options);
+		if (*cases[i].text != '\0')
+			set_text (page, 0, cases[i].text);
+		expect (directory, cases[i].expected);
+	}
+}
+#define RUN(directory, page, cases) run_cases (directory, page, cases, G_N_ELEMENTS (cases))
+
+static void check_names (void)
+{
+	static const Case cases[] =
+	{
+		{"", "foo.txt", "foo.txt|sub/foo.txt"},
+		{"", "*.txt", ".txt|bar.txt|foo.txt|sub/foo.txt"},
+		{"", "b?r.txt", "bar.txt"},
+		{"", "FOO.TXT", ""},
+		{"name/ignore case", "FOO.TXT", "foo.txt|sub/foo.txt"},
+		{"name/ignore case", "F*.TXT", "foo.txt|sub/foo.txt"},
+		{"name/ignore case", "\303\204rger", "\303\204RGER|\303\244rger"},
+		{"name/ignore case", "\303\204*", "\303\204RGER|\303\244rger"},
+		{"name/is like", ".txt", ".txt|bar.txt|foo.txt|sub/foo.txt"},
+		{"name/is like", "ooba", "xfoobarx"},
+		{"name/is like", "repord", "Report.x"},
+		{"name/is like|name/ignore case", "PORT", "Report.x"},
+		{"name/is like", "a[r].t", ""},
+		{"name/is like", "f*.txt", "foo.txt|sub/foo.txt"},
+		{"name/matches this regex", "(foo|bar)\\.txt", "bar.txt|foo.txt|sub/foo.txt"},
+		{"name/matches this regex", "bar|foo", "bar.txt|foo.txt|sub/foo.txt"},
+		{"name/matches this regex", "^b.*t$", "bar.txt|baz.text"},
+		{"name/matches this regex|name/ignore case", "BAR", "bar.txt"},
+		{"/Recurse subdirectories", "foo*", "foo.txt|sub/foo.txt"},
+	};
+	run ("mkdir -p names/sub; cd names; touch Report.x .txt foo.txt bar.txt baz.text sub/foo.txt xfoobarx "
+		"\303\204RGER \303\244rger \"$(printf 'x\\377y')\"");
+	RUN ("names", "name", cases);
+
+	current = "not recursive";
+	prepare ("names");
+	set_option (find_dialog (MAIN), "Recurse subdirectories", FALSE);
+	set_text ("name", 0, "foo.txt");
+	expect ("names", "foo.txt");
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -436,6 +491,7 @@ static const struct
 	void (*run) (void);
 } checks[] =
 {
+	{"names", check_names},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

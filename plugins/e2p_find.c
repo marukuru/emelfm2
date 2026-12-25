@@ -175,9 +175,9 @@ typedef struct _E2P_FindTargets
 
 	regex_t compiledname;
 //	regex_t compiledcontent;
-	guint preplen;	//length of nametarget when doing a fuzzy match
-	gboolean name_anycase;	//for grep searches only
-	gboolean content_anycase;	//ditto
+	gchar *nameprepared;	//converted nametarget for a fuzzy match, or NULL
+	gboolean name_anycase;	//nametarget is converted for that
+	gboolean content_anycase;
 	gboolean content_only;	//not looking for anything else
 	gint searchdepth;
 #ifdef TRACKERFIND
@@ -591,77 +591,53 @@ to spaces
 
 @return newly-allocated converted string
 */
-static gchar *_e2p_find_prepare_like_string (gchar *string)
+static gchar *_e2p_find_prepare_like_string (const gchar *string)
 {
-	gchar *tmp, *retval;
+	//surround by "space marks"
+	GString *prepared = g_string_new (" ");
 	if (g_utf8_validate (string, -1, NULL))
 	{
-		glong j, len;
-		gunichar ch;
-		gunichar *converted;
-		tmp = g_utf8_strdown (string, -1);
-		converted = g_utf8_to_ucs4_fast (tmp, -1, &len);
-		g_free (tmp);
-
-		for (j = 0; j < len; j++)
+		const gchar *s;
+		gchar *lower = g_utf8_strdown (string, -1);
+		for (s = lower; *s != '\0'; s = g_utf8_next_char (s))
 		{
-			ch = converted [j];
+			gunichar ch = g_utf8_get_char (s);
 			if (!g_unichar_isalnum (ch)
 #ifdef USE_GLIB2_14
 				&& !g_unichar_ismark (ch)
 #endif
 			)
 				ch = (gunichar)' ';
-			else if (g_unichar_isupper (ch))
-				ch = g_unichar_tolower (ch);
-			else
-			{
-				switch ((guint8)ch)
-				{
-					default: break;
-					case 196: ch = (gunichar)228; break; //ANSI-umlaut
-					case 214: ch = (gunichar)246; break;
-					case 220: ch = (gunichar)252; break;
-					case 142: ch = (gunichar)132; break; //ASCII-umlaut
-					case 153: ch = (gunichar)148; break;
-					case 154: ch = (gunichar)129; break;
-				}
-			}
+			g_string_append_unichar (prepared, ch);
 		}
-		tmp = g_ucs4_to_utf8 (converted, -1, NULL, NULL, NULL);
-		g_free (converted);
+		g_free (lower);
 	}
 	else	//not utf8, treat as ascii anyway
 	{
-		guchar c;
-		gchar *s;
-		tmp = g_strdup (string);
-		s = tmp;
-		while ((c = (guchar)*s) != '\0')
-		{
-			if (c < '0' || (c > '9' && c < 'A') || (c > 'Z' && c < 'a')) //'_' ok ??
-				*s = ' ';
-			else if (g_ascii_isupper (c))
-				*s = g_ascii_tolower (c);
-			else
-			{
-				switch (c)
-				{
-					default: break;
-					case 196: *s = 228; break; //ANSI-umlaut
-					case 214: *s = 246; break;
-					case 220: *s = 252; break;
-					case 142: *s = 132; break; //ASCII-umlaut
-					case 153: *s = 148; break;
-					case 154: *s = 129; break;
-				}
-			}
-		}
+		const gchar *s;
+		for (s = string; *s != '\0'; s++)
+			g_string_append_c (prepared, ((guchar)*s < 128 && !g_ascii_isalnum (*s)) ?
+				' ' : g_ascii_tolower (*s));
 	}
-	//surround by "space marks"
-	retval = g_strdup_printf (" %s ", tmp);
-	g_free (tmp);
-	return retval;
+	g_string_append_c (prepared, ' ');
+	return g_string_free (prepared, FALSE);
+}
+/**
+@brief convert @a localname to a form suitable for comparing regardless of case
+
+@param localname localised name, or part of that
+
+@return newly-allocated converted string, UTF-8 unless the name is badly-encoded
+*/
+static gchar *_e2p_find_fold_case (const gchar *localname)
+{
+	gchar *folded, *utf = D_FILENAME_FROM_LOCALE (localname);
+	if (utf != NULL && g_utf8_validate (utf, -1, NULL))
+		folded = g_utf8_casefold (utf, -1);
+	else
+		folded = g_ascii_strdown (localname, -1);
+	g_free (utf);
+	return folded;
 }
 /**
 @brief count matching and total n-grams in @a haystack
@@ -705,24 +681,32 @@ static guint _e2p_find_match_ngrams (gchar *prepared_hay, gchar *prepared_ndl,
 	return matches * ngramlen;  //more significance for longer n-grams
 }
 /**
-@brief perform a fuzzy search on @a haystack using pre-compiled search data
+@brief check whether a name contains or is similar to the one that's searched for
 
-@param haystack candidate string to check against the needle
-@param needle the pre-converted target string to match in @a haystack
-@param needlelen byte-length of @a needle
+@param name localised name to check
+@param data ptr to search parameters
 
 @return TRUE if a match was found
 */
-static gboolean _e2p_find_fuzzy_match (gchar *haystack, gchar *needle, gint needlelen)
+static gboolean _e2p_find_fuzzy_match (const gchar *name, findtargets *data)
 {
-	gchar *prepared = _e2p_find_prepare_like_string (haystack);
-	if (needlelen < 3)	//short strings only match exactly
+	if (data->name_anycase)
 	{
-		gboolean match = !strcmp (prepared, needle);
-		g_free (prepared);
-		return match;
+		gchar *folded = _e2p_find_fold_case (name);
+		gboolean contained = (strstr (folded, data->nametarget) != NULL);
+		g_free (folded);
+		if (contained)
+			return TRUE;
 	}
+	else if (strstr (name, data->nametarget) != NULL)
+		return TRUE;
 
+	gchar *needle = data->nameprepared;
+	guint needlelen = strlen (needle);
+	if (needlelen < 5)	//less than 3 characters, similarity isn't significant
+		return FALSE;
+
+	gchar *prepared = _e2p_find_prepare_like_string (name);
 	guint maxmatches1, maxmatches2;
 	//length of n-grams depends on the search string
 	guint matchcount1 = _e2p_find_match_ngrams (prepared, needle, needlelen,
@@ -806,30 +790,32 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	if (data->nameop != ISNA)
 	{
 		gchar *basename = g_path_get_basename (VPSTR(localpath));
-		if (data->name_anycase)
-		{
-			gchar *tmp = basename;
-			basename =  g_ascii_strdown (tmp, -1);	//FIXME ascii may not be enough
-			g_free (tmp);
-		}
+		regmatch_t place;
 
 		switch (data->nameop)
 		{
 			case ISEQ:
-				matched = !strcmp (data->nametarget, basename);
-				break;
-			case ISNE:
-				matched = strcmp (data->nametarget, basename);
+				if (data->name_anycase)
+				{
+					gchar *folded = _e2p_find_fold_case (basename);
+					matched = !strcmp (data->nametarget, folded);
+					g_free (folded);
+				}
+				else
+					matched = !strcmp (data->nametarget, basename);
 				break;
 			case WILD:
-				matched = (fnmatch (data->nametarget, basename, FNM_PERIOD) == 0);
+				matched = (fnmatch (data->nametarget, basename,
+					(data->name_anycase) ? FNM_CASEFOLD : 0) == 0);
 				break;
 			case LIKE:
-				matched = _e2p_find_fuzzy_match (basename, data->nametarget, data->preplen);
+				matched = _e2p_find_fuzzy_match (basename, data);
 				break;
 			case REGX:
 				//CHECKME encoding ok ?
-				matched = (regexec (&data->compiledname, basename, 0, NULL, 0) == 0);
+				//the match which begins first is found, that must be the start of the name
+				matched = (regexec (&data->compiledname, basename, 1, &place, 0) == 0
+					&& place.rm_so == 0);
 			default:
 				break;
 		}
@@ -1129,6 +1115,7 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 static void _e2p_find_clear_match_data (findtargets *data)
 {
 	g_free (data->nametarget);
+	g_free (data->nameprepared);
 	if (data->nameop == REGX)
 		regfree (&data->compiledname);
 #ifdef MIMEFIND
@@ -1189,52 +1176,42 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		}
 
 		data->name_anycase = _e2p_find_get_flag (ANYCASE_FILENAME_P);	//, rt)
-		if (data->name_anycase)
-		{
-			tmp3 = tmp2;
-			tmp2 =  g_ascii_strdown (tmp3, -1);	//FIXME ascii may not be enough
-			g_free (tmp3);
-		}
 		data->nametarget = tmp2;
 
-		if (_e2p_find_get_flag (STRING_FILENAME_P))	//, rt))
+		if (_e2p_find_get_flag (STRING_FILENAME_P)	//, rt))
+			|| _e2p_find_get_flag (WILDCARD_FILENAME_P))	//, rt))
 		{
-			if (strchr (tmp2, '*') != NULL || strchr (tmp2, '?') != NULL)
-				data->nameop = WILD;
-			else
-				data->nameop = ISEQ;
-		}
-		else if (_e2p_find_get_flag (WILDCARD_FILENAME_P))	//, rt))
-		{
-			if (strchr (tmp2, '*') != NULL || strchr (tmp2, '?') != NULL)
+			//a selected item's name is not a pattern
+			if (*tmp != '%' && (strchr (tmp2, '*') != NULL || strchr (tmp2, '?') != NULL))
 				data->nameop = WILD;
 			else
 			{
-				data->nameop = LIKE;
-				data->nametarget = _e2p_find_prepare_like_string (tmp2);
-				data->preplen = strlen (data->nametarget);
-				g_free (tmp2);
+				if (_e2p_find_get_flag (STRING_FILENAME_P))
+					data->nameop = ISEQ;
+				else
+				{
+					data->nameop = LIKE;
+					data->nameprepared = _e2p_find_prepare_like_string (tmp2);
+				}
+				if (data->name_anycase)
+				{
+					data->nametarget = _e2p_find_fold_case (tmp2);
+					g_free (tmp2);
+				}
 			}
 		}
 		else	//regex
 		{
-			tmp3 = (*tmp2 == '^') ? tmp2 : g_strconcat ("^", tmp2, NULL);
-			gint cflags = REG_EXTENDED | REG_NOSUB;
+			gint cflags = REG_EXTENDED;
 			if (data->name_anycase)
 				cflags |= REG_ICASE;
-			if (regcomp (&data->compiledname, tmp3, cflags))
+			if (regcomp (&data->compiledname, tmp2, cflags))
 			{
 				//FIXME warn user
 				data->nameop = ISNA;
 			}
 			else
-			{
-				g_free (tmp2);
 				data->nameop = REGX;
-				data->nametarget = NULL;
-			}
-			if (tmp3 != tmp2)
-				g_free (tmp3);
 		}
 	}
 	else

@@ -451,8 +451,9 @@ Here you can enter the name of the file you want to match. The e2 macros %f or %
 If the "is" option is selected, the find will match any file of that name, which may include wildcard characters:
 	* will match any or no characters. For example, the pattern "*.txt" will match files named foo.txt and .txt, but not foo.text.
 	? will match any one character.  For example, "wibble.?" will match files named wibble.c and wibble.s, but not wibble. or foo.c.
-The "is like" option will match any file whose name contains the string you enter.  For example, the string ".txt" will match the files foo.txt and bar.txt, but not the file baz.text. Again, wildcard characters can be used.
-If the "regular expression" button is selected, all of the regex capabilities of the shell "find" command may be used. In this case, don't search for %f or %F if more than one item is selected.
+The "is like" option will match any file whose name contains the string you enter, or is similar to it.  For example, the string "report" will match the files report.txt and old-reports, and also repord.txt. Again, wildcard characters can be used, in that case the pattern must match the whole name.
+If the "matches this regex" option is selected, extended regular expressions may be used. The match must begin at the start of the name, but it need not include the end, append "$" if that's wanted.
+If "ignore case" is selected, there's no difference between upper- and lower-case letters.
 
 [find by content]
 You may enter a string of characters to search for in files to be matched. For example, to match all files containing "linux" you could either select the "this" option and enter "linux", or select the "like this" option and enter the pattern "*linux*". Regular expression searching is conducted by the shell \"grep\" command, for which there is extensive documentation elsewhere.
