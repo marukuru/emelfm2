@@ -426,6 +426,37 @@ static gboolean tick (gpointer data)
 			if (!page_is (0, 2)) goto wait;
 			label_is (0, long_left, long_right);
 			shortening_is (0, TRUE, TRUE);
+			new_tab ();
+			break;
+		case 23:
+			if (!page_is (2, 3)) goto wait;
+			/* Close the current tab, and the one which would be shown instead */
+			close_tab (2); close_tab (1);
+			break;
+		case 24:
+			if (!page_is (0, 1)) goto wait;
+			structure ();
+			new_tab ();
+			break;
+		case 25:
+			if (!page_is (1, 2)) goto wait;
+			/* This mustn't return to the closed tab */
+			close_tab (1); next_tab ();
+			break;
+		case 26:
+			if (!page_is (0, 1)) goto wait;
+			new_tab ();
+			break;
+		case 27:
+			if (!page_is (1, 2)) goto wait;
+			/* The last tab stays open, also when others follow later */
+			close_tab (1); close_tab (0);
+			g_assert_true (page_is (0, 1));
+			new_tab ();
+			break;
+		case 28:
+			if (!page_is (1, 2)) goto wait;
+			structure ();
 			close_tab (1);
 			gchar *done = g_build_filename (root, "passed", NULL);
 			g_file_set_contents (done, "passed", -1, NULL);

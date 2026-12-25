@@ -284,6 +284,17 @@ static void _e2_tabs_remove (E2_PaneTab *tab)
 	g_free (tab);
 }
 
+/* The tab next to a closed one, which isn't about to be closed, too */
+static E2_PaneTab *_e2_tabs_neighbor (E2_PaneTab *tab)
+{
+	GList *link = g_list_find (tabs, tab), *next;
+	for (next = link->next; next != NULL; next = next->next)
+		if (next->data != closing) return next->data;
+	for (next = link->prev; next != NULL; next = next->prev)
+		if (next->data != closing) return next->data;
+	return NULL;
+}
+
 static void _e2_tabs_close (GtkWidget *button, E2_PaneTab *tab)
 {
 	NEEDCLOSEBGL
@@ -291,7 +302,7 @@ static void _e2_tabs_close (GtkWidget *button, E2_PaneTab *tab)
 	{
 #ifdef E2_VTE
 		if (tab->output != NULL && (!e2_terminal_workspace_can_close (tab->output)
-			|| g_list_find (tabs, tab) == NULL))
+			|| g_list_find (tabs, tab) == NULL || tabs->next == NULL))
 		{
 			NEEDOPENBGL
 			return;
@@ -299,15 +310,17 @@ static void _e2_tabs_close (GtkWidget *button, E2_PaneTab *tab)
 #endif
 		if (tab != current)
 		{
-			if (requested == tab) requested = NULL;
-			if (closing == tab) closing = NULL;
+			/* If the current tab waits for being closed, that needs another
+			 * destination. Without any, it's the last tab and stays open. */
+			if (requested == tab)
+				requested = (closing != NULL) ? _e2_tabs_neighbor (tab) : NULL;
+			if (requested == NULL) closing = NULL;
 			_e2_tabs_remove (tab);
 		}
 		else
 		{
-			GList *link = g_list_find (tabs, tab);
-			requested = (link->next != NULL) ? link->next->data : link->prev->data;
 			closing = tab;
+			requested = _e2_tabs_neighbor (tab);
 			_e2_tabs_schedule ();
 		}
 	}
@@ -599,7 +612,9 @@ gboolean e2_tabs_key (GtkWidget *widget, GdkEventKey *event, gpointer data)
 		/* Repeated presses advance from a pending destination while directory
 		 * workers finish the previous switch. Wrap after the last tab. */
 		GList *link = g_list_find (tabs, requested != NULL ? requested : current);
-		requested = (link->next != NULL) ? link->next->data : tabs->data;
+		do link = (link->next != NULL) ? link->next : tabs;
+		while (link->data == closing && tabs->next != NULL);
+		requested = link->data;
 	}
 	_e2_tabs_schedule ();
 	NEEDOPENBGL
