@@ -909,6 +909,7 @@ Plugin *init_plugin (E2PInit mode)
 		"plugin-"ANAME E2ICONTB)
 
 	//setup the working dir name
+	g_free (unpack_tmp);
 	unpack_tmp = e2_utils_get_temp_path ("-unpack");
 	//strip the trailing ".tmp~0" as we will append a suffix like that for each unpack
 	gchar *s = strrchr (unpack_tmp, '.');
@@ -925,12 +926,9 @@ Plugin *init_plugin (E2PInit mode)
 */
 gboolean clean_plugin (Plugin *p)
 {
-	//FIXME prevent unload when an unpack is underway
-	//clear any current hook(s)
-	while (e2_hook_unregister (&app.pane1.hook_change_dir,
-		(HookFunc)_e2p_unpack_change_dir_hook, NULL, FALSE)) {}
-	while (e2_hook_unregister (&app.pane2.hook_change_dir,
-		(HookFunc)_e2p_unpack_change_dir_hook, NULL, FALSE)) {}
+	//any current hook remains, so that the user is still asked what to do with
+	//the unpacked items when their directory is left. The code of the plugin
+	//stays in memory, and this happens for any change of the configuration, too
 
 	PLUGIN_CLEAR_ACTIONS (p)
 

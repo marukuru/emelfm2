@@ -237,6 +237,18 @@ static void check_other_pane (const gchar *start)
 	g_free (name);
 }
 
+/* Changes of the configuration don't matter for something that's unpacked */
+static void check_configuration (const gchar *start)
+{
+	gchar *directory = unpack (start, "incomplete.tar", "file.txt");
+	e2_plugins_unload_all (FALSE);
+	configure ();
+	change_dir (curr_pane, start);
+	answer ("Delete");
+	WAIT_FOR (!g_file_test (directory, G_FILE_TEST_EXISTS));
+	g_free (directory);
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -248,7 +260,7 @@ static gboolean tick (gpointer data)
 		const gchar *name;
 		void (*run) (const gchar *);
 	} checks[] = {{"archives", check_archives}, {"incomplete", check_incomplete},
-		{"other pane", check_other_pane}};
+		{"other pane", check_other_pane}, {"configuration", check_configuration}};
 	const gchar *wanted = g_getenv ("E2_UNPACK_CHECK");
 	guint i;
 	CLOSEBGL
