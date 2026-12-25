@@ -459,7 +459,7 @@ If "ignore case" is selected, there's no difference between upper- and lower-cas
 You may enter a string of characters to search for in files to be matched. For example, to match all files containing "linux" select the "is" or the "is like" option and enter "linux". The text may include wildcard characters, "*" for any or no characters, and "?" for one character. A "\" before one of these makes it an ordinary character. Regular expression searching is conducted by the shell \"grep\" command, for which there is extensive documentation elsewhere.
 
 [find by mime]
-You may enter a string of characters which are all or part of the string representing the mimetype of files to be matched. For example, "pdf" or "application/pdf" would match files in Adobe's PDF format. The string is case-sensitive.
+You may enter a string of characters which are all or part of the string representing the mimetype of files to be matched. For example, "pdf" or "application/pdf" would match files in Adobe's PDF format, and "text/" all sorts of text. If there is any wildcard character "*" or "?" in the string, it must match the whole mimetype. Case doesn't matter.
 
 [find by mtime]
 These options allow you to find files according to their modification time. That is the last time that the file was saved to disk storage. You can choose whether you want to match files with times earlier than, equal to, <b>and/or</b> later than the time you have entered, or within a specified recent interval.

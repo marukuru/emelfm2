@@ -504,6 +504,26 @@ static void check_sizes (void)
 	expect ("sizes", "1536");
 }
 
+static void check_mimetypes (void)
+{
+	static const Case cases[] =
+	{
+		{"type/regular", "pdf", "1.pdf"},
+		{"type/regular", "application/pdf", "1.pdf"},
+		{"type/regular", "text", "2.txt"},
+		{"type/regular", "text/", "2.txt"},
+		{"type/regular", "text/*", "2.txt"},
+		{"type/regular", "*/pdf", "1.pdf"},
+		{"type/regular", "video", ""},
+	};
+	run ("mkdir types2; cd types2; printf '%%PDF-1.4\\n1 0 obj\\n' > 1.pdf; echo plain text > 2.txt; mkfifo 3");
+	RUN ("types2", "mime", cases);
+	current = "only the type";
+	prepare ("types2");
+	set_text ("mime", 0, "application/pdf");
+	expect ("types2", "1.pdf");
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -646,6 +666,7 @@ static const struct
 	{"types", check_types},
 	{"times", check_times},
 	{"sizes", check_sizes},
+	{"mimetypes", check_mimetypes},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

@@ -158,6 +158,11 @@ typedef struct _E2P_FindTargets
 	gchar *nametarget;	//localised string for various uses
 #ifdef MIMEFIND
 	gchar *mimetarget;
+# ifdef E2_MAGIC
+	MagicIface magic;
+	magic_t magic_handle;	//NULL before first use
+	gboolean magic_failed;
+# endif
 #endif
 	gchar *contenttarget; //UTF-8 encoding, from GtkEntry
 	guint64 sizetarget;	//bytes
@@ -796,6 +801,60 @@ static guint _e2p_find_get_type (mode_t mode)
 			return 1 << i;
 	return 0;
 }
+#ifdef MIMEFIND
+/**
+@brief get the mimetype of an item
+
+@param localpath absolute localised path of an item
+@param data ptr to search parameters
+
+@return newly-allocated string like text/plain, or NULL if the type can't be determined
+*/
+static gchar *_e2p_find_get_mimetype (VPATH *localpath, findtargets *data)
+{
+# ifdef E2_MAGIC
+	if (data->magic_handle == NULL)
+	{	//first use in this search, the data are kept until that's finished
+		if (data->magic_failed)
+			return NULL;
+		if (e2_utils_fill_magic_iface (&data->magic))
+		{
+			//devices are not opened, so that they or this thread don't get into trouble
+			data->magic_handle = data->magic.open (
+				MAGIC_PRESERVE_ATIME | MAGIC_RAW | MAGIC_ERROR | MAGIC_MIME_TYPE);
+			if (data->magic_handle != NULL
+				&& data->magic.load (data->magic_handle, NULL) != 0)
+			{
+				data->magic.close (data->magic_handle);
+				data->magic_handle = NULL;
+			}
+			if (data->magic_handle == NULL)
+				dlclose (data->magic.libhandle);
+		}
+		if (data->magic_handle == NULL)
+		{
+			data->magic_failed = TRUE;
+			CLOSEBGL
+			e2_output_print_error (_("Cannot find the type of files"), FALSE);
+			OPENBGL
+			return NULL;
+		}
+	}
+	return g_strdup (data->magic.file (data->magic_handle, VPCSTR (localpath)));
+# else
+	gchar *qp = g_shell_quote (VPCSTR (localpath));
+	gchar *command = e2_utils_strcat ("file -bhpr --mime-type ", qp);
+	g_free (qp);
+	gpointer mime;
+	CLOSEBGL	//for any error message
+	gboolean success = e2_fs_get_command_output (command, &mime);
+	OPENBGL
+	g_free (command);
+	//output is a string like application/x-bzip2 or text/plain
+	return (success) ? g_strstrip ((gchar *)mime) : NULL;
+# endif
+}
+#endif
 /**
 @brief check whether a time meets any of the chosen conditions
 
@@ -956,133 +1015,25 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 		}
 	}	//end of statbuf-related checks
 
+#ifdef MIMEFIND
 	if (data->mimeop != ISNA)
 	{
-#ifdef E2_MAGIC
-		MagicIface ifc;
-
-		if (e2_utils_fill_magic_iface (&ifc))
-		{
-			magic_t handle = ifc.open (
-				MAGIC_PRESERVE_ATIME | MAGIC_RAW | MAGIC_ERROR |
-				MAGIC_DEVICES | MAGIC_MIME_TYPE);
-			if (handle != NULL)
-			{
-				ifc.load (handle, NULL); //load failure will result in NULL msg
-				const gchar *msg = ifc.file (handle, VPCSTR (localpath));
-				if (msg != NULL)
-				{
-					gchar *mime = g_strdup (msg);
-					ifc.close (handle);
-					dlclose (ifc.libhandle);
-
-					g_strstrip (mime);
-					if (data->mimeop == ISEQ && strcmp (mime, data->mimetarget))
-						matched = FALSE;
-					else if (data->mimeop == ISNE && !strcmp (mime, data->mimetarget))
-						matched = FALSE;
-					else if (data->mimeop == WILD)
-					{
-						gchar *s = strchr (mime, G_DIR_SEPARATOR);
-						if (s != NULL)
-						{
-							//separately check strings before and after separator
-							*s = '\0';
-							s++;
-							//temporarily split target
-							gchar *p =  strchr (data->mimetarget, G_DIR_SEPARATOR);
-							if (/*p != NULL && */p > data->mimetarget)
-								*p = '\0';
-							matched = !fnmatch (data->mimetarget, (gchar *)mime,
-								FNM_LEADING_DIR | FNM_FILE_NAME | FNM_CASEFOLD);
-							if (matched)
-								matched = !fnmatch ((p == NULL) ? data->mimetarget : p+sizeof(gchar),
-									s, FNM_FILE_NAME | FNM_CASEFOLD);
-							if (/*p != NULL && */p > data->mimetarget)
-								*p = G_DIR_SEPARATOR;
-						}
-						else
-							matched = !fnmatch (data->mimetarget, (gchar *)mime,
-								FNM_FILE_NAME | FNM_CASEFOLD);
-					}
-					g_free (mime);
-					if (!matched)
-						return FALSE;
-				}
-				else //no magic msg
-				{
-					//FIXME warning
-					//X = ifc.error (handle);
-					ifc.close (handle);
-					dlclose (ifc.libhandle);
-					return FALSE;
-				}
-			}
-			else //no magic connection
-			{
-				//FIXME warning
-				printd (WARN, "no libmagic connection");
-				dlclose (ifc.libhandle);
-				return FALSE;
-			}
-		}
-		else //no dlopen
-		{
-			//FIXME warning
-			printd (WARN, "no libmagic found");
+		gchar *mime = _e2p_find_get_mimetype (localpath, data);
+		if (mime == NULL)
 			return FALSE;
-		}
-#else
-		gchar *qp = g_shell_quote (VPCSTR (localpath));
-		gchar *command = e2_utils_strcat ("file -bhprs --mime-type ", qp);
-		g_free (qp);
-		gpointer mime;
-		if (e2_fs_get_command_output (command, &mime))
-		{
-			gchar *s;
-			//output is a string like application/x-bzip2 or text/plain; charset=us-ascii
-			g_strstrip ((gchar *)mime);
-			if (data->mimeop == ISEQ && strcmp ((gchar *)mime, data->mimetarget))
-				matched = FALSE;
-			else if (data->mimeop == ISNE && !strcmp ((gchar *)mime, data->mimetarget))
-				matched = FALSE;
-			else if (data->mimeop == WILD)
-			{
-				s = strchr ((gchar *)mime, G_DIR_SEPARATOR);
-				if (s != NULL)
-				{
-					//separately check strings before and after separator
-					*s = '\0';
-					s++;
-					//temporarily split target
-					gchar *p =  strchr (data->mimetarget, G_DIR_SEPARATOR);
-					if (/*p != NULL && */p > data->mimetarget)
-						*p = '\0';
-					matched = !fnmatch (data->mimetarget, (gchar *)mime,
-						FNM_LEADING_DIR | FNM_FILE_NAME | FNM_CASEFOLD);
-					if (matched)
-						matched = !fnmatch ((p == NULL) ? data->mimetarget : p+sizeof(gchar),
-							s, FNM_FILE_NAME | FNM_CASEFOLD);
-					if (/*p != NULL && */p > data->mimetarget)
-						*p = G_DIR_SEPARATOR;
-				}
-				else
-					matched = !fnmatch (data->mimetarget, (gchar *)mime,
-						FNM_FILE_NAME | FNM_CASEFOLD);
-			}
-			g_free (command);
-			g_free (mime);
-			if (!matched)
-				return FALSE;
-		}
+		if (data->mimeop == WILD)
+			matched = !fnmatch (data->mimetarget, mime, FNM_CASEFOLD);
 		else
 		{
-			//FIXME warning
-			g_free (command);
-			return FALSE;
+			gchar *lower = g_ascii_strdown (mime, -1);
+			matched = (strstr (lower, data->mimetarget) != NULL) != (data->mimeop == ISNE);
+			g_free (lower);
 		}
-#endif
+		g_free (mime);
+		if (!matched)
+			return FALSE;
 	}
+#endif
 
 	if (data->contentop != ISNA && !_e2p_find_grep (localpath, data))
 		return FALSE;
@@ -1113,6 +1064,13 @@ static void _e2p_find_clear_match_data (findtargets *data)
 		regfree (&data->compiledname);
 #ifdef MIMEFIND
 	g_free (data->mimetarget);
+# ifdef E2_MAGIC
+	if (data->magic_handle != NULL)
+	{
+		data->magic.close (data->magic_handle);
+		dlclose (data->magic.libhandle);
+	}
+# endif
 #endif
 	g_free (data->contenttarget);
 #ifdef E2_VFS
@@ -1196,7 +1154,7 @@ static gchar *_e2p_find_get_content_regex (const gchar *text)
 static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *rt)
 {
 	const gchar *tmp;
-	gchar *tmp2, *tmp3;
+	gchar *tmp2;
 
 	memset (data, 0, sizeof (findtargets));
 
@@ -1284,34 +1242,13 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 		g_strstrip (tmp2);
 		if (*tmp2 != '\0')
 		{
-			gchar *local;
 			//matcher compares file(1) output, CHECKME that's localised text
-			local = e2_utf8_to_locale (tmp2);	//never NULL
-			//FIXME support exact match
-			tmp3 = strchr (local, G_DIR_SEPARATOR);
-			if (tmp3 == NULL)
-			{
-				tmp3 = local;
-				local = e2_utils_strcat ("*/", local);
-				g_free (tmp3);
-			}
-			else if (tmp3 == local)
-			{
-				local = e2_utils_strcat ("*", local);
-				g_free (tmp3);
-			}
-			data->mimetarget = local;
-			//FIXME support not WILD
-			//STRING_MIME_P, WILDCARD_MIME_P, NOT_MIME_P
-			if (strchr (local, '*') != NULL || strchr (local, '?') != NULL)
+			data->mimetarget = e2_utf8_to_locale (tmp2);	//never NULL
+			if (strchr (tmp2, '*') != NULL || strchr (tmp2, '?') != NULL)
 				data->mimeop = WILD;
 			else
-			{
-				//FIXME support ISNE in UI
-				if (!_e2p_find_get_flag (NOT_MIME_P))	//, rt))
-					data->mimeop = ISEQ;
-				else
-					data->mimeop = ISNE;
+			{	//FIXME support NOT_MIME_P in UI
+				data->mimeop = (_e2p_find_get_flag (NOT_MIME_P)) ? ISNE : LIKE;	//, rt))
 			}
 		}
 		else
