@@ -771,9 +771,12 @@ static gboolean _e2_command_line_clearall_history_action
 	GtkWidget *entry = (from == NULL) ? NULL : GTK_WIDGET (from);
 	//find the command line for the entry
 	E2_CommandLineRuntime *rt = NULL;
-	_e2_command_line_get (&entry, &rt);
+	if (!_e2_command_line_get (&entry, &rt))
+		return FALSE;
 
-	if (rt->history != NULL)
+	//rt->history is updated only when the line is destroyed
+	GtkTreeIter iter;
+	if (gtk_tree_model_get_iter_first (rt->model, &iter))
 	{
 /*
 #ifdef USE_GTK2_24
@@ -806,7 +809,8 @@ static gboolean _e2_command_line_clear1_history_action
 	GtkWidget *entry = (from == NULL) ? NULL : GTK_WIDGET (from);
 	//find the command line for the entry
 	E2_CommandLineRuntime *rt = NULL;
-	_e2_command_line_get (&entry, &rt);
+	if (!_e2_command_line_get (&entry, &rt))
+		return FALSE;
 
 	const gchar *cmd = gtk_entry_get_text (
 #ifdef USE_GTK2_14
@@ -817,25 +821,20 @@ static gboolean _e2_command_line_clear1_history_action
 		);
 
 	GtkTreeIter iter;
-	if (gtk_tree_model_get_iter_first (rt->model, &iter))
+	gboolean valid = gtk_tree_model_get_iter_first (rt->model, &iter);
+	while (valid)
 	{
-		do
+		gchar *hist;
+		gtk_tree_model_get (rt->model, &iter, 0, &hist, -1);
+		if (hist != NULL && strcmp (hist, cmd) == 0)
 		{
-			gboolean del = FALSE;
-			gchar *hist;
-			gtk_tree_model_get (rt->model, &iter, 0, &hist, -1);
-			if (hist)
-			{
-				if (strcmp (hist, cmd) == 0)
-				{
-					retval = TRUE;
-					del = gtk_list_store_remove (GTK_LIST_STORE (rt->model), &iter);
-				}
-				g_free (hist);
-			}
-			if (del)
-				continue;
-		} while (gtk_tree_model_iter_next (rt->model, &iter));
+			retval = TRUE;
+			//this goes to the next one
+			valid = gtk_list_store_remove (GTK_LIST_STORE (rt->model), &iter);
+		}
+		else
+			valid = gtk_tree_model_iter_next (rt->model, &iter);
+		g_free (hist);
 	}
 	return retval;
 }
