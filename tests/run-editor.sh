@@ -26,7 +26,9 @@ try:
         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
 except subprocess.TimeoutExpired as stopped:
     raise SystemExit('timeout\n' + (stopped.output or b'').decode(errors='replace'))
-log = result.stdout.decode(errors='replace')
+# GTK 3 complains about menus which aren't opened by an event, as in this test.
+log = '\n'.join(line for line in result.stdout.decode(errors='replace').splitlines()
+    if 'no trigger event for menu popup' not in line)
 assert result.returncode == 0 and 'CRITICAL' not in log and 'WARNING' not in log, \
     'exit code %d\n%s' % (result.returncode, log)
 assert 'editor checks passed' in log, log

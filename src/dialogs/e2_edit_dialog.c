@@ -116,9 +116,14 @@ void e2_edit_dialog_save_selected (GtkTextBuffer *buffer,
 	check assumption that selector only works for current namespace
 #endif
 	GtkTextIter start, end;
-	//get this first, as the dialog unselects the text
+	//get this first, as the dialog unselects the text, and iters aren't valid any
+	//more if something is added to an output tab meanwhile
 	if (gtk_text_buffer_get_selection_bounds (buffer, &start, &end))
 	{
+		gchar *text = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
+		GtkTextMark *mark1 = gtk_text_buffer_create_mark (buffer, NULL, &start, FALSE);
+		GtkTextMark *mark2 = gtk_text_buffer_create_mark (buffer, NULL, &end, TRUE);
+		g_object_ref (buffer);
 		GtkWidget *dialog = gtk_file_chooser_dialog_new (NULL,
 			GTK_WINDOW (parent), GTK_FILE_CHOOSER_ACTION_SAVE, NULL, NULL);
 		e2_dialog_setup_chooser (dialog,
@@ -163,25 +168,32 @@ void e2_edit_dialog_save_selected (GtkTextBuffer *buffer,
 				CLOSEBGL
 				if (choice != OK)
 				{
-					gtk_widget_destroy (dialog);
-					gtk_text_buffer_select_range (buffer, &start, &end);
 					g_free (local);
-					return;
+					local = NULL;
 				}
 			}
 #endif
-			gchar *text = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
-			e2_fs_set_file_contents (
+			if (local != NULL)
+			{
+				OPENBGL	//downstream errors invoke local mutex locking
+				e2_fs_set_file_contents (
 #ifdef E2_VFS
-			&ddata, text, strlen (text), 0644 E2_ERR_NONE());
+					&ddata, text, strlen (text), 0666 E2_ERR_NONE());
 #else
-			local, text, strlen (text), 0644 E2_ERR_NONE());
+					local, text, strlen (text), 0666 E2_ERR_NONE());
 #endif
-			g_free (text);
-			g_free (local);
+				CLOSEBGL
+				g_free (local);
+			}
 		}
 		gtk_widget_destroy (dialog);
+		gtk_text_buffer_get_iter_at_mark (buffer, &start, mark1);
+		gtk_text_buffer_get_iter_at_mark (buffer, &end, mark2);
 		gtk_text_buffer_select_range (buffer, &start, &end);
+		gtk_text_buffer_delete_mark (buffer, mark1);
+		gtk_text_buffer_delete_mark (buffer, mark2);
+		g_object_unref (buffer);
+		g_free (text);
 	}
 }
 /**
@@ -384,9 +396,10 @@ static void _e2_edit_dialog_saveas_cb (GtkMenuItem *menuitem,
 	while ((response = e2_dialog_run_simple (dialog, rt->dialog)) == E2_RESPONSE_USER1)
 	{}
 
-	if (response == GTK_RESPONSE_OK)
+	gchar *local = (response == GTK_RESPONSE_OK) ?
+		gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dialog)) : NULL;
+	if (local != NULL)
 	{
-		gchar *local = gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dialog));
 #ifndef USE_GTK2_8
 		//check for O/W if not done by the dialog
 #ifdef E2_VFS
@@ -433,6 +446,8 @@ static void _e2_edit_dialog_saveas_cb (GtkMenuItem *menuitem,
 			gtk_label_set_text (GTK_LABEL (label), utf);
 			F_FREE (utf, rt->localpath);
 		}
+		else
+			g_free (local);
 	}
 	gtk_widget_destroy (dialog);
 	NEEDOPENBGL

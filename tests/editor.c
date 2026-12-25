@@ -609,6 +609,95 @@ static void check_replacing (void)
 	g_free (path);
 }
 
+/* Activate an item of the context menu */
+static void use_menu (const gchar *label)
+{
+	gboolean handled;
+	GList *windows, *item;
+	GtkWidget *found = NULL;
+	g_signal_emit_by_name (editor, "popup-menu", &handled);
+	pump ();
+	windows = gtk_window_list_toplevels ();
+	for (item = windows; item != NULL && found == NULL; item = item->next)
+		if (!GTK_IS_DIALOG (item->data) && item->data != app.main_window
+			&& gtk_widget_get_visible (item->data))
+			found = find_child (item->data, GTK_TYPE_LABEL, label);
+	g_list_free (windows);
+	CHECK (found != NULL);
+	found = gtk_widget_get_ancestor (found, GTK_TYPE_MENU_ITEM);
+	CHECK (gtk_widget_get_sensitive (found));
+	GtkWidget *menu = gtk_widget_get_parent (found);
+	gtk_menu_item_activate (GTK_MENU_ITEM (found));
+	gtk_menu_popdown (GTK_MENU (menu));
+	pump ();
+}
+
+static gboolean choose_file (gpointer path)
+{
+	GList *windows, *item;
+	gboolean done = FALSE;
+	CLOSEBGL
+	windows = gtk_window_list_toplevels ();
+	for (item = windows; item != NULL; item = item->next)
+		if (GTK_IS_FILE_CHOOSER (item->data) && gtk_widget_get_visible (item->data))
+		{
+			gchar *chosen = gtk_file_chooser_get_filename (item->data);
+			done = !g_strcmp0 (chosen, path);
+			if (done)
+				gtk_dialog_response (item->data, GTK_RESPONSE_OK);
+			else
+			{
+				gchar *folder = g_path_get_dirname (path), *name = g_path_get_basename (path);
+				gtk_file_chooser_set_current_folder (item->data, folder);
+				gtk_file_chooser_set_current_name (item->data, name);
+				g_free (folder);
+				g_free (name);
+			}
+			g_free (chosen);
+			break;
+		}
+	g_list_free (windows);
+	OPENBGL
+	return !done;
+}
+
+/* Another file, with the usual permissions */
+static void check_saving_as (void)
+{
+	GtkTextIter start, end;
+	gchar *path = file ("first"), *other = file ("second"), *part = file ("third");
+	write_file ("first", "one two three", -1);
+	CHECK (g_chmod (path, 0600) == 0);
+	CHECK (open_file (path));
+	gtk_text_buffer_get_iter_at_offset (BUFFER, &start, 4);
+	gtk_text_buffer_get_iter_at_offset (BUFFER, &end, 7);
+	gtk_text_buffer_select_range (BUFFER, &start, &end);
+	g_timeout_add (100, choose_file, part);
+	use_menu ("Save selection..");
+	CHECK_FILE ("third", "two", -1);
+	CHECK (file_mode ("third") == (S_IFREG | 0640));
+	CHECK (gtk_text_buffer_get_selection_bounds (BUFFER, &start, &end));
+	CHECK (gtk_text_iter_get_offset (&start) == 4 && gtk_text_iter_get_offset (&end) == 7);
+	gtk_text_buffer_place_cursor (BUFFER, &start);
+	type_text ("+");
+	g_timeout_add (100, choose_file, other);
+	use_menu ("Save as..");
+	CHECK_FILE ("first", "one two three", -1);
+	CHECK_FILE ("second", "one +two three", -1);
+	CHECK (file_mode ("second") == (S_IFREG | 0640));
+	CHECK (!gtk_text_buffer_get_modified (BUFFER));
+	/* that's the edited file now */
+	CHECK (find_child (GTK_WIDGET (DIALOG), GTK_TYPE_LABEL, other) != NULL);
+	type_text ("+");
+	save ();
+	CHECK_FILE ("first", "one two three", -1);
+	CHECK_FILE ("second", "one ++two three", -1);
+	close_editor ();
+	g_free (path);
+	g_free (other);
+	g_free (part);
+}
+
 /* Close the window like the window manager does */
 static void close_window (GtkWidget *window)
 {
@@ -710,6 +799,7 @@ static const struct
 	{"timers", check_timers},
 	{"undone changes", check_undo},
 	{"replacing", check_replacing},
+	{"saving as", check_saving_as},
 	/* must be the last one */
 	{"closing", check_closing},
 };
