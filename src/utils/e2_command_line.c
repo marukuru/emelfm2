@@ -475,16 +475,19 @@ static void _e2_command_line_activate_cb (GtkEntry *entry,
 {
 	printd (DEBUG, "_e2_command_line_activate_cb (entry:,user_data:)");
 	NEEDCLOSEBGL
-	const gchar *command_raw = gtk_entry_get_text (entry);
-	if (command_raw != NULL && *command_raw != '\0')
+	//the entry may be changed or destroyed by an internal command
+	gchar *command_raw = g_strdup (gtk_entry_get_text (entry));
+	if (*command_raw != '\0')
 	{
-		e2_command_run ((gchar *)command_raw, E2_COMMAND_RANGE_DEFAULT, entry
+		e2_command_run (command_raw, E2_COMMAND_RANGE_DEFAULT, entry
 #ifdef E2_COMMANDQ
 		, FALSE
 #endif
 		);
-		_e2_command_line_update_entry (clrt);
+		if (g_list_find (app.command_lines, clrt) != NULL)
+			_e2_command_line_update_entry (clrt);
 	}
+	g_free (command_raw);
 	NEEDOPENBGL
 }
 /**
