@@ -680,6 +680,16 @@ static void check_places (void)
 	g_free (path);
 }
 
+/* Links to directories above don't lead to an endless search */
+static void check_circles (void)
+{
+	run ("mkdir -p circles/a/b; cd circles/a; touch b/x; ln -s .. up; ln -s .. b/up; ln -s . here");
+	current = "circular links";
+	prepare ("circles");
+	set_text ("name", 0, "x");
+	expect ("circles", "a/b/x");
+}
+
 static gboolean opened (const gchar *name)
 {
 	gchar *path = root (name);
@@ -793,6 +803,7 @@ static const struct
 	{"protected", check_protected},
 	{"invalid", check_invalid},
 	{"places", check_places},
+	{"circles", check_circles},
 	{"remembered", check_remembered},
 	{"course", check_course},
 };

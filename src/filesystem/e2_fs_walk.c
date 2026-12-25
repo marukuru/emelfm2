@@ -63,7 +63,8 @@ E2TW_F item is not a directory or link
 E2TW_SL symbolic link to a file other than a directory
 E2TW_SLN symbolic link whose target file is non-existent
 E2TW_D	directory
-E2TW_DL directory, not opened due to tree-depth limit
+E2TW_DL directory, not opened due to tree-depth limit, or because it's a link to one
+  of the directories which contain that link (only without E2TW_PHYS)
 E2TW_DM directory, not opened due to different file system
 E2TW_DNR unreadable directory
 E2TW_DP directory processed (all its contents have been reported)
@@ -122,6 +123,14 @@ typedef struct _E2_TwData
 	E2_TwFlags exec_flags;
 	dev_t device;
 } E2_TwData;
+
+//the opened directories from the current one up to the start of the walk
+typedef struct _E2_TwParent
+{
+	dev_t device;
+	ino_t inode;
+	const struct _E2_TwParent *up;
+} E2_TwParent;
 
 /**
 @brief add to @a localpath any permission(s) in @a howflags that do not already apply
@@ -272,11 +281,13 @@ Assumes BGL open, for error messages.
 @param localpath absolute path of _directory_ to process, localised string, with or without trailing "/"
 @param depth enumator of current parent's level in the tree (relative
      to the original parent), 0 to max_depth (if the latter is not -1)
+@param parents data about the opened directories which contain @a localpath, or NULL
 @param twdata pointer to struct with walk-parameters including callback and its data
 
 @return result code in accordance with callback-function returns, E2TW_STOP or E2TW_CONTINUE if all was well
 */
-static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth, E2_TwData *twdata)
+static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth,
+	const E2_TwParent *parents, E2_TwData *twdata)
 {
 	//FIXME support an exit-code for cleanup-this-level then stop
 	E2_TwResult result;
@@ -330,6 +341,19 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth, E2_TwData *twdat
 			e2_fs_error_simple (_("Directory %s not opened"), localpath);
 		result = (*twdata->cbfunc) (localpath, &statbuf, E2TW_DM, twdata->user_data);
 		return ((result & E2TW_STOP) ? E2TW_STOP : E2TW_CONTINUE); //unwanted filesystem, would expect normally to continue
+	}
+	//when links are followed, don't go round in circles
+	E2_TwParent self = { statbuf.st_dev, statbuf.st_ino, parents };
+	if (!(twdata->exec_flags & E2TW_PHYS) && statbuf.st_ino != 0)
+	{
+		for (; parents != NULL; parents = parents->up)
+		{
+			if (parents->inode == statbuf.st_ino && parents->device == statbuf.st_dev)
+			{
+				result = (*twdata->cbfunc) (localpath, &statbuf, E2TW_DL, twdata->user_data);
+				return ((result & E2TW_STOP) ? E2TW_STOP : E2TW_CONTINUE);
+			}
+		}
 	}
 	newdepth = depth + 1;
 	if (twdata->max_depth != -1 && newdepth > twdata->max_depth)
@@ -582,9 +606,9 @@ static E2_TwResult _e2_fs_tw_dir (VPATH *localpath, gint depth, E2_TwData *twdat
 		gchar *parkname = g_list_nth_data (entries, indx);
 		g_strlcpy (itemname, parkname, bufspace);
 #ifdef E2_VFS
-		result |= (_e2_fs_tw_dir (&ddata, newdepth, twdata));
+		result |= (_e2_fs_tw_dir (&ddata, newdepth, &self, twdata));
 #else
-		result |= (_e2_fs_tw_dir (itempath, newdepth, twdata));
+		result |= (_e2_fs_tw_dir (itempath, newdepth, &self, twdata));
 #endif
 	}
 	if (parked_dirs != NULL)
@@ -712,7 +736,7 @@ gboolean e2_fs_tw (VPATH *start_item, E2_TwResult (*callback) (),
 		{ twstat, callback, user_data, max_depth, watchdir, exec_flags, statbuf.st_dev };
 
 		result = (S_ISDIR (statbuf.st_mode)) ?
-			_e2_fs_tw_dir (start_item, 0, &data):
+			_e2_fs_tw_dir (start_item, 0, NULL, &data):
 			_e2_fs_tw_nondir (start_item, &statbuf, &data); //should never be needed, but ...
 	}
 
