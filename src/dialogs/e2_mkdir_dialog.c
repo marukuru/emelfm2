@@ -238,7 +238,7 @@ This is called from _e2_mkdirdlg_update_status() (inside BGL)
 */
 static void _e2_mkdirdlg_update_creation_widgets (gchar *reason, E2_MkdirDialogRuntime *rt)
 {
-	gchar *color, *constant, *label_text;
+	gchar *color, *constant, *label_text, *public;
 
 	printd (DEBUG, "mkdir dialog update creation widgets");
 	if (rt->creation_possible)
@@ -251,11 +251,13 @@ static void _e2_mkdirdlg_update_creation_widgets (gchar *reason, E2_MkdirDialogR
 		color = e2_option_str_get ("color-negative");
 		constant = _("no");
 	}
+	public = (reason == NULL) ? NULL : g_markup_escape_text (reason, -1);
 	label_text = g_strconcat ("<span weight=\"bold\" size=\"small\" foreground=\"",
-			color, "\">", constant, " </span>", reason == NULL ? NULL : "<small>(",
-			reason, ")</small>", NULL);
+			color, "\">", constant, " </span>", public == NULL ? NULL : "<small>(",
+			public, ")</small>", NULL);
 	gtk_label_set_markup (GTK_LABEL (rt->info_label2), label_text);
 	g_free (label_text);
+	g_free (public);
 
 	//FIXME gtk stops repeated clicking of create button without leaving it
 	//if the E2_RESPONSE_CREATE sensitivity or corresponding button
@@ -532,6 +534,8 @@ static void _e2_mkdirdlg_create_dir (GtkWidget *entry, E2_MkdirDialogRuntime *rt
 	gboolean close)
 {
 	printd (DEBUG, "mkdir dialog create dir");
+	//the update after the last change of the entry may be still pending
+	_e2_mkdirdlg_update_status (rt);
 	if (!rt->creation_possible)
 		return;
 	const gchar *dir = gtk_entry_get_text (GTK_ENTRY (entry));
@@ -539,20 +543,19 @@ static void _e2_mkdirdlg_create_dir (GtkWidget *entry, E2_MkdirDialogRuntime *rt
 	if (*dir == '\0')
 		return;
 
-	gchar *path, *parent1, *parent, *local, *freeme;
+	gchar *path, *parent, *local, *freeme;
 	path = e2_utils_translate_relative_path (rt->path, (gchar *) dir);
 
 	//find closest existing "ancestor" of the dir to be created, and any
 	//intervening ancestor dir(s) that need to be created
-	parent1 = g_path_get_dirname (path);
+	parent = g_path_get_dirname (path);
 	if (g_str_has_suffix (path, G_DIR_SEPARATOR_S))
 	{
-		freeme = parent1;
-		parent1 = g_path_get_dirname (parent1);
+		freeme = parent;
+		parent = g_path_get_dirname (parent);
 		g_free (freeme);
 	}
-	freeme = local = F_FILENAME_TO_LOCALE (parent1);
-	parent = parent1;
+	local = F_FILENAME_TO_LOCALE (parent);
 
 	GList *missing = NULL;
 #ifdef E2_VFS
@@ -563,25 +566,22 @@ static void _e2_mkdirdlg_create_dir (GtkWidget *entry, E2_MkdirDialogRuntime *rt
 #endif
 	{
 		if ((parent[0] == G_DIR_SEPARATOR) && (parent[1] == '\0'))
-		{
-			if (parent != parent1)
-				g_free (parent);
 			break;
-		}
-		missing = g_list_prepend (missing, g_strdup(local));
+		missing = g_list_prepend (missing, g_strdup (local));
 #ifdef E2_VFSTMP
 	//FIXME parent path for virtual dirs
 #endif
-		local = g_path_get_dirname (parent);
-		if (parent != parent1)
-			g_free (parent);
-		parent = local;
+		F_FREE (local, parent);
+		freeme = parent;
+		parent = g_path_get_dirname (parent);
+		g_free (freeme);
+		local = F_FILENAME_TO_LOCALE (parent);
 #ifdef E2_VFS
 		ddata.path = local;
 #endif
 	}
-	g_free (parent1);
-	F_FREE (freeme, parent1);
+	F_FREE (local, parent);
+	g_free (parent);
 
 	E2_ERR_DECLARE
 	GList *tmp;
@@ -615,6 +615,7 @@ static void _e2_mkdirdlg_create_dir (GtkWidget *entry, E2_MkdirDialogRuntime *rt
 			e2_filestore_request_refresh (rt->path, TRUE);
 #endif
 			e2_list_free_with_data (&missing);
+			g_free (path);
 			return;
 		}
 	}
@@ -656,8 +657,8 @@ static void _e2_mkdirdlg_create_dir (GtkWidget *entry, E2_MkdirDialogRuntime *rt
 		if (!close)
 			_e2_mkdirdlg_update_status (rt);
 	}
-	g_free (path);
 	F_FREE (local, path);
+	g_free (path);
 }
 
   /*********************/

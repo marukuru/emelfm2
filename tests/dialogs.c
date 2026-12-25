@@ -980,6 +980,97 @@ static void check_filetypes (void)
 	}
 }
 
+static GtkEntry *directory_entry (GtkWidget *dialog)
+{
+	GList *entries = find_widgets (dialog, GTK_TYPE_ENTRY);
+	g_assert_cmpuint (g_list_length (entries), ==, 1);
+	GtkEntry *entry = entries->data;
+	g_list_free (entries);
+	return entry;
+}
+
+static void await_label (GtkWidget *dialog, const gchar *format, const gchar *path)
+{
+	gchar *text = g_strdup_printf (format, path);
+	while (!shows (dialog, text))
+		pump ();
+	g_free (text);
+}
+
+/* Creation of directories, and what the dialog says and suggests */
+static void check_directories (void)
+{
+	static const struct
+	{
+		const gchar *name, *next;
+	} cases[] =
+	{
+		{"plain", "plain1"},
+		{"a9b", "a10b"},
+		{"x007", "x008"},
+		{"day20261225123456", "day20261225123457"},
+		{"trail/", "trail1"},
+		{"sub/new1", "sub/new2"},
+		{"sub 5/new", "sub 5/new1"},
+		{"m\xc3\xbcll/m\xc3\xbcll/m\xc3\xbcll\xc2\xb2", "m\xc3\xbcll/m\xc3\xbcll/m\xc3\xbcll\xc2\xb2" "1"},
+	};
+	const gchar *test_dir = g_getenv ("E2_DIALOGS_TEST");
+	gchar *first = g_build_filename (test_dir, "new <b>&", NULL);
+	gchar *second = g_build_filename (test_dir, "two", NULL);
+	gchar *locked = g_build_filename (first, "locked <i>&", NULL);
+	g_assert_cmpint (mkdir (first, 0755), ==, 0);
+	g_assert_cmpint (mkdir (locked, 0555), ==, 0);
+	e2_pane_change_dir (curr_pane, first);
+	GtkWidget *dialog = open_dialog ("command.mkdir");
+	GtkEntry *entry = directory_entry (dialog);
+	guint i;
+	await_label (dialog, "%s", first);
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		gchar *path = g_build_filename (first, cases[i].name, NULL);
+		g_assert_false (g_file_test (path, G_FILE_TEST_EXISTS));
+		gtk_entry_set_text (entry, cases[i].name);
+		press (dialog, "Apply");
+		g_assert_true (g_file_test (path, G_FILE_TEST_IS_DIR));
+		g_assert_cmpstr (gtk_entry_get_text (entry), ==, cases[i].next);
+		g_free (path);
+	}
+	if (getuid () != 0)
+	{
+		gchar *path = g_build_filename (locked, "x", NULL);
+		gtk_entry_set_text (entry, path);
+		await_label (dialog, "cannot write to '%s'", locked);
+		g_free (path);
+	}
+	/* The directory of the active pane is followed */
+	gtk_entry_set_text (entry, "x");
+	e2_pane_change_dir (curr_pane, second);
+	await_label (dialog, "%s", second);
+	e2_pane_change_dir (curr_pane, first);
+	await_label (dialog, "%s", first);
+	e2_pane_activate_other ();
+	await_label (dialog, "%s", second);
+	e2_pane_activate_other ();
+	await_label (dialog, "%s", first);
+	/* Closing while directories are changed */
+	for (i = 0; i < 20; i++)
+	{
+		e2_pane_change_dir (curr_pane, (i % 2 == 0) ? second : first);
+		pump_for (i);
+		press (dialog, "Cancel");
+		await_end ();
+		while (g_atomic_int_get (&curr_view->listcontrols.cd_working))
+			pump ();
+		dialog = open_dialog ("command.mkdir");
+	}
+	press (dialog, "Cancel");
+	await_end ();
+	chmod (locked, 0755);
+	g_free (first);
+	g_free (second);
+	g_free (locked);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1000,6 +1091,7 @@ static const struct
 	{"dialogs of plugins", check_plugins},
 	{"configuration dialogs", check_configuration},
 	{"categories of filetypes", check_filetypes},
+	{"new directories", check_directories},
 };
 
 static gboolean tick (gpointer data)
