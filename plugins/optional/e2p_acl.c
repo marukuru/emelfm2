@@ -1126,7 +1126,7 @@ WARNING(_e2p_acl_get_for_mode() is inoperative)
 }
 /**
 @brief set ACL of type @a type for @a localpath
-This assumes BGL is on/closed
+This assumes BGL is open/off
 @param localpath localised absolute path string of item to process
 @param type enumerator of type of ACL to be applied
 @param acl the acl to apply
@@ -1149,7 +1149,9 @@ static gboolean _e2p_acl_apply (gchar *localpath, acl_type_t type, acl_t acl)
 		gchar *msg = g_strdup_printf (_("Cannot apply %s '%s' for %s"),
 			typename, stracl, utf);
 		F_FREE (utf, localpath);
+		CLOSEBGL
 		e2_output_print_error (msg, TRUE);
+		OPENBGL
 		if (*stracl != '\0')
 			g_free (stracl);
 		printd (DEBUG, "_e2p_acl_apply FAILED");
@@ -1163,7 +1165,7 @@ static gboolean _e2p_acl_apply (gchar *localpath, acl_type_t type, acl_t acl)
 @brief check that @a acl is ok to apply
 This is always used immediately before tha application function, and prevents
 that if the acl is invalid
-This assumes BGL is on/closed
+This assumes BGL is open/off
 @param localpath item path, localised string, for any error message
 @param type enumerator of type of ACL
 @param acl the acl to test
@@ -1181,7 +1183,9 @@ static gboolean _e2p_acl_validate (gchar *localpath, acl_type_t type, acl_t acl)
 		gchar *utf = F_DISPLAYNAME_FROM_LOCALE (localpath);
 		gchar *longmsg = g_strdup_printf (_("Cannot apply %s '%s' for %s - Invalid"),
 			typename, stracl, utf);
+		CLOSEBGL
 		e2_output_print_error (longmsg, TRUE);
+		OPENBGL
 		if (*stracl != '\0')
 			g_free (stracl);
 		F_FREE (utf, localpath);
@@ -1683,15 +1687,20 @@ static E2_TwResult _e2p_acl_twcb_chacl (VPATH *localpath,
 						if (user_data->task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
 						{
 							gboolean dirsuccess;
+							//the changes are to be based on the original mode
+							struct stat sb = *statptr;
+							sb.st_mode = (statptr->st_mode & ~ALLPERMS) | dirfix->mode;
+							if (sb.st_mode != statptr->st_mode)
+								e2_fs_chmod (localpath, dirfix->mode E2_ERR_NONE());
 							if (user_data->task & E2_ACL_DIRAXS)
 								dirsuccess = _e2p_acl_change1 (dirfix->path,
-									statptr, ACL_TYPE_ACCESS, user_data->task,
+									&sb, ACL_TYPE_ACCESS, user_data->task,
 									user_data->axs_changes);
 							else
 								 dirsuccess = TRUE;
 							if (user_data->task & E2_ACL_DIRDEF)
 								dirsuccess = dirsuccess && _e2p_acl_change1 (dirfix->path,
-									statptr, ACL_TYPE_DEFAULT, user_data->task,
+									&sb, ACL_TYPE_DEFAULT, user_data->task,
 									user_data->def_changes);
 							if (!dirsuccess)
 								user_data->continued_after_problem = TRUE;
@@ -1882,6 +1891,14 @@ static gboolean _e2p_acl_change (VPATH *localpath, GPtrArray *axs_changes,
 					E2P_DirEnt *dirfix = member->data;
 					if (task & (E2_ACL_DIRAXS | E2_ACL_DIRDEF))
 					{
+						//the mode of this one, not of the first one
+						statbuf.st_mode = S_IFDIR | dirfix->mode;
+#ifdef E2_VFS
+						VPATH ddata = { dirfix->path, localpath->spacedata };
+						e2_fs_chmod (&ddata, dirfix->mode E2_ERR_NONE());
+#else
+						e2_fs_chmod (dirfix->path, dirfix->mode E2_ERR_NONE());
+#endif
 						if (task & E2_ACL_DIRAXS)
 							dirsuccess = _e2p_acl_change1 (dirfix->path, &statbuf,
 								ACL_TYPE_ACCESS, task, axs_changes);
