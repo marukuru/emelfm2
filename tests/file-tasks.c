@@ -1,0 +1,287 @@
+/* Copying, moving, linking and renaming of the selected items by the user */
+#include "emelfm2.h"
+#include "e2_action.h"
+#include "e2_cl_option.h"
+#include "e2_fileview.h"
+#include "e2_filestore.h"
+#include "e2_option.h"
+#include "e2_task.h"
+#include <string.h>
+#include <unistd.h>
+
+extern pthread_mutex_t task_mutex;
+
+static gint64 deadline;
+
+/* Expects BGL closed, like all functions here */
+static void pump (void)
+{
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	OPENBGL
+	g_usleep (2000);
+	CLOSEBGL
+}
+
+/* Stop with the text of the output pane */
+static void fail (gint line, const gchar *condition, const gchar *detail)
+{
+	GtkTextIter start, end;
+	gchar *text;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+	text = gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE);
+	g_error ("line %d: %s, %s, output:\n%s", line, condition, detail, text);
+}
+
+static const gchar *current = "start";
+#define CHECK(condition) do { if (!(condition)) fail (__LINE__, #condition, current); } while (0)
+#define WAIT_FOR(condition) do { \
+	deadline = g_get_monotonic_time () + 8 * G_TIME_SPAN_SECOND; \
+	while (!(condition)) \
+	{ \
+		if (g_get_monotonic_time () > deadline) \
+			fail (__LINE__, #condition, current); \
+		pump (); \
+	} } while (0)
+
+static gboolean busy (ViewInfo *view)
+{
+	return g_atomic_int_get (&view->listcontrols.cd_working)
+		|| g_atomic_int_get (&view->listcontrols.refresh_working);
+}
+
+/* Is the display's lock available for others ? */
+static gpointer try_lock (gpointer data)
+{
+	CLOSEBGL
+	OPENBGL
+	g_atomic_int_set ((gint *) data, 1);
+	return NULL;
+}
+
+static void check_lock (void)
+{
+	static gint done;
+	g_atomic_int_set (&done, 0);
+	g_thread_unref (g_thread_new ("lock", try_lock, &done));
+	WAIT_FOR (g_atomic_int_get (&done));
+}
+
+static void run (const gchar *command)
+{
+	gint status = -1;
+	gchar *arguments[] = {"sh", "-ec", (gchar *) command, NULL};
+	CHECK (g_spawn_sync (g_getenv ("E2_FILE_TASKS_TEST"), arguments, NULL, G_SPAWN_SEARCH_PATH,
+		NULL, NULL, NULL, NULL, &status, NULL));
+	if (status != 0)
+		fail (__LINE__, command, current);
+}
+
+static void refresh (void)
+{
+	OPENBGL
+	e2_action_run_simple_from ("panes.refresh", NULL, app.main_window);
+	CLOSEBGL
+	guint i;
+	for (i = 0; i < 100; i++)
+		pump ();
+	WAIT_FOR (!busy (&app.pane1.view) && !busy (&app.pane2.view));
+}
+
+static gboolean task_done (void)
+{
+	GList *item;
+	gboolean done = TRUE;
+	pthread_mutex_lock (&task_mutex);
+	for (item = app.taskhistory; item != NULL; item = item->next)
+		if (((E2_TaskRuntime *) item->data)->status <= E2_TASK_RUNNING)
+			done = FALSE;
+	pthread_mutex_unlock (&task_mutex);
+	return done;
+}
+
+static GtkWidget *find_child (GtkWidget *widget, GType type)
+{
+	if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type))
+		return widget;
+	GtkWidget *found = NULL;
+	if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *item;
+		for (item = children; item != NULL && found == NULL; item = item->next)
+			found = find_child (item->data, type);
+		g_list_free (children);
+	}
+	return found;
+}
+
+/* Answer the question which is shown now, if any. NAME is for an entry, and
+ * everything else is accepted. */
+static guint answer (const gchar *name)
+{
+	GList *windows = gtk_window_list_toplevels (), *item;
+	GtkWidget *dialog = NULL;
+	for (item = windows; item != NULL; item = item->next)
+		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data))
+			dialog = item->data;
+	g_list_free (windows);
+	if (dialog == NULL)
+		return 0;
+	GtkWidget *entry = find_child (dialog, GTK_TYPE_ENTRY);
+	if (entry != NULL)
+		gtk_entry_set_text (GTK_ENTRY (entry), name);
+	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_YES);
+	pump ();
+	return 1;
+}
+
+static void select_name (const gchar *name)
+{
+	GtkTreeIter iter;
+	gboolean more;
+	gtk_tree_selection_unselect_all (curr_view->selection);
+	for (more = gtk_tree_model_get_iter_first (curr_view->model, &iter); more;
+		more = gtk_tree_model_iter_next (curr_view->model, &iter))
+	{
+		FileInfo *info;
+		gtk_tree_model_get (curr_view->model, &iter, FINFO, &info, -1);
+		if (!strcmp (info->filename, name))
+		{
+			gtk_tree_selection_select_iter (curr_view->selection, &iter);
+			return;
+		}
+	}
+	fail (__LINE__, "select_name", name);
+}
+
+/* Perform the task with ITEM in the directory ONE, while the other pane has TWO.
+ * Returns the no. of questions */
+static guint perform (const gchar *action, const gchar *one, const gchar *item,
+	const gchar *two, const gchar *name)
+{
+	guint i, questions = 0;
+	const gchar *root = g_getenv ("E2_FILE_TASKS_TEST");
+	gchar *paths[2] = { g_strconcat (root, "/", one, "/", NULL), g_strconcat (root, "/", two, "/", NULL) };
+	current = action;
+	OPENBGL
+	e2_pane_change_dir_literal (curr_pane, paths[0]);
+	e2_pane_change_dir_literal (other_pane, paths[1]);
+	CLOSEBGL
+	WAIT_FOR (!busy (curr_view) && !busy (other_view)
+		&& !strcmp (curr_view->dir, paths[0]) && !strcmp (other_view->dir, paths[1]));
+	refresh ();
+	select_name (item);
+	OPENBGL
+	e2_action_run_simple_from (action, NULL, app.main_window);
+	CLOSEBGL
+	for (i = 0; i < 20; i++)
+		pump ();
+	deadline = g_get_monotonic_time () + 8 * G_TIME_SPAN_SECOND;
+	while (!task_done ())
+	{
+		if (g_get_monotonic_time () > deadline)
+			fail (__LINE__, "task_done ()", action);
+		questions += answer (name);
+		pump ();
+	}
+	g_free (paths[0]);
+	g_free (paths[1]);
+	check_lock ();
+	return questions;
+}
+
+/* Both panes show the same directory, but that has different paths */
+static void check_same_directory (void)
+{
+	run ("mkdir one/dir; echo text > one/file; ln -s one alias");
+	perform ("file.symlink", "one", "file", "alias", NULL);
+	run ("test ! -L one/file; grep -qx text one/file");
+	perform ("file.symlink", "one", "dir", "alias", NULL);
+	run ("test ! -L one/dir; test -d one/dir");
+	perform ("file.symlink_as", "one", "file", "alias", "file");
+	run ("test ! -L one/file; grep -qx text one/file");
+	perform ("file.symlink_as", "one", "file", "alias", "link");
+	run ("test -L one/link; grep -qx text one/link");
+	perform ("file.copy", "one", "file", "alias", NULL);
+	perform ("file.move", "one", "file", "alias", NULL);
+	perform ("file.move", "one", "dir", "alias", NULL);
+	run ("grep -qx text one/file; test -d one/dir; test $(ls -A one | wc -l) = 3");
+}
+
+/* A directory can't be put into itself */
+static void check_circles (void)
+{
+	run ("mkdir -p one/dir/sub/deep; echo text > one/dir/sub/file; ln -s one/dir/sub alias; ln -s dir one/link");
+	perform ("file.copy", "one", "dir", "one/dir/sub", NULL);
+	perform ("file.copy", "one", "dir", "alias", NULL);
+	perform ("file.move", "one", "dir", "alias", NULL);
+	perform ("file.copy_as", "one", "dir", "alias/deep", "other");
+	perform ("file.copy_as", "one", "dir", "one", "dir/sub/other");
+	run ("test $(find one | wc -l) = 6");
+	/* but its neighbour isn't in that, and a link can be put anywhere */
+	perform ("file.copy_as", "one", "dir", "one", "dir2");
+	run ("test -f one/dir2/sub/file");
+	perform ("file.copy", "one", "link", "one/dir/sub", NULL);
+	run ("test -L one/dir/sub/link");
+	perform ("file.move", "one", "link", "alias/deep", NULL);
+	run ("test -L one/dir/sub/deep/link; test ! -e one/link");
+	perform ("file.copy", "one/dir", "sub", "one", NULL);
+	run ("test -f one/sub/file");
+}
+
+/* Names which differ only by case, are different ones here */
+static void check_renaming (void)
+{
+	run ("echo 1 > one/abc; echo 2 > one/ABC; echo 3 > one/def");
+	g_assert_cmpuint (perform ("file.rename", "one", "abc", "two", "ABC"), ==, 2);
+	run ("test ! -e one/abc; grep -qx 1 one/ABC");
+	g_assert_cmpuint (perform ("file.rename", "one", "ABC", "two", "abc"), ==, 1);
+	run ("test ! -e one/ABC; grep -qx 1 one/abc");
+	perform ("file.rename", "one", "def", "two", "    ");
+	perform ("file.rename", "one", "def", "two", "   xyz xyz xyz");
+	run ("grep -qx 3 'one/xyz xyz xyz'; test $(ls -A one | wc -l) = 2");
+	/* impossible names */
+	perform ("file.rename", "one", "abc", "two", "..");
+	perform ("file.copy_as", "one", "abc", "two", ".");
+	perform ("file.move_as", "one", "abc", "two", "..");
+	run ("grep -qx 1 one/abc; test $(ls -A one | wc -l) = 2; test $(ls -A two | wc -l) = 0");
+}
+
+static const struct
+{
+	const gchar *name;
+	void (*run) (void);
+} checks[] =
+{
+	{"same directory", check_same_directory},
+	{"circles", check_circles},
+	{"renaming", check_renaming},
+};
+
+static gboolean tick (gpointer data)
+{
+	/* the start directories are cleared at the end of the deferred start tasks */
+	if (app.main_window == NULL || curr_view == NULL || e2_cl_options.pane1_path != NULL
+		|| busy (&app.pane1.view) || busy (&app.pane2.view))
+		return TRUE;
+	guint i;
+	const gchar *only = g_getenv ("E2_FILE_TASKS_CHECK");
+	CLOSEBGL
+	for (i = 0; i < G_N_ELEMENTS (checks); i++)
+		if (only == NULL || !strcmp (checks[i].name, only))
+		{
+			run ("rm -rf one two alias; mkdir one two");
+			checks[i].run ();
+			g_print ("%s: checked\n", checks[i].name);
+		}
+	OPENBGL
+	g_print ("file task checks passed\n");
+	e2_action_run_simple_from ("command.quit", NULL, app.main_window);
+	return FALSE;
+}
+
+__attribute__((constructor)) static void schedule (void)
+{
+	unsetenv ("LD_PRELOAD");
+	g_timeout_add (500, tick, NULL);
+}

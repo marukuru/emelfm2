@@ -2589,6 +2589,8 @@ static gboolean _e2_task_move_asQ (E2_ActionTaskData *qed)
 				retval = retval && success;
 			}
 		}
+		else if (result2 == OK)
+			g_free (new_name);	//there's nothing but whitespace
 		else if (result2 == NO_TO_ALL)
 		{
 //			retval = FALSE;
@@ -3171,7 +3173,7 @@ static gboolean _e2_task_renameQ (E2_ActionTaskData *qed)
 		{
 			//trim any leading whitespace
 			if (s > new_name)
-				memcpy (new_name, s, strlen (s) + 1);
+				memmove (new_name, s, strlen (s) + 1);
 			if (!strcmp (converted, new_name))
 			{
 				g_free (new_name);
@@ -3232,17 +3234,19 @@ static gboolean _e2_task_renameQ (E2_ActionTaskData *qed)
 						{	//the new name really exists
 							//revert and process normally
 #ifdef E2_VFS
-							if (e2_task_backend_rename (&tdata, &sdata)
+							gboolean reverted = e2_task_backend_rename (&tdata, &sdata);
 #else
-							if (e2_task_backend_rename (tempname, src->str)
+							gboolean reverted = e2_task_backend_rename (tempname, src->str);
 #endif
-								&& sep == NULL)
-							{
-								e2_fileview_adjust_name (curr_view,
-									(*iterator)->filename, new_local, converted, new_name, TRUE);
-								done = TRUE;
-							}
 							g_free (tempname);
+							if (!reverted)
+							{	//the reason was reported
+								retval = FALSE;
+								F_FREE (new_local, new_name);
+								g_free (new_name);
+								F_FREE (converted, (*iterator)->filename);
+								continue;
+							}
 						}
 						else
 						{	//the former detection was fake, just do the rest of the rename
@@ -3349,6 +3353,8 @@ static gboolean _e2_task_renameQ (E2_ActionTaskData *qed)
 		}
 		else
 		{
+			if (result2 == OK)
+				g_free (new_name);	//there's nothing but whitespace
 			F_FREE (converted, (*iterator)->filename);
 			if (result2 == NO_TO_ALL)
 				break;
