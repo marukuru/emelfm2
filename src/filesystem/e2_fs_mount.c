@@ -108,6 +108,12 @@ Solaris  statvfs() with sys/statvfs.h */
 //			if (s != NULL && s != dir && *(s+1) == '\0')
 //				*s = '\0';
 
+#ifdef __linux__
+//buffer size for getmntent_r (), same as glibc uses for getmntent (), which
+//isn't suitable here because several threads may need the data at the same time
+# define E2_MOUNT_ENTRY_SIZE 4096
+#endif
+
 /**
 @brief check whether @a path is @a point or something below that
 Both must have the same encoding, @a path may have a trailing separator
@@ -396,7 +402,8 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 
 //=========== OS-specific stuff =============
 #if defined(__linux__)
-	struct mntent *mounted;
+	struct mntent entry, *mounted;
+	gchar buf[E2_MOUNT_ENTRY_SIZE];
 	E2_FILE *f;
 /* When the linux proc filesystem is mounted, the files /etc/mtab and /proc/mounts
 	have very similar contents. The former has somewhat more information (CHECKME),
@@ -414,7 +421,7 @@ static gchar *_e2_fs_mount_get_device_for_mountpoint (const gchar *utfpath)
 	longest_sofar = 0;
 	bestdev = NULL;
 
-	while ((mounted = getmntent (f)) != NULL)
+	while ((mounted = getmntent_r (f, &entry, buf, sizeof (buf))) != NULL)
 	{
 		current_length = strlen (mounted->mnt_dir);
 		if (e2_fs_mount_is_inside (local, mounted->mnt_dir))
@@ -737,7 +744,8 @@ gboolean e2_fs_mount_is_fusepoint (VPATH *localpath)
 # endif
 	gboolean retval;
 #ifdef __linux__
-	struct mntent *mounted;
+	struct mntent entry, *mounted;
+	gchar buf[E2_MOUNT_ENTRY_SIZE];
 	E2_FILE *f;
 /* When the linux proc filesystem is mounted, the files /etc/mtab and /proc/mounts
 	have very similar contents. The former has somewhat more information (CHECKME),
@@ -747,7 +755,7 @@ gboolean e2_fs_mount_is_fusepoint (VPATH *localpath)
 			return FALSE;
 
 	retval = FALSE;
-	while ((mounted = getmntent (f)) != NULL)
+	while ((mounted = getmntent_r (f, &entry, buf, sizeof (buf))) != NULL)
 	{
 		if (!strcmp (mounted->mnt_type, "fuse")
 			&& e2_fs_mount_is_inside (VPCSTR (localpath), mounted->mnt_dir))
@@ -791,7 +799,8 @@ GList *e2_fs_mount_get_fusemounts_list (void)
 	GList *mounts_list = NULL;
 	//FIXME lock the data source while accessing it
 #if defined(__linux__)
-	struct mntent *mounted;
+	struct mntent entry, *mounted;
+	gchar buf[E2_MOUNT_ENTRY_SIZE];
 	E2_FILE *f;
 /* When the linux proc filesystem is mounted, the files /etc/mtab and /proc/mounts
 	have very similar contents. The former has somewhat more information (CHECKME),
@@ -800,7 +809,7 @@ GList *e2_fs_mount_get_fusemounts_list (void)
 		if ((f = setmntent ("/etc/mtab", "r")) == NULL)
 			return NULL;	//FIXME report an error
 
-	while ((mounted = getmntent (f)) != NULL)
+	while ((mounted = getmntent_r (f, &entry, buf, sizeof (buf))) != NULL)
 	{
 		if (!strcmp (mounted->mnt_type, "fuse"))
 			_e2_fs_mount_add_to_list (mounted->mnt_dir, &mounts_list);
@@ -892,7 +901,8 @@ GList *e2_fs_mount_get_mounts_list (void)	//gboolean permcheck)
 	GList *mounts_list = NULL;
 	//FIXME lock the data source while accessing it
 #if defined(__linux__)
-	struct mntent *mounted;
+	struct mntent entry, *mounted;
+	gchar buf[E2_MOUNT_ENTRY_SIZE];
 	E2_FILE *f;
 /* When the linux proc filesystem is mounted, the files /etc/mtab and /proc/mounts
 	have very similar contents. The former has somewhat more information (CHECKME),
@@ -901,7 +911,7 @@ GList *e2_fs_mount_get_mounts_list (void)	//gboolean permcheck)
 		if ((f = setmntent ("/etc/mtab", "r")) == NULL)
 			return NULL;
 
-	while ((mounted = getmntent (f)) != NULL)
+	while ((mounted = getmntent_r (f, &entry, buf, sizeof (buf))) != NULL)
 	{
 		//check the mounted device meets our needs
 		//need to take a copy if string is altered

@@ -1056,6 +1056,47 @@ static void check_mount_paths (void)
 	mount_table = NULL;
 }
 
+#define MOUNTPOINTS 100
+
+static gpointer read_mounts (gpointer unused)
+{
+	guint i, wrong = 0;
+	for (i = 0; i < 500; i++)
+	{
+		GList *points = e2_fs_mount_get_mounts_list (), *point;
+		guint count = 0;
+		for (point = points; point != NULL; point = point->next)
+		{
+			gchar *expected = g_strdup_printf ("/point%u", ++count);
+			if (strcmp (point->data, expected) != 0)
+				wrong++;
+			g_free (expected);
+		}
+		if (count != MOUNTPOINTS)
+			wrong++;
+		g_list_free_full (points, g_free);
+	}
+	return GUINT_TO_POINTER (wrong);
+}
+
+/* They are needed for reading directories, which is done for both panes at the same time */
+static void check_mounts_in_threads (void)
+{
+	GString *table = g_string_new (NULL);
+	GThread *threads[4];
+	guint i, wrong = 0;
+	for (i = 1; i <= MOUNTPOINTS; i++)
+		g_string_append_printf (table, "/dev/a%u /point%u ext4 rw 0 0\n", i, i);
+	mount_table = table->str;
+	for (i = 0; i < G_N_ELEMENTS (threads); i++)
+		threads[i] = g_thread_new (NULL, read_mounts, NULL);
+	for (i = 0; i < G_N_ELEMENTS (threads); i++)
+		wrong += GPOINTER_TO_UINT (g_thread_join (threads[i]));
+	mount_table = NULL;
+	g_string_free (table, TRUE);
+	g_assert_cmpuint (wrong, ==, 0);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1077,6 +1118,7 @@ static const struct
 	{"grouped digits of sizes", check_sizes},
 	{"owners and groups", check_owners},
 	{"paths of mountpoints", check_mount_paths},
+	{"mountpoints for several threads", check_mounts_in_threads},
 };
 
 static gboolean tick (gpointer data)
