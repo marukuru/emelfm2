@@ -5,6 +5,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_combobox.h"
 #include "e2_dialog.h"
 #include "e2_filestore.h"
 #include "e2_icons.h"
@@ -1174,6 +1175,31 @@ static void check_bookmarks (void)
 	}
 }
 
+/* The latest entries are kept, and 0 is no limit */
+static void check_history (void)
+{
+	const gint limits[] = {1, 2, 0};
+	guint i, j;
+	for (i = 0; i < G_N_ELEMENTS (limits); i++)
+	{
+		GtkWidget *combo = g_object_ref_sink (e2_combobox_get (NULL, NULL, NULL,
+			E2_COMBOBOX_HAS_ENTRY));
+		const gchar *texts[] = {"first", "second", "third", "fourth"};
+		for (j = 0; j < G_N_ELEMENTS (texts); j++)
+			e2_combobox_prepend_history (combo, texts[j], limits[i], FALSE);
+		GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (combo));
+		GtkTreeIter iter;
+		gchar *text;
+		g_assert_cmpint (gtk_tree_model_iter_n_children (model, NULL), ==,
+			(limits[i] > 0) ? limits[i] : (gint) G_N_ELEMENTS (texts));
+		g_assert_true (gtk_tree_model_get_iter_first (model, &iter));
+		gtk_tree_model_get (model, &iter, 0, &text, -1);
+		g_assert_cmpstr (text, ==, "fourth");
+		g_free (text);
+		g_object_unref (combo);
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1197,6 +1223,7 @@ static const struct
 	{"categories of filetypes", check_filetypes},
 	{"new directories", check_directories},
 	{"bookmarks", check_bookmarks},
+	{"history of entries", check_history},
 };
 
 static gboolean tick (gpointer data)

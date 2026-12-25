@@ -624,7 +624,7 @@ void e2_combobox_prepend_history (GtkWidget *combo, const gchar *newtext,
 				max = e2_option_int_get ("command-line-history-max");
 			else
 				max = limit;
-			if (max > 1) //ensure at least 1 entry
+			if (max > 0) //ensure at least 1 entry
 			{
 				if (gtk_tree_model_iter_nth_child (model, &iter, NULL, max))
 				{
