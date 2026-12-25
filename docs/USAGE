@@ -437,7 +437,7 @@ Calculates the 'apparent' disk usage of selected item(s). 'Apparent' in the sens
 
 [directory compare plugin]
 
-Selects items which match items in the other pane. Where relevant, md5 sums are used for the comparison. After selection, items can of course be moved, copied etc, or their names copied, using that plugin. As always, selections can be inverted by pressing Ctrl-i, before processing.
+Selects items which match items in the other pane. The content of files is compared, and all items inside directories. Items selected before are un-selected. After selection, items can of course be moved, copied etc, or their names copied, using that plugin. As always, selections can be inverted by pressing Ctrl-i, before processing.
 
 [find plugin]
 
