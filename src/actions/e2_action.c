@@ -989,13 +989,17 @@ E2_ActionState e2_action_get_current_state (gpointer from)
 {
 	E2_ActionState state = 0;
 	guint btn;
+#ifdef USE_GTK3_0
+	//some actions are not started by any widget
+	GtkWidget *win = (from != NULL && GTK_IS_WIDGET (from)) ?
+		gtk_widget_get_toplevel (from) : app.main_window;
+#endif
 	GdkEvent *event = gtk_get_current_event ();
 	if (event != NULL)
 	{
 		if (!gdk_event_get_state (event, &state))
 #ifdef USE_GTK3_0
 		{
-			GtkWidget *win = gtk_widget_get_toplevel (from);
 			if (gtk_widget_is_toplevel (win))
 				state = e2_utils_get_savedstate (win);
 			else
@@ -1025,7 +1029,6 @@ E2_ActionState e2_action_get_current_state (gpointer from)
 	else
 	{
 #ifdef USE_GTK3_0
-		GtkWidget *win = gtk_widget_get_toplevel (from);
 		if (gtk_widget_is_toplevel (win))
 			state = e2_utils_get_savedstate (win);
 		else
