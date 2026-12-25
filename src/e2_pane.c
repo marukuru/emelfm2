@@ -1388,7 +1388,7 @@ static gboolean _e2_pane_go_forward (gpointer from, E2_ActionRuntime *art)
 					corner, GDK_GRAVITY_NORTH_WEST, NULL);
 			}
 			else
-				gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+				e2_menu_popup_at_pointer (menu);
 #else
 			guint32 event_time = gtk_get_current_event_time ();
 			if (GTK_IS_BUTTON(from))
@@ -1541,7 +1541,7 @@ static gboolean _e2_pane_go_back (gpointer from, E2_ActionRuntime *art)
 					corner, GDK_GRAVITY_NORTH_WEST, NULL);
 			}
 			else
-				gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+				e2_menu_popup_at_pointer (menu);
 #else
 			guint32 event_time = gtk_get_current_event_time ();
 			if (GTK_IS_BUTTON(from))
@@ -1826,7 +1826,7 @@ static gboolean _e2_pane_filter_menu_create (gpointer from, E2_ActionRuntime *ar
 			corner, GDK_GRAVITY_NORTH_WEST, NULL);
 	}
 	else
-		gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+		e2_menu_popup_at_pointer (menu);
 #else
 	guint32 event_time = gtk_get_current_event_time ();
 	if (GTK_IS_BUTTON(from))

@@ -308,7 +308,7 @@ static void _e2_file_info_dialog_show_context_menu (GtkWidget *dialog,
 	if (event_button == 0)
 		e2_menu_popup_at_widget (menu, dialog);
 	else
-		gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+		e2_menu_popup_at_pointer (menu);
 #else
 	if (event_button == 0)
 		gtk_menu_popup (GTK_MENU (menu), NULL, NULL,

@@ -721,7 +721,7 @@ static void _e2_toolbar_menu_popup (GtkWidget *button,
 				corner, GDK_GRAVITY_NORTH_WEST, NULL);
 		}
 		else
-			gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+			e2_menu_popup_at_pointer (menu);
 #else
 		if (GTK_IS_BUTTON (button))
 			gtk_menu_popup (GTK_MENU (menu), NULL, NULL,

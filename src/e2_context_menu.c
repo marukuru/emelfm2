@@ -336,7 +336,7 @@ void e2_context_menu_show (guint button, guint32 time, gint type, ViewInfo *view
 			e2_menu_popup_at_widget (app.context_menu, parent);
 		}
 		else
-			gtk_menu_popup_at_pointer (GTK_MENU (app.context_menu), NULL);	
+			e2_menu_popup_at_pointer (app.context_menu);
 #else
 		if (button == 0)
 			//this was a menu key press or specific action

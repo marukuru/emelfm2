@@ -585,6 +585,27 @@ GtkWidget *e2_menu_add_toggle (GtkWidget *menu, gboolean onetime,
 }
 #ifdef USE_GTK3_22
 /**
+@brief popup @menu at @a rect in @a win
+There's no current event if e.g. the action which shows the menu was chosen in
+another menu, as such actions are run by a timer. GTK would warn about that.
+@param menu menu widget
+@param win window to which @a rect is relative
+@param rect rectangle to align the menu with
+@param rect_anchor the point on @a rect to align with that of the menu
+@param menu_anchor the point on the menu to align with that of @a rect
+
+@return
+*/
+static void _e2_menu_popup_at_rect (GtkWidget *menu, GdkWindow *win,
+	const GdkRectangle *rect, GdkGravity rect_anchor, GdkGravity menu_anchor)
+{
+	GdkEvent *event = gtk_get_current_event ();
+	if (event == NULL)
+		event = gdk_event_new (GDK_NOTHING);
+	gtk_menu_popup_at_rect (GTK_MENU (menu), win, rect, rect_anchor, menu_anchor, event);
+	gdk_event_free (event);
+}
+/**
 @brief popup @menu at a position relative to @a widget
 @param menu menu widget
 @param widget reference widget
@@ -604,8 +625,33 @@ void e2_menu_popup_at_widget (GtkWidget *menu, GtkWidget *widget)
 	else
 		rect.y = alloc.y + 30;
 	win = gtk_widget_get_window (widget);
-	gtk_menu_popup_at_rect (GTK_MENU (menu), win, &rect,
-		GDK_GRAVITY_NORTH_EAST, GDK_GRAVITY_NORTH, NULL);
+	_e2_menu_popup_at_rect (menu, win, &rect,
+		GDK_GRAVITY_NORTH_EAST, GDK_GRAVITY_NORTH);
+}
+/**
+@brief popup @menu at the pointer
+Without a current event, gtk_menu_popup_at_pointer () wouldn't show the menu.
+@param menu menu widget
+
+@return
+*/
+void e2_menu_popup_at_pointer (GtkWidget *menu)
+{
+	GdkEvent *event = gtk_get_current_event ();
+	if (event != NULL && gdk_event_get_window (event) != NULL)
+		gtk_menu_popup_at_pointer (GTK_MENU (menu), event);
+	else
+	{
+		GdkRectangle rect = {0, 0, 1, 1};
+		GdkWindow *win = gtk_widget_get_window (app.main_window);
+		GdkSeat *seat = gdk_display_get_default_seat (gdk_window_get_display (win));
+		gdk_window_get_device_position (win, gdk_seat_get_pointer (seat),
+			&rect.x, &rect.y, NULL);
+		_e2_menu_popup_at_rect (menu, win, &rect,
+			GDK_GRAVITY_SOUTH_EAST, GDK_GRAVITY_NORTH_WEST);
+	}
+	if (event != NULL)
+		gdk_event_free (event);
 }
 #endif
 #ifndef USE_GTK3_22
@@ -665,7 +711,7 @@ void e2_menu_popup (GtkWidget *menu, gint button, guint32 time)
 	g_signal_connect (G_OBJECT (menu), "selection-done",
 		G_CALLBACK (e2_menu_selection_done_cb), NULL);
 #ifdef USE_GTK3_22
-	gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+	e2_menu_popup_at_pointer (menu);
 #else
 	gtk_menu_popup (GTK_MENU (menu), NULL, NULL, NULL, NULL, button, time);
 #endif
@@ -687,7 +733,7 @@ void _e2_menu_popup (GtkWidget *menu, gint x, gint y, gint button, guint32 time)
 	g_signal_connect (G_OBJECT (menu), "selection-done",
 		G_CALLBACK (e2_menu_selection_done_cb), NULL);
 #ifdef USE_GTK3_22
-	gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);
+	e2_menu_popup_at_pointer (menu);
 #else
 	gtk_menu_popup (GTK_MENU (menu), NULL, NULL, NULL, NULL, button, time);
 #endif
@@ -1376,7 +1422,7 @@ gboolean e2_menu_create_mounts_menu (gpointer from, E2_ActionRuntime *art)
 			corner, GDK_GRAVITY_NORTH_WEST, NULL);
 	}
 	else
-		gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+		e2_menu_popup_at_pointer (menu);
 #else
 	if (GTK_IS_BUTTON (from))
 		gtk_menu_popup (GTK_MENU (menu), NULL, NULL,

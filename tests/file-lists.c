@@ -1147,6 +1147,7 @@ static void check_mounts_menu (void)
 	{
 		run_action ("mountpoints.<menu>");
 		menu = mounts_menu ("/usb", &item);
+		g_assert_true (gtk_widget_get_mapped (menu));
 		gtk_entry_set_text (GTK_ENTRY (entry), "");
 		press_insert (menu);
 		g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==, "");

@@ -1231,7 +1231,7 @@ static gboolean _e2_option_tree_button_press_cb2 (GtkWidget *treeview,
 	//set appropriate item sensitivities
 	e2_option_tree_menu_set_sensitive (menu, treeview);
 #ifdef USE_GTK3_22
-	gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+	e2_menu_popup_at_pointer (menu);
 #else
 	gtk_menu_popup (GTK_MENU (menu), NULL, NULL, NULL, NULL, event->button, event->time);
 #endif

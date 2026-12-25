@@ -88,6 +88,7 @@ void e2_menu_mark_clear (gpointer data, GClosure *closure);
 void e2_menu_connect (GtkWidget *menu, gboolean  active);
 #ifdef USE_GTK3_22
 void e2_menu_popup_at_widget (GtkWidget *menu, GtkWidget *widget);
+void e2_menu_popup_at_pointer (GtkWidget *menu);
 #endif
 void e2_menu_popup (GtkWidget *menu, gint button, guint32 time);
 void e2_menu_popup_below (GtkWidget *menu, GtkWidget *button);

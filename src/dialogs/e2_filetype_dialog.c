@@ -813,7 +813,7 @@ static void _e2_edftdlg_menu_create (GtkWidget *treeview,
 		e2_menu_popup_at_widget (menu, parent);
 	}
 	else
-		gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+		e2_menu_popup_at_pointer (menu);
 #else
 	if (button == 0)
 		//this was a menu-key press

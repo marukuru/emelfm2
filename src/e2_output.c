@@ -1696,7 +1696,7 @@ OR
 		e2_menu_popup_at_widget (menu, parent);
 	}
 	else
-		gtk_menu_popup_at_pointer (GTK_MENU (menu), NULL);	
+		e2_menu_popup_at_pointer (menu);
 #else
 	if (event_button == 0)
 		gtk_menu_popup ((GtkMenu*)menu, NULL, NULL,
