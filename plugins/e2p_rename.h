@@ -50,21 +50,6 @@ typedef enum
 	MAX_RENFLAGS	//no. of entries in the array
 } renflag_t ;
 
-typedef enum
-{
-	E2PR_NORMAL  = 1,
-	E2PR_SEL     = 1 << 1,
-	E2PR_WILD    = 1 << 2,
-	E2PR_REGEX   = 1 << 3,
-	E2PR_RECURSE = 1 << 4,
-	E2PR_LOWER   = 1 << 5,//for case conversions
-	E2PR_UPPER   = 1 << 6,
-	E2PR_PATTERN = 1 << 7,//some replacement pattern provided
-	E2PR_NEWALL  = 1 << 8,//replacememt has nothing wild in it
-	E2PR_WHOLE   = 1 << 9,//replacement with one or more "\0"
-	E2PR_COUNTER = 1 << 10 //replacement with one or more %c[n[,m]
-} E2P_RenFlags;
-
 typedef struct _E2_RenDialogRuntime
 {
 	GtkWidget *dialog;
@@ -91,11 +76,6 @@ typedef struct _E2_RenDialogRuntime
 	GtkWidget *question;	//the dialog for confirmation, while an answer is expected
 	gboolean norefresh;	//TRUE while refreshing is disabled
 	E2_TaskStatus *status;	//store for changing queued task status
-	//Parts of replacement-name which are 'between backrefs', or 'between wildchars'
-	//and so substitued as is
-	//When replacement includes "\0" or has nothing wild, the first part holds the whole replacement
-	GPtrArray *nchunks;
-	E2P_RenFlags modeflags;
 } E2_RenDialogRuntime;
 
 #endif //ndef __E2P_RENAME_H__

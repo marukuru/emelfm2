@@ -1,4 +1,4 @@
-/* The rename plugin */
+/* The rename plugin: new names from patterns, and the course of the renaming */
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
@@ -266,6 +266,125 @@ static void expect_files (const gchar *directory, const gchar *expected)
 	g_free (files);
 }
 
+typedef struct
+{
+	const gchar *files, *old, *new, *expected;
+	guint options;
+} Case;
+
+static void run_cases (const Case *cases, guint count)
+{
+	guint i;
+	for (i = 0; i < count; i++)
+	{
+		gchar *directory = make_files ("case", cases[i].files);
+		current = g_strdup_printf ("\"%s\" -> \"%s\"", cases[i].old, cases[i].new);
+		set_options (directory, cases[i].options, cases[i].old, cases[i].new);
+		start ();
+		WAIT_FOR (is_idle ());
+		expect_files (directory, cases[i].expected);
+		check_lock ();
+		gchar *command[] = {"rm", "-rf", "--", directory, NULL};
+		CHECK (g_spawn_sync (NULL, command, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, NULL, NULL));
+		g_free (directory);
+	}
+	close_dialog ();
+	if (wrong)
+		g_error ("wrong names");
+}
+
+static void check_wildcards (void)
+{
+	static const Case cases[] =
+	{
+		{"a.txt|b.txt|c.c", "*.txt", "*.bak", "a.bak|b.bak|c.c", WILD},
+		{"a.txt|b.txt", "a.txt", "new", "b.txt|new", WILD},
+		{"12-34-56", "*-*", "*_*", "12-34_56", WILD},
+		{"abc", "?b?", "?-?", "a-c", WILD},
+		{"abc", "a*", "x\\0", "xabc", WILD},
+		/* special characters of regular expressions */
+		{"a (1)+b.txt", "a (1)+*.txt", "x*.txt", "xb.txt", WILD},
+		{"a$^{2}|b", "a$^{2}|?", "?", "a$^{2}|b", WILD},
+		{"a$^{2}", "?$^{*}", "?*", "a2", WILD},
+		{"b1|c2|d1", "[bc]*", "x*", "d1|x1|x2", WILD},
+		{"b1", "[!c]?", "?", "1", WILD},
+		{"a*b|acb", "a\\*?", "x?", "acb|xb", WILD},
+		/* the pattern is for the whole name */
+		{"aab", "a*", "*", "ab", WILD},
+		/* a different number of wildcards */
+		{"a.txt", "*.txt", "*-*.bak", "a-.bak", WILD},
+		{"a-b", "*-*", "*", "a", WILD},
+		{"a.txt", "a.txt", "x*", "x", WILD},
+		/* case */
+		{"aB.Txt", "*", NULL, "AB.TXT", WILD | UPPER},
+		{"aB.Txt", "*", NULL, "ab.txt", WILD | LOWER},
+		{"aB.Txt", "*.*", "*-X", "ab-x", WILD | LOWER},
+		{"\303\204b", "\303\204*", "\303\226*", "\303\226b", WILD},
+		{"\303\204b", "?b", "?c", "\303\204c", WILD},
+	};
+	run_cases (cases, G_N_ELEMENTS (cases));
+}
+
+static void check_expressions (void)
+{
+	static const Case cases[] =
+	{
+		{"a-b", "(.*)-(.*)", "\\1_\\2", "a_b", REGEX},
+		{"a-b", "(.*)-(.*)", "\\2_\\1", "b_a", REGEX},
+		{"a-b", "(.*)-(.*)", "x\\2", "xb", REGEX},
+		{"a-b", "(.*)-(.*)", "\\1\\1", "aa", REGEX},
+		{"a-b", "(.*)-(.*)", "\\g{2}+\\g{1}", "b+a", REGEX},
+		{"a-b", "(.*)-(.*)", "\\g{-1}+\\g{-2}", "b+a", REGEX},
+		{"a-b", "(.*)-(.*)", "\\12", "a2", REGEX},
+		{"a-b", ".*", "x\\0y", "xa-by", REGEX},
+		{"a-b", "(.*)-(.*)", "\\1.\\0", "a.a-b", REGEX},
+		{"a-b", "(.*)-(.*)", "\\\\\\1", "\\a", REGEX},
+		{"a-b", "(.*)-(.*)", "new", "new", REGEX},
+		{"ab|ba", "^a(.*)", "x\\1", "ba|xb", REGEX},
+		{"ab|ba", "(.*)a$", "\\1x", "ab|bx", REGEX},
+		{"ab", "(a)(x)?(b)", "\\3\\2\\1", "ba", REGEX},
+	};
+	run_cases (cases, G_N_ELEMENTS (cases));
+}
+
+/* Nothing is changed, and nothing is asked */
+static void check_impossible (void)
+{
+	static const Case cases[] =
+	{
+		{"a|b/", "a", "\\0", "a|b/", WILD},
+		{"a|b/", "a", "*", "a|b/", WILD},
+		{"a|b/", "a", ".", "a|b/", WILD},
+		{"a|b/", "a", "..", "a|b/", WILD},
+		{"a|b/", "a", "b/", "a|b/", WILD},
+		{"a|b/", "(a)", "x\\2", "a|b/", REGEX},
+		{"a|b/", "(a)", "x\\g{-2}", "a|b/", REGEX},
+		{"a|b/", "(a)", "x\\g{1", "a|b/", REGEX},
+		{"a|b/", "(a", "x", "a|b/", REGEX},
+		{"a|b/", "(a)(b)?", "\\2", "a|b/", REGEX},
+		/* that's possible, like with the ordinary renaming */
+		{"a|b/", "a", "b/x", "b/|b/x", WILD},
+	};
+	run_cases (cases, G_N_ELEMENTS (cases));
+}
+
+static void check_counters (void)
+{
+	static const Case cases[] =
+	{
+		{"a", "a", "x%c", "x1", WILD},
+		{"a|b|c", "*", "x%c5,3", "x005|x006|x007", WILD},
+		{"a", "*", "*-%c", "a-1", WILD},
+		{"a", "*", "\\0-%c10", "a-10", WILD},
+		{"a", "*", "%c3-%c4,2-%c-%c", "3-04-1-1", WILD},
+		{"a", "(.*)", "\\1-%c7", "a-7", REGEX},
+		/* only in the pattern, not in the current name */
+		{"a%c", "*", "*-%c7", "a%c-7", WILD},
+		{"a", "*", "*\\%c", "a%c", WILD},
+	};
+	run_cases (cases, G_N_ELEMENTS (cases));
+}
+
 /* The confirmation dialog, for a certain item */
 #define QUESTION "Rename\n*"
 
@@ -409,6 +528,10 @@ static const struct
 {
 	{"course", check_course},
 	{"two dialogs", check_two_dialogs},
+	{"wildcards", check_wildcards},
+	{"expressions", check_expressions},
+	{"counters", check_counters},
+	{"impossible", check_impossible},
 };
 
 static gboolean tick (gpointer data)

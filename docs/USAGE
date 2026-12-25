@@ -543,11 +543,15 @@ $ match the end of line
 This means, for example, that ".*" is needed where a wildcard "*" might have been used, and "\." for a literal "."
 Your installed software may only support 'basic' regular expressions, in which case any ? + {  |   (  ) needs to be preceded by a  "\".
 
-Groups like (EXP) may be referred to in a replacement name-pattern by \1, \2 ... and/or \g{1}, \g{2} ... in order of their occurrence, and/or \g{-1}, \g{-2} ... for position-relative identification.
+Groups like (EXP) may be referred to in a replacement name-pattern by \1, \2 ... and/or \g{1}, \g{2} ... in order of their occurrence, and/or \g{-1}, \g{-2} ... for position-relative identification, where \g{-1} is the last group. They may be used in any order, and more than once.
+
+A "*" or "?" in a replacement name-pattern stands for whatever was matched by the first wildcard in the search pattern, the next one for the second wildcard, and so on.
 
 The whole of any matching item name may be referred to in a replacement name-pattern by \0 (This is an emelFM2 extension, not standard regular expresssion syntax.)
 
-The replacement name-pattern may include up to 4 counter macros (see macros section below, for details). In this context, initial value defaults to 1 if not explicitly provided. If more than one counter is included, the respective i and w parameters are independent of those in the other counters. A normal "%c" in the name-pattern must be escaped as "\%c".
+The replacement name-pattern may include up to 4 counter macros (see macros section below, for details). In this context, initial value defaults to 1 if not explicitly provided. If more than one counter is included, the respective i and w parameters are independent of those in the other counters. A normal "%c" in the name-pattern must be escaped as "\%c". Likewise "\*", "\?" and "\\" are ordinary characters, and with regular expressions any character after a "\" which isn't part of a reference to a group.
+
+Items whose name wouldn't change are skipped.
 
 It is generally wise to apply the confirmation option, so that each replacement name can be checked before it is applied.
 

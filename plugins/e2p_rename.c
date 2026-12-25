@@ -47,17 +47,23 @@ share code with the find plugin ?
 //signature component, must match 'core' of this file name and likewise for corresponding icon file name
 #define ANAME "rename"
 
-//enable counter-macros in replacement name pattern
-#define E2_COUNTER_ENABLED
+//number of counter-macros which are recognised in the replacement name pattern
+#define MAX_COUNTERS 4
 
 typedef struct _E2P_RenameData
 {
-//	E2P_RenFlags flags; see rt->modeflags
-	union
-	{
-		const gchar *pattern;//string with entered 'old' name string
-		regex_t *regex; 	//compiled regex for pattern
-	} match;
+	const gchar *wildcard;	//pattern with wildcards for matching names, localised, or
+							//NULL if the regular expression is to be used
+	regex_t compiled;		//for matching names if there's no wildcard pattern, and
+							//for finding the groups, or parts matched by wildcards
+	gboolean compiled_ok;	//TRUE if there is a regular expression
+	gint groups;			//number of groups in the regular expression
+	const gchar *newpattern;	//pattern for new names, localised, or NULL if only
+							//the case is to be changed
+	gboolean regex;			//TRUE if newpattern may refer to groups, instead of having wildcards
+	guint count;			//number of names created already
+	gboolean lower;
+	gboolean upper;
 	GPtrArray *candidates;	//array of absolute path strings, each member matches
 							//pattern, localised encoding
 	E2_RenDialogRuntime *rt;//dialog data, to make things available during treewalk
@@ -69,14 +75,6 @@ static gboolean flags[MAX_RENFLAGS];	//session-cache for toggle-values, used for
 static GList *dir_history;
 static GList *pattern_history;
 static GList *newpattern_history;
-
-#ifdef E2_COUNTER_ENABLED
-#define MAX_COUNTERS 4
-//enum { CINDEX,
-enum { CLEN, CSTART, CWIDTH, CCOLSCOUNT };
-static guint countercount;
-static guint counterdata [MAX_COUNTERS][CCOLSCOUNT];
-#endif
 
 static gboolean _e2p_renameQ (E2_ActionTaskData *qed);
 
@@ -162,486 +160,217 @@ static void _e2p_ren_reset_flags (void)
 	flags[NEW_THIS_P] = TRUE;
 	flags[CONFIRM_P] = TRUE;
 } */
-#ifdef E2_COUNTER_ENABLED
 /**
-@brief setup counter information for replacement name
-Up to MAX_COUNTERS counter macros can be used in @a newtemplate.
-For each counter, if "i" is provided it is the number which starts that series
-For each counter, if "w" is provided it is the minumum width of each count
-string in that series, which will be padded with leading 0's as required
-Sets rt->modeflags E2PR_COUNTER if "%c" detected.
+@brief convert a wildcard pattern to an extended regular expression
+There's a group for each '*' and '?', which are greedy. Characters with a special
+meaning in regular expressions only are escaped.
 
-@param newtemplate replace pattern string, maybe with %c[i[,w]]
-@param rt pointer to dialog data struct
+@param pattern string to be processed
 
-@return TRUE if one or more counter macros were processed
+@return newly-allocated regular expression for the whole of a name
 */
-//FIXME make this work with replacement name, instead of replacement pattern
-static gboolean _e2p_ren_parse_counters (const gchar *newtemplate,
-	E2_RenDialogRuntime *rt)
+static gchar *_e2p_ren_wild2regex (const gchar *pattern)
 {
-	guint indx = 0;	//array index
-	gulong start, width;
-	const gchar *c, *s;
-	gchar *endptr;
-	rt->modeflags &= ~E2PR_COUNTER;
-	s = newtemplate;
-	while ((s = strstr (s, "%c")) != NULL)
+	const gchar *s, *end;
+	GString *regex = g_string_new ("^");
+	for (s = pattern; *s != '\0'; s++)
 	{
-		rt->modeflags |= E2PR_COUNTER;	//signal we have counter(s)
-		c = s;
-		s += 2;	//skip ascii macro signature
-		start = strtoul (s, &endptr, 10);
-		if (endptr == s)
-			start = 1;	//no number provided
+		if (*s == '*')
+			g_string_append (regex, "(.*)");
+		else if (*s == '?')
+			g_string_append (regex, "(.)");
+		else if (*s == '[')
+		{
+			//find the end of the list, a ']' at its start or in a class doesn't count
+			gboolean negated = (s[1] == '!' || s[1] == '^');
+			const gchar *list = (negated) ? s + 2 : s + 1;
+			for (end = (*list == ']') ? list + 1 : list; *end != '\0' && *end != ']'; end++)
+			{
+				if (*end == '[' && end[1] != '\0' && strchr (":.=", end[1]) != NULL)
+				{
+					const gchar close[] = { end[1], ']', '\0' };
+					const gchar *next = strstr (end + 2, close);
+					if (next != NULL)
+						end = next + 1;
+				}
+			}
+			if (*end == '\0')	//an ordinary character
+				g_string_append (regex, "\\[");
+			else
+			{
+				g_string_append (regex, (negated) ? "[^" : "[");
+				g_string_append_len (regex, list, end - list + 1);
+				s = end;
+			}
+		}
 		else
-			s = endptr;
-		if (*s == ',')	//no whitespace check
+		{
+			if (*s == '\\' && s[1] != '\0')
+				s++;
+			if (strchr ("\\.^$+(){}|*?[", *s) != NULL)
+				g_string_append_c (regex, '\\');
+			g_string_append_c (regex, *s);
+		}
+	}
+	g_string_append_c (regex, '$');
+	return g_string_free (regex, FALSE);
+}
+/**
+@brief get the number of a group from the replacement pattern
+
+@param s pointer to the text after a '\', it's moved behind the number
+@param groups the number of groups
+
+@return the number, 0 for the whole name, or -1 if there's no such group
+*/
+static gint _e2p_ren_parse_backref (const gchar **s, gint groups)
+{
+	gint group;
+	const gchar *c = *s;
+	if (*c == 'g')	//g{N} or g{-N}, where -1 is the last one
+	{
+		gchar *end;
+		glong number = strtol (c + 2, &end, 10);
+		if (end == c + 2)
+			return -1;
+		while (*end == ' ')
+			end++;
+		if (*end != '}')
+			return -1;
+		*s = end + 1;
+		if (number < 0)
+		{
+			number += groups + 1;
+			return (number > 0) ? (gint)number : -1;
+		}
+		return (number <= groups) ? (gint)number : -1;
+	}
+	group = *c++ - '0';
+	//more digits are ordinary text if there aren't so many groups
+	while (group > 0 && g_ascii_isdigit (*c) && group * 10 + *c - '0' <= groups)
+		group = group * 10 + *c++ - '0';
+	*s = c;
+	return (group <= groups) ? group : -1;
+}
+/**
+@brief create a name from the replacement pattern
+
+These are replaced:
+ \0 by the whole of the current name
+ \1, \g{1}, \g{-1} etc by groups of the regular expression
+ * and ? by what the wildcards of the current-name pattern stand for, in their order
+ %c[start][,width] by a number, but only MAX_COUNTERS times
+A '\' before one of these characters, or in general if regular expressions are
+used, makes the next one an ordinary character.
+
+@param data pointer to rename data struct
+@param name the current name, localised
+@param matches the positions of the whole name and all groups in @a name
+
+@return newly-allocated name, localised, or NULL if a back-reference isn't valid
+*/
+static gchar *_e2p_ren_expand (E2P_RenameData *data, const gchar *name,
+	const regmatch_t *matches)
+{
+	const gchar *s = data->newpattern;
+	gint wildcards = 0, counters = 0;
+	GString *result = g_string_sized_new (NAME_MAX);
+	while (*s != '\0')
+	{
+		gint group;
+		if (*s == '\\' && (s[1] == '0' || (data->regex
+			&& (g_ascii_isdigit (s[1]) || (s[1] == 'g' && s[2] == '{')))))
 		{
 			s++;
-			width  = strtoul (s, &endptr, 10);
-			if  (endptr == s)
-				width = 1;	//no number provided
-			else
-				s = endptr;
-		}
-		else
-			width = 1;
-		//store counter data for later use
-//		counterdata [indx][CINDEX] = c - newtemplate; we need to scan each replacement name
-		counterdata [indx][CLEN] = s - c;
-		counterdata [indx][CSTART] = (guint) start;
-		counterdata [indx][CWIDTH] = (guint) width;
-		if (++indx == MAX_COUNTERS)
-			break;
-	}
-	countercount = indx;
-	return (rt->modeflags & E2PR_COUNTER);
-}
-#endif
-/**
-@brief parse replacement pattern a regex-matched file
-
-Disaggregate replacement filename @a newtempate into 'chunks' separated by
-any of \1, \2 ... and/or \g{1}, \g{2} ... and/or \g{-1}, \g{-2} ...
-An allocated copy of each chunk is stored in rt->nchunks.
-If \0 is detected, a copy of the whole of @a newtemplate is the first and only
-member of the array. Otherwise, the first member is NULL and ignored (for
-consistency with compiled-regex array arrangement).
-Adds rt->modeflags E2PR_NEWALL and E2PR_WHOLE, if \0 detected.
-rt->nchunks assumed empty.
-@a newtemplate will be localised, but that's not relevant here.
-
-@param newtemplate replacement filename pattern string maybe
-	including regex backrefs
-@param rt pointer to dialog data struct
-
-@return
-*/
-static void _e2p_ren_parse_regexpattern (const gchar *newtemplate, E2_RenDialogRuntime *rt)
-{
-	const gchar *s1, *s2;
-	guint chunkcount = 1;
-
-	//first, get likely approx. no. of chunks we will create, for sanity checking
-	s1 = newtemplate;
-	while ((s1 = strchr (s1, '\\')) != NULL)	//always ASCII
-	{
-		s1++;
-		if (*s1 != '\\')	//ignore any escaped '\'
-			chunkcount++;
-	}
-
-	g_ptr_array_add (rt->nchunks, NULL);	//normally, we ignore the first member
-
-	s1 = newtemplate;
-	while ((s2 = strchr (s1, '\\')) != NULL)	//always ASCII
-	{
-		glong thiscount;
-		gchar *s3;
-
-		s2++;
-		if (*s2 == '\\')	//ignore any escaped '\'
-		{
-			s1 = s2 + 1;
-		}
-		else if (*s2 == 'g' && *(s2+1) == '{')	//check for bracketed backref
-		{
-			thiscount = strtol (s2+2, &s3, 10);
-			if (s3 > s2+2)
+			group = _e2p_ren_parse_backref (&s, data->groups);
+			if (group < 0)
 			{
-				gboolean store = FALSE;
-
-				if (thiscount == 0)
-				{
-					//ensure "\0" is sole backref
-					if (rt->nchunks->len > 0)
-					{
-						g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
-						g_ptr_array_set_size (rt->nchunks, 0);
-					}
-					rt->modeflags |= (E2PR_WHOLE | E2PR_NEWALL);
-					s1 = newtemplate;
-					break;
-				}
-				//In principle, thiscount's value doesn't matter here, we're
-				//just separating. However a value that's inconsistent with the
-				//number of chunks is highly likely to become a problem when the
-				//renaming happens, later
-				else if (thiscount > 0 && thiscount < chunkcount)
-				{
-					store = TRUE;
-				}
-				else if (thiscount < 0 && thiscount > -chunkcount)
-				{
-					store = TRUE;
-				}
-				else
-				{
-					printd (WARN,"Bad backref count (%i) used", thiscount);
-				}
-
-				gboolean pass = FALSE;
-				gchar c;
-				while ((c = *s3) == '}' || c == ' ')
-				{
-					if (c == '}')
-						pass = TRUE;
-					s3++;
-				}
-				if (store && pass)
-					g_ptr_array_add (rt->nchunks, g_strndup (s1, s2 - s1 - 1));
-
-				s1 = s3;
+				g_string_free (result, TRUE);
+				return NULL;
 			}
-			else
-				s1 = s2 + 2;
+		}
+		else if (*s == '\\' && s[1] != '\0'
+			&& (data->regex || strchr ("\\*?%", s[1]) != NULL))
+		{
+			g_string_append_c (result, s[1]);
+			s += 2;
+			continue;
+		}
+		else if ((*s == '*' || *s == '?') && !data->regex)
+		{
+			s++;
+			group = ++wildcards;
+			if (group > data->groups)
+				continue;	//there's nothing for it
+		}
+		else if (*s == '%' && s[1] == 'c' && counters < MAX_COUNTERS)
+		{
+			gulong start = 1, width = 1;
+			s += 2;
+			if (g_ascii_isdigit (*s))
+				start = strtoul (s, (gchar **)&s, 10);
+			if (*s == ',' && g_ascii_isdigit (s[1]))
+				width = strtoul (s + 1, (gchar **)&s, 10);
+			g_string_append_printf (result, "%0*lu", (gint) MIN (width, NAME_MAX),
+				start + data->count);
+			counters++;
+			continue;
 		}
 		else
 		{
-			thiscount = strtoul (s2, &s3, 10);
-			if (s3 > s2)
-			{
-				if (thiscount == 0)
-				{
-					//ensure "\0" is sole backref
-					if (rt->nchunks->len > 0)
-					{
-						g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
-						g_ptr_array_set_size (rt->nchunks, 0);
-					}
-					rt->modeflags |= (E2PR_WHOLE | E2PR_NEWALL);
-					s1 = newtemplate;
-					break;
-				}
-				else if (thiscount > 0)
-				{
-					do
-					{
-						if (thiscount < chunkcount)
-						{
-							g_ptr_array_add (rt->nchunks, g_strndup (s1, s2 - s1 - 1));
-							break;
-						}
-						else if (thiscount > 10)
-						{
-							//hack to fix probable number after backref ...
-							thiscount /= 10;
-							s3--;
-						}
-						else
-						{
-							printd (WARN,"Bad backref count (%i) used", thiscount);
-							break;
-						}
-					} while (1);
-				}
-				else
-				{
-					printd (WARN,"Bad backref count (%i) used", thiscount);
-				}
-				s1 = s3;
-			}
-			else
-				s1 = s2;
+			g_string_append_c (result, *s++);
+			continue;
 		}
+		if (matches[group].rm_so >= 0)	//this group was used
+			g_string_append_len (result, name + matches[group].rm_so,
+				matches[group].rm_eo - matches[group].rm_so);
 	}
-
-	if (*s1 != '\0')
-		g_ptr_array_add (rt->nchunks, g_strdup (s1)); //get the tail of the pattern too
-}
-/**
-@brief parse replacement pattern for a wildcard matched file
-
-Disaggregate replacement filename @a newtempate into 'chunks' separated by
-'*' or '?'. Some may be "". An allocated copy of each chunk is stored in rt->nchunks.
-If nothing wild is detected, a copy of the whole of @a newtemplate is the first
-and only member of the array. Otherwise, the first member is NULL and ignored
-(for consistency with compiled-regex array arrangement).
-Adds rt->modeflag E2PR_NEWALL if nothing wild is detected.
-Adds rt->modeflags E2PR_WHOLE if "\0" detected.
-rt->nchunks assumed empty.
-@a newtemplate will be localised, but that's not relevant here.
-
-@param newtemplate replacement filename pattern string, maybe including
- one or more '*', '?' or a single "\0"
-@param rt pointer to dialog data struct
-
-@return
-*/
-static void _e2p_ren_parse_wildpattern (const gchar *newtemplate, E2_RenDialogRuntime *rt)
-{
-	if (strstr (newtemplate, "\\0") != NULL)
-	{
-		g_ptr_array_add (rt->nchunks, g_strdup (newtemplate));
-		rt->modeflags |= (E2PR_NEWALL | E2PR_WHOLE);
-	}
-	else if ((strchr (newtemplate, '*') == NULL) && (strchr (newtemplate, '?') == NULL)) 	//always ASCII
-	{	//there's nothing wild about it ...
-		g_ptr_array_add (rt->nchunks, g_strdup (newtemplate));
-		rt->modeflags |= E2PR_NEWALL;
-	}
-	else
-	{
-		g_ptr_array_add (rt->nchunks, NULL);	//we will ignore the first member
-
-		gchar **split = g_strsplit_set (newtemplate, "*?", -1);
-		gchar **tmp;
-		for (tmp = split; *tmp != NULL; tmp++)
-			g_ptr_array_add (rt->nchunks, *tmp);
-		g_free (split);
-	}
-}
-#ifdef E2_COUNTER_ENABLED
-/**
-@brief update @a newname with current counter values
-
-@param newname string possibly including occurrence(s) of counter macro %c[n[,m]]
-@param rt pointer to dialog data struct
-
-@return replacement name, newly-allocated string in same encoding as original
-*/
-static gchar *_e2p_ren_count_replace (const gchar *newname, E2_RenDialogRuntime *rt)
-{
-	guint i;
- 	gchar *c, *s, *p, *expanded = g_strdup (newname);
-	gchar numfmt[20];
-	numfmt[0] = '%';
-	//use each stored start, width, macro string from when parsed
-	for (i = 0; i < countercount; i++)
-	{
-		//get count string for current value and width
-		if (counterdata [i][CWIDTH] > 1)
-			g_snprintf (numfmt+1, sizeof(numfmt)-1, "0%uu", counterdata [i][CWIDTH]);
-		else
-			g_strlcpy (numfmt+1, "u", sizeof(numfmt)-1);
-		c = g_strdup_printf (numfmt, counterdata [i][CSTART]);
-		//substitute count string for counter macro
-		p = strstr (expanded, "%c");
-		if (p == NULL)
-		{
-			g_free (c);
-			break;	//oops !
-		}
-//		p = (expanded + counterdata [i][CINDEX] + adj);
-		*p = '\0';
-		s = (p + counterdata [i][CLEN]);
-		p = expanded;
-		expanded = g_strconcat (p, c, s, NULL);
-		//updates
-//		adj += strlen (c) - counterdata [i][CLEN];
-		counterdata [i][CSTART]++;
-		//cleanups
-		g_free (c);
-		g_free (p);
-	}
-
-	return expanded;
-}
-#endif
-/**
-@brief determine replacement name for a file
-For same-case renames, new tempate chunks (rt->nchunks) will have been populated
-before coming here
-
-@param oldtemplate search pattern string (localised) possibly with 'extended' regex
- as appropriate, or NULL
-@param oldpath absolute path string (localised) of item to be changed
-@param rt pointer to dialog data struct
-
-@return replacement name, newly allocated localised string
-*/
-static gchar *_e2p_ren_name_replace (gchar *oldtemplate, gchar *oldpath,
-	E2_RenDialogRuntime *rt)
-{
-	gchar *s1;
-	gchar *newbase = g_path_get_basename (oldpath);
-	GString *result;
-
-	if (rt->modeflags & E2PR_NEWALL)	//no wild or regex to interpret in replacement template
-	{
-#ifdef E2_COUNTER_ENABLED
-		if ((rt->modeflags & (E2PR_COUNTER | E2PR_WHOLE)) == (E2PR_COUNTER | E2PR_WHOLE))
-		{
-			//get replacement pattern with counters substituted
-			s1 = _e2p_ren_count_replace (
-				(const gchar *)g_ptr_array_index(rt->nchunks, 0), rt);
-			gchar *s2 = e2_utils_str_replace (s1, "\\0", newbase); //handle "\0"
-			result = g_string_new (s2);
-			g_free (s1);
-			g_free (s2);
-		}
-		else
-#endif
- 			if (rt->modeflags & E2PR_WHOLE)
-		{
-			s1 = e2_utils_str_replace (
-				(const gchar *)g_ptr_array_index(rt->nchunks, 0), "\\0", newbase);
-			result = g_string_new (s1);
-			g_free (s1);
-		}
-#ifdef E2_COUNTER_ENABLED
-		else	//no "\0" in pattern
-			if (rt->modeflags & E2PR_COUNTER)
-		{
-			//counter[s] required, use the template, ignore the found filename
-			s1 = _e2p_ren_count_replace (
-					(const gchar *)g_ptr_array_index(rt->nchunks, 1), rt); //CHECKME which ?
-			result = g_string_new (s1);
-			g_free (s1);
-		}
-#endif
-		else
-			result = g_string_new (newbase);
-	}
-	else
-	{	//not using the whole pattern
-		regex_t oldcompiled;
-//		gint cflags = (ext_regex) ? REG_EXTENDED : 0 ;  //not REG_ICASE
-		if (!regcomp (&oldcompiled, oldtemplate, REG_EXTENDED))
-		{
-			//need this many data spots
-			gint matchcount = (gint)oldcompiled.re_nsub + 1;
-			regmatch_t matcholdptr [matchcount];
-			gint error;
-			gint eflags = 0;	//not REG_NOTBOL | REG_NOTEOL;
-			if ((error = regexec (&oldcompiled, newbase, matchcount, matcholdptr, eflags)) != 0)
-			{//handle nomatch
-				//DEBUG
-				size_t len = regerror (error, &oldcompiled, NULL, 0);
-				gchar local[len+2];
-				regerror (error,  &oldcompiled,  local, len+2);
-				printd (DEBUG, "%s", local);
-				e2_output_print_error (local, FALSE);
-				//match offsets are undefined, keep the current name
-				result = g_string_new (newbase);
-			}
-			else
-			{
-				//transform newtemplate into new name, with corresponding matches from oldname
-				gchar buf[NAME_MAX+2];
-				regmatch_t rx;
-
-				result = g_string_new ("");
-				//ignore initial chunk and any chunk(s) past what we asked for
-				gint newwilds = (gint)rt->nchunks->len - 1;
-				if (newwilds < matchcount)
-					matchcount = newwilds;
-				gint j = 1; //skip the initial chunk assigned to whole-of-pattern when needed
-				gint i;
-				//ignore the initial 'whole pattern' match in the regex data
-				for (i = 1; i < matchcount; i++)
-				{
-					//get the matched substring
-					rx = matcholdptr[i];
-					if (rx.rm_so > -1)
-					{	//the substring was actually used in the match
-						//get a null-terminated copy
-						gint L;
-						s1 = newbase + rx.rm_so;
-						L = rx.rm_eo - rx.rm_so;
-						if (L > NAME_MAX+1)
-							L = NAME_MAX+1;	//prevent buffer overflow
-						memcpy (buf, s1, L);
-						buf[L] = '\0';
-					}
-					else
-					{
-						//FIXME
-						continue;
-					}
-					//progressively join up fixed and variable
-					for ( ; j <= i ; j++)
-					{
-						s1 = (gchar *)g_ptr_array_index (rt->nchunks, j);
-						if (s1 != NULL && *s1 != '\0')
-							result = g_string_append (result, s1);
-					}
-					result = g_string_append (result, buf);
-				}
-				//and add any left-over chunks
-				if (newwilds <= (gint)oldcompiled.re_nsub + 1)
-				{
-					s1 = (gchar *)g_ptr_array_index (rt->nchunks, j);
-					if (s1 != NULL && *s1 != '\0')
-						result = g_string_append (result, s1);
-				}
-/*??			for ( ; j < rt->nchunks->len; j++)
-				{
-					s1 = (gchar *)g_ptr_array_index (rt->nchunks, j);
-					if (s1 != NULL && *s1 != '\0')
-						result = g_string_append (result, s1);
-				}
-*/
-			}
-			//cleanup
-			regfree (&oldcompiled);
-		}
-		else
-		{
-			//handle error - e.g. no regex in expression
-			result = g_string_new (newbase);
-		}
-#ifdef E2_COUNTER_ENABLED
-		if (rt->modeflags & E2PR_COUNTER)
-		{
-			s1 = _e2p_ren_count_replace (result->str, rt);
-			result = g_string_assign (result, s1);
-			g_free (s1);
-		}
-#endif
-		if (rt->modeflags & E2PR_WHOLE)
-		{	//handle all "\0"
-			s1 = e2_utils_str_replace (result->str, "\\0", newbase);
-			result = g_string_assign (result, s1);
-			g_free (s1);
-		}
-	}
-
-	g_free (newbase);
-
-	if (rt->modeflags & E2PR_LOWER)
-	{
-		gchar *t = F_FILENAME_FROM_LOCALE (result->str);
-		gchar *u = g_utf8_strdown (t, -1);
-		s1 = D_FILENAME_TO_LOCALE (u);
-		F_FREE (t, result->str);
-		g_free (u);
-		g_string_free (result, TRUE);
-		return s1;
-	}
-	else if (rt->modeflags & E2PR_UPPER)
-	{
-		gchar *t = F_FILENAME_FROM_LOCALE (result->str);
-		gchar *u = g_utf8_strup (t, -1);
-		s1 = D_FILENAME_TO_LOCALE (u);
-		F_FREE (t, result->str);
-		g_free (u);
-		g_string_free (result, TRUE);
-		return s1;
-	}
-
 	return g_string_free (result, FALSE);
+}
+/**
+@brief determine replacement name for an item
+
+@param data pointer to rename data struct
+@param name current name of the item, localised
+
+@return replacement name, newly-allocated localised string, or NULL if it can't be determined
+*/
+static gchar *_e2p_ren_get_new_name (E2P_RenameData *data, const gchar *name)
+{
+	gchar *newname;
+	if (data->newpattern != NULL)
+	{
+		regmatch_t matches[data->groups + 1];
+		if (data->compiled_ok)
+		{
+			//names which aren't valid in the current encoding may not match
+			if (regexec (&data->compiled, name, data->groups + 1, matches, 0) != 0)
+				return NULL;
+		}
+		matches[0].rm_so = 0;
+		matches[0].rm_eo = strlen (name);
+		newname = _e2p_ren_expand (data, name, matches);
+		data->count++;
+	}
+	else
+		newname = g_strdup (name);
+
+	if (newname != NULL && (data->lower || data->upper))
+	{
+		gchar *changed, *utf = F_FILENAME_FROM_LOCALE (newname);
+		if (g_utf8_validate (utf, -1, NULL))
+		{
+			gchar *cased = (data->lower) ? g_utf8_strdown (utf, -1) : g_utf8_strup (utf, -1);
+			changed = D_FILENAME_TO_LOCALE (cased);
+			g_free (cased);
+		}
+		else
+			changed = (data->lower) ? g_ascii_strdown (newname, -1) : g_ascii_strup (newname, -1);
+		F_FREE (utf, newname);
+		g_free (newname);
+		newname = changed;
+	}
+	return newname;
 }
 /**
 @brief check whether @a name is a candidate for renaming
@@ -651,14 +380,11 @@ static gchar *_e2p_ren_name_replace (gchar *oldtemplate, gchar *oldpath,
 
 @return TRUE if @a name matches the pattern sought
 */
-static gboolean _e2p_ren_match_name (gchar *name, E2P_RenameData *data)
+static gboolean _e2p_ren_match_name (const gchar *name, E2P_RenameData *data)
 {
-	if (data->rt->modeflags & (E2PR_NORMAL | E2PR_WILD))
-	 //non-regex search
-		return (!fnmatch (data->match.pattern, name, 0));
-	else
-	 //regex search
-		return (!regexec (data->match.regex, name, 0, NULL, REG_NOTBOL));
+	return (data->wildcard != NULL) ?
+		!fnmatch (data->wildcard, name, 0):
+		!regexec (&data->compiled, name, 0, NULL, 0);
 }
 /**
 @brief when recursing, update matching items array
@@ -750,28 +476,6 @@ static E2_TwResult _e2p_ren_twcb (VPATH *localpath,
 }
 */
 /**
-@brief replace all '.', '*' and '?' in @a pattern with their extended-regex equivalents
-
-@param pattern string to be processed
-
-@return allocated string with replacements done
-*/
-static gchar *_e2p_ren_wild2regex (const gchar *pattern)
-{
-	gchar **split = g_strsplit (pattern, ".", -1);
-	gchar *joined = g_strjoinv ("\\.", split);
-	g_strfreev (split);
-	split = g_strsplit (joined, "?", -1);
-	g_free (joined);
-	joined = g_strjoinv ("(.)", split);
-	g_strfreev (split);
-	split = g_strsplit (joined, "*", -1);
-	g_free (joined);
-	joined = g_strjoinv ("(.*?)", split); //lazy-star to prevent greedy matching ?
-	g_strfreev (split);
-	return joined;
-}
-/**
 @brief get the text of a combobox's entry
 Expects BGL closed
 @param combo the combobox
@@ -808,6 +512,55 @@ static void _e2p_ren_set_working (E2_RenDialogRuntime *rt, gboolean working)
 	e2_dialog_set_cursor (rt->dialog, (working) ? GDK_WATCH : GDK_LEFT_PTR);
 }
 /**
+@brief check whether the items in a directory are shown by a file-list
+@param view data for the file-list
+@param dir path of the directory, UTF-8 string with or without a trailing separator
+
+@return TRUE if they're shown
+*/
+static gboolean _e2p_ren_is_shown (ViewInfo *view, const gchar *dir)
+{
+	gsize len = strlen (dir);
+	if (len > 0 && dir[len-1] == G_DIR_SEPARATOR)
+		len--;
+	return (!strncmp (view->dir, dir, len) && !strcmp (view->dir + len, G_DIR_SEPARATOR_S));
+}
+/**
+@brief check whether an item can have a certain name
+Items can also be moved by a name which has a path
+@param name localised name or NULL
+
+@return TRUE if the name is possible
+*/
+static gboolean _e2p_ren_is_valid (const gchar *name)
+{
+	const gchar *last;
+	if (name == NULL)
+		return FALSE;
+	last = strrchr (name, G_DIR_SEPARATOR);
+	last = (last != NULL) ? last + 1 : name;
+	return (*last != '\0' && strcmp (last, ".") && strcmp (last, ".."));
+}
+/**
+@brief check whether an item would be replaced by renaming another one
+If the filesystem ignores the case of names, an item exists also with other names
+@param oldpath path of the item to be renamed
+@param newpath its new path, which may exist already
+
+@return TRUE if @a newpath is another item
+*/
+static gboolean _e2p_ren_is_other_item (VPATH *oldpath, VPATH *newpath)
+{
+	struct stat oldsb, newsb;
+	if (e2_fs_lstat (newpath, &newsb E2_ERR_NONE()))
+		return FALSE;
+	if (e2_fs_lstat (oldpath, &oldsb E2_ERR_NONE())
+		|| oldsb.st_ino != newsb.st_ino || oldsb.st_dev != newsb.st_dev)
+		return TRUE;
+	//the same item, but it may have two names (hard links)
+	return e2_fs_path_is_cased (newpath);
+}
+/**
 @brief perform rename task
 This is called by the task's thread, BGL closed. The dialog can be used, and even
 closed, whenever BGL is opened here. Then rt->abort is set.
@@ -824,8 +577,6 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 	gboolean recurse = _e2p_ren_get_flag (SEARCH_SUBDIRS_P, rt);
 	gboolean selected = _e2p_ren_get_flag (OLD_SEL_P, rt);
 	gboolean wild = _e2p_ren_get_flag (OLD_WILD_P, rt);
-	gboolean lower = _e2p_ren_get_flag (NEW_LOWER_P, rt);
-	gboolean upper = _e2p_ren_get_flag (NEW_UPPER_P, rt);
 	if (!selected)
 	{
 		old = _e2p_ren_get_text (rt->pattern);
@@ -861,10 +612,8 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 	_e2p_ren_set_working (rt, TRUE);
 
 	gchar *tmp;
-	gchar *srctemplate = NULL;//assignment for complier-warning prevention only
+	gchar *oldlocal = NULL, *newlocal = NULL;	//localised patterns
 	gchar *startdir = NULL;	//localised
-	regex_t compiled;
-	gboolean compiled_ok = FALSE;
 	gboolean multi;
 	GtkWidget *dialog = NULL;
 	DialogButtons choice;
@@ -880,6 +629,10 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 	memset (&data, 0, sizeof (E2P_RenameData));
 	data.rt = rt;
 	data.candidates = g_ptr_array_new ();
+	data.lower = _e2p_ren_get_flag (NEW_LOWER_P, rt);
+	data.upper = _e2p_ren_get_flag (NEW_UPPER_P, rt);
+	if (new != NULL)
+		data.newpattern = newlocal = D_FILENAME_TO_LOCALE (new);
 
 	if (selected)
 	{
@@ -976,25 +729,22 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		{
 			if (wild)	//exact or wildcard match
 			{
-				rt->modeflags = E2PR_WILD;
-				data.match.pattern = old; //CHECKME this is UTF8
+				data.wildcard = oldlocal = D_FILENAME_TO_LOCALE (old);
+				tmp = _e2p_ren_wild2regex (oldlocal);
 			}
 			else //regex match
+				tmp = D_FILENAME_TO_LOCALE (old);
+			data.compiled_ok = !regcomp (&data.compiled, tmp, REG_EXTENDED);
+			g_free (tmp);
+			if (data.compiled_ok)
+				data.groups = (gint)data.compiled.re_nsub;
+			else
 			{
-				if (regcomp (&compiled, old, REG_EXTENDED))
-				{
-					result = FALSE;
-					tmp = g_strdup_printf
-						(_("Error in regular expression %s"), old);
-					e2_output_print_error (tmp, TRUE);
-				}
-				else
-				{
-					compiled_ok = TRUE;
-					rt->modeflags = E2PR_REGEX;
-					data.match.regex = &compiled;
-				}
+				result = FALSE;
+				tmp = g_strdup_printf (_("Error in regular expression %s"), old);
+				e2_output_print_error (tmp, TRUE);
 			}
+			data.regex = !wild;
 
 			if (result)
 			{
@@ -1009,8 +759,6 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 #ifdef E2_VFS
 				sdata.path = startdir;
 #endif
-				if (recurse)
-					rt->modeflags |= E2PR_RECURSE;
 				OPENBGL
 				result = e2_fs_tw (
 #ifdef E2_VFS
@@ -1035,52 +783,25 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		}
 	}
 
+	if (result && data.newpattern != NULL)
+	{
+		//check the references to groups, with a name where none is used
+		regmatch_t matches[data.groups + 1];
+		memset (matches, -1, sizeof (matches));
+		tmp = _e2p_ren_expand (&data, "", matches);
+		if (tmp == NULL)
+		{
+			e2_output_print_error (
+				_("Replacement name pattern refers to a group which doesn't exist"), FALSE);
+			result = FALSE;
+		}
+		g_free (tmp);
+	}
+
 	if (!result)
 		goto cleanup;
 
 	multi = (data.candidates->len > 1);
-
-	if (new != NULL)	//it isn't empty
-	{
-		if (wild)
-		{	//wildcard or specific names used
-			tmp = F_FILENAME_TO_LOCALE (old);
-			srctemplate = _e2p_ren_wild2regex (tmp); //freeme later
-			F_FREE (tmp, old);
-//			printd (DEBUG, "wildcard rename pattern is %s", pattern);
-			//get the chunks of the replacement pattern
-			_e2p_ren_parse_wildpattern (new, rt);
-		}
-		else if (!selected)
-		{	//regex names (actually, paths) used
-			//convert the name using the same regex as 'find' used
-			srctemplate = D_FILENAME_TO_LOCALE (old);  //freeme later
-			//get the chunks of the replacement pattern
-			_e2p_ren_parse_regexpattern (new, rt);
-		}
-		else //OLD_SEL_P
-			//for this case, real srctemplate is set inside remame loop
-			//for selected-item renaming \0 or %c can be in the pattern
-			//cheap parsing, having already checked that new pattern does not have * or ?
-			_e2p_ren_parse_wildpattern (new, rt);
-
-#ifdef E2_COUNTER_ENABLED
-		_e2p_ren_parse_counters (new, rt);
-#endif
-		rt->modeflags |= E2PR_PATTERN;
-	}
-	else	//we are _only_ changing case
-	{
-		rt->modeflags = E2PR_NEWALL;	//prevent rename func from trying to parse srctemplate
-//		srctemplate = NULL;	//don't need an old pattern
-	}
-
-	if (selected)
-		rt->modeflags |= E2PR_SEL;
-	if (lower)
-		rt->modeflags |= E2PR_LOWER;
-	else if (upper)
-		rt->modeflags |= E2PR_UPPER;
 
 	if (confirm)
 	{ //setup for repeated non-modal dialogs
@@ -1128,47 +849,45 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		gchar *utfdir = F_FILENAME_FROM_LOCALE (localdir);
 
 		//check for filelist refresh needed
-		gint len = strlen (localdir);
-		gboolean incurr = (strncmp (curr_view->dir, localdir, len) == 0
-			&& curr_view->dir[len] == G_DIR_SEPARATOR
-			&& curr_view->dir[len+1] == '\0');
-		gboolean inothr = (strncmp (other_view->dir, localdir, len) == 0
-			&& other_view->dir[len] == G_DIR_SEPARATOR
-			&& other_view->dir[len+1] == '\0');
+		gboolean incurr = _e2p_ren_is_shown (curr_view, utfdir);
+		gboolean inothr = _e2p_ren_is_shown (other_view, utfdir);
 		//get the replacement basename
-		gchar *newbase = _e2p_ren_name_replace ((selected) ? localbase : srctemplate, localpath, rt);
+		gchar *newbase = _e2p_ren_get_new_name (&data, localbase);
+		if (!_e2p_ren_is_valid (newbase) || !strcmp (newbase, localbase))
+		{
+			if (!_e2p_ren_is_valid (newbase))
+			{
+				tmp = g_strdup_printf (_("Cannot rename %s"), utfbase);
+				e2_output_print_error (tmp, TRUE);
+			}
+			g_free (newbase);
+			F_FREE (utfbase, localbase);
+			g_free (localbase);
+			F_FREE (utfdir, localdir);
+			g_free (localdir);
+			continue;
+		}
 		gchar *utfnew = F_FILENAME_FROM_LOCALE (newbase);
 		gchar *newpath = g_build_filename (localdir, newbase, NULL);
-
-		//get displayable names, with any pango-annoying element escaped
-		gchar *dir_public = g_markup_escape_text (utfdir, -1);
-		gchar *base_public = g_markup_escape_text (utfbase, -1);
-		gchar *newbase_public = g_markup_escape_text (utfnew, -1);
 
 #ifdef E2_VFS
 		VPATH sdata = { localpath, sdata.spacedata};
 		VPATH ddata = { newpath, sdata.spacedata };
 #endif
 		//check for overwrite
+		gboolean exists = _e2p_ren_is_other_item (
 #ifdef E2_VFS
-		gint result = e2_fs_path_exists (&ddata);
+			&sdata, &ddata);
 #else
-		gint result = e2_fs_path_exists (newpath);
+			localpath, newpath);
 #endif
-		if (result == 1)
-		{
-			//ignore item with same name but different case
-			if (e2_utf8_caseless_match (base_public, newbase_public, -1, -1))
-				result = 0;
-		}
-		gboolean exists = (result > 0);
 
 		if (confirm)
 		{
 			const gchar *fmt = (exists) ?
 				_("Rename\n<b>%s</b>\nto\n<b>%s</b> (which already exists)\nin %s"):
 				_("Rename\n<b>%s</b>\nto\n<b>%s</b>\nin %s");
-			gchar *prompt = g_strdup_printf (fmt, base_public, newbase_public, dir_public);
+			gchar *prompt = g_markup_printf_escaped (fmt, utfbase, utfnew, utfdir);
 			GtkWidget *label = g_object_get_data (G_OBJECT (dialog), "e2-dialog-label");
 			gtk_label_set_markup (GTK_LABEL (label), prompt);
 			g_free (prompt);
@@ -1240,9 +959,6 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 		F_FREE (utfnew, newbase);
 		g_free (newbase);
 		g_free (newpath);
-		g_free (dir_public);
-		g_free (base_public);
-		g_free (newbase_public);
 
 		if (choice == NO_TO_ALL)
 			//confirm dialog or o/w dialog
@@ -1258,14 +974,13 @@ static void _e2p_ren_rename (E2_RenDialogRuntime *rt)
 cleanup:
 	g_ptr_array_foreach (data.candidates, (GFunc)g_free, NULL);
 	g_ptr_array_free (data.candidates, TRUE);
-	if (compiled_ok)
-		regfree (&compiled);
+	if (data.compiled_ok)
+		regfree (&data.compiled);
 	g_free (old);
 	g_free (new);
 	g_free (startdir);
-	g_free (srctemplate);
-	g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
-	g_ptr_array_set_size (rt->nchunks, 0);
+	g_free (oldlocal);
+	g_free (newlocal);
 	_e2p_ren_set_working (rt, FALSE);
 }
 
@@ -1775,8 +1490,6 @@ static void _e2p_ren_cleanup (E2_RenDialogRuntime *rt)
 	gtk_widget_destroy (rt->dialog);
 	g_object_unref (G_OBJECT (rt->dialog));
 	OPENBGL
-	g_ptr_array_foreach (rt->nchunks, (GFunc)g_free, NULL);
-	g_ptr_array_free (rt->nchunks, TRUE);
 }
 static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 {
@@ -1784,7 +1497,6 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	memset (&rt, 0, sizeof(E2_RenDialogRuntime));
 
 	rt.status = qed->status;	//enable status changes on-the-fly
-	rt.nchunks = g_ptr_array_new ();
 	//don't need to be considered active while simply showing the dialog
 	*qed->status = E2_TASK_PAUSED;
 	//create dialog, this is a task-thread, so keep other threads away from gtk
