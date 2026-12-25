@@ -74,6 +74,24 @@ static void _e2_edit_dialog_dirty_change_cb (GtkTextBuffer *textbuffer,
 	E2_ViewDialogRuntime *rt);
 static gboolean _e2_edit_dialog_reeditQ (E2_ActionTaskData *qed);
 
+/**
+@brief check whether an output tab is edited, instead of a file
+
+@param rt data struct for the dialog
+
+@return TRUE if so, and that tab still exists
+*/
+static gboolean _e2_edit_dialog_is_output (E2_ViewDialogRuntime *rt)
+{
+	GList *tmp;
+	for (tmp = app.tabslist; tmp != NULL; tmp = tmp->next)
+	{
+		if (((E2_OutputTabRuntime*)tmp->data)->buffer == rt->textbuffer)
+			return TRUE;
+	}
+	return FALSE;
+}
+
   /****************************/
  /**** undo functionality ****/
 /****************************/
@@ -463,22 +481,29 @@ static void _e2_edit_dialog_saveas_cb (GtkMenuItem *menuitem,
 static void _e2_edit_dialog_refresh_cb (GtkMenuItem *menuitem,
 	E2_ViewDialogRuntime *rt)
 {
-	if (!gtk_text_buffer_get_modified (GTK_TEXT_BUFFER (rt->textbuffer)))
+	if (!gtk_text_buffer_get_modified (GTK_TEXT_BUFFER (rt->textbuffer))
+		|| _e2_edit_dialog_is_output (rt))
 		return;	//no point in reloading
 	NEEDCLOSEBGL
 	DialogButtons choice = e2_dialog_warning (
 	_("Reverting to saved version cannot be undone"), _("Re_vert"));
 	if (choice == OK)
 	{
+		//this replaces the text in the buffer, or reports an error and keeps the text
+		const gchar *charset = rt->charset;
 #ifdef E2_VFS
 		VPATH ddata = { rt->localpath, rt->spacedata };
-		e2_view_dialog_read_text (&ddata, rt);	//no failure test when refreshing
+		if (e2_view_dialog_read_text (&ddata, rt))
 #else
-		e2_view_dialog_read_text (rt->localpath, rt);	//no failure test when refreshing
+		if (e2_view_dialog_read_text (rt->localpath, rt))
 #endif
-		gtk_text_view_set_buffer (GTK_TEXT_VIEW (rt->textview), rt->textbuffer);
-		g_object_unref (rt->textbuffer); //destroy buffer with view
-		gtk_text_buffer_set_modified (rt->textbuffer, FALSE);
+		{
+			//former changes don't fit to this text
+			_e2edtdlg_undo_reset (rt);
+			gtk_text_buffer_set_modified (rt->textbuffer, FALSE);
+		}
+		else
+			rt->charset = charset;
 	}
 	gtk_widget_grab_focus (rt->textview);
 	NEEDOPENBGL
@@ -1056,7 +1081,7 @@ static void _e2_edit_dialog_show_context_menu (GtkWidget *textview,
 	item =
 	e2_menu_add (menu, _("Re_vert"), STOCK_NAME_REVERT_TO_SAVED,
 		_("Reload the file being edited"), _e2_edit_dialog_refresh_cb, rt);
-	gtk_widget_set_sensitive (item, rt->is_dirty);
+	gtk_widget_set_sensitive (item, rt->is_dirty && !_e2_edit_dialog_is_output (rt));
 	e2_menu_add_separator (menu);
 	e2_menu_add (menu, _("_Find.."), STOCK_NAME_FIND,
 		_("Find matching text"), _e2_edit_dialog_find_cb, rt);
@@ -1127,23 +1152,6 @@ static void _e2_edit_dialog_show_context_menu (GtkWidget *textview,
  /***** utils *****/
 /*****************/
 
-/**
-@brief check whether an output tab is edited, instead of a file
-
-@param rt data struct for the dialog
-
-@return TRUE if so, and that tab still exists
-*/
-static gboolean _e2_edit_dialog_is_output (E2_ViewDialogRuntime *rt)
-{
-	GList *tmp;
-	for (tmp = app.tabslist; tmp != NULL; tmp = tmp->next)
-	{
-		if (((E2_OutputTabRuntime*)tmp->data)->buffer == rt->textbuffer)
-			return TRUE;
-	}
-	return FALSE;
-}
 /**
 @brief ask what to do with changes which aren't saved yet, if there are any
 Assumes BGL closed

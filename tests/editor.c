@@ -632,6 +632,59 @@ static void use_menu (const gchar *label)
 	pump ();
 }
 
+static gboolean confirm_revert (gpointer data)
+{
+	CLOSEBGL
+	GtkWidget *label = find_shown (GTK_TYPE_LABEL, "Reverting to saved version cannot be undone");
+	if (label != NULL)
+		gtk_dialog_response (GTK_DIALOG (gtk_widget_get_toplevel (label)), GTK_RESPONSE_YES);
+	OPENBGL
+	return label == NULL;
+}
+
+/* The editor works as before with the saved text */
+static void check_reverting (void)
+{
+	guint i;
+	gchar *path = file ("revert");
+	write_file ("revert", "a b a", -1);
+	CHECK (open_file (path));
+	for (i = 0; i < 2; i++)
+	{
+		press_key (GDK_x, 0);
+		CHECK_TEXT ("xa b a", TRUE);
+		g_timeout_add (100, confirm_revert, NULL);
+		use_menu ("Revert");
+		CHECK_TEXT ("a b a", FALSE);
+		/* there's nothing to undo or redo */
+		UNDO;
+		REDO;
+		CHECK_TEXT ("a b a", FALSE);
+		type_text ("+");
+		CHECK_TEXT ("+a b a", TRUE);
+		UNDO;
+		CHECK_TEXT ("a b a", FALSE);
+	}
+	/* what isn't readable any more is kept */
+	type_text ("+");
+	CHECK (g_unlink (path) == 0);
+	g_timeout_add (100, confirm_revert, NULL);
+	use_menu ("Revert");
+	CHECK_TEXT ("+a b a", TRUE);
+	UNDO;
+	CHECK_TEXT ("a b a", FALSE);
+	/* searching uses a tag of the text */
+	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	GPtrArray *entries = g_ptr_array_new ();
+	collect_entries (GTK_WIDGET (DIALOG), entries);
+	gtk_entry_set_text (entries->pdata[0], "a");
+	g_ptr_array_free (entries, TRUE);
+	gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+	CHECK (gtk_text_buffer_get_has_selection (BUFFER));
+	close_editor ();
+	g_free (path);
+}
+
 static gboolean choose_file (gpointer path)
 {
 	GList *windows, *item;
@@ -799,6 +852,7 @@ static const struct
 	{"timers", check_timers},
 	{"undone changes", check_undo},
 	{"replacing", check_replacing},
+	{"reverting", check_reverting},
 	{"saving as", check_saving_as},
 	/* must be the last one */
 	{"closing", check_closing},

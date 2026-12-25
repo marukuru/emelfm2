@@ -498,11 +498,11 @@ static gboolean _e2_view_dialog_confirm_size (VPATH *localpath, GtkWidget *paren
 }
 
 /**
-@brief read text file to be viewed, and put it to created @a rt ->textbuffer
+@brief read text file to be viewed, and put it to @a rt ->textbuffer, which is created if needed
 This is used by both view and edit dialogs.
 Assumes the item being read is in curr_view i.e. no cd race from queueing
 Character encoding is performed if necessary and possible.
-@a rt ->filepath has the localised name of the file to be read. It will be
+@a rt ->localpath has the localised name of the file to be read. It will be
 replaced by a newly-allocated string, to be freed elsewhere
 Assumes BGL is closed
 @param localfile data for item to read, localised path string, not neccessarily absolute
@@ -968,7 +968,8 @@ rewait:
 	rt->linebreak = e2_utils_LF_line_ends (text);
 
 	GtkTextIter iter;
-	rt->textbuffer = gtk_text_buffer_new (NULL); //always create a buffer
+	if (rt->textbuffer == NULL)	//not reloading a file
+		rt->textbuffer = gtk_text_buffer_new (NULL);
 	gtk_text_buffer_set_text (rt->textbuffer, text, -1);
 	g_free (contents);
 	//cursor normally set to end of buffer
