@@ -101,5 +101,18 @@ assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
 ancient = '# emelFM2 (v 0.3.9)\ncommand-xterm=imported\n'
 text = run('defaults', ancient)
 assert not text or text.startswith('# emelFM2 (v 0.9.1.2)\n'), text[:100]
+
+(root/'old').write_text(old)
+(root/'ancient').write_text(ancient)
+(root/'partial').write_text(current + '''command-xterm=imported
+unknown=<
+\tpart=a
+>
+bookmarks=<
+one|||/src/foo-0.3.1
+>
+command-aliases=<
+last|true|true''')
+run('import', current)
 print('config file checks passed')
 PY

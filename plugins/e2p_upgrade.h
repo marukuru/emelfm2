@@ -34,6 +34,7 @@ typedef struct _UpgradeIface
 {
 	PluginIface pdata;
 	gboolean (*update_config) (void);
+	gboolean (*update_file) (const gchar *localcfg, const gchar *version);
 } UpgradeIface;
 
 #define UPGRADE_IFACE(d) (UpgradeIface*)(d)

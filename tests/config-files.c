@@ -1,5 +1,5 @@
 /* Configuration files may have been written by another version, or edited by the
- * user. */
+ * user, and data from them can be imported at any time. */
 #define _GNU_SOURCE
 #include "emelfm2.h"
 #include "e2_action.h"
@@ -12,6 +12,8 @@
 
 #define UPDATED_BOOKMARKS "one|/src/foo-0.3.1\ntwo|/media/192.0.2.1\nthree|/src/plugin_foo-0.5.3\n"
 
+static gint64 deadline;
+
 /* The program looks for the plugin which updates old files only where it gets installed */
 GModule *g_module_open (const gchar *name, GModuleFlags flags)
 {
@@ -23,6 +25,17 @@ GModule *g_module_open (const gchar *name, GModuleFlags flags)
 	GModule *module = open (path, flags);
 	g_free (path);
 	return module;
+}
+
+/* Expects BGL closed, like all functions here */
+static void pump (void)
+{
+	g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	OPENBGL
+	g_usleep (10000);
+	CLOSEBGL
 }
 
 static GtkTreeModel *get_rows (const gchar *option)
@@ -165,6 +178,22 @@ static void press (GtkWidget *dialog, const gchar *label)
 	gtk_button_clicked (GTK_BUTTON (button));
 }
 
+/* The one with the text in a page of the dialog */
+static GtkEntry *find_entry (GtkWidget *widget, const gchar *suffix)
+{
+	GtkEntry *entry = NULL;
+	if (GTK_IS_ENTRY (widget) && g_str_has_suffix (gtk_entry_get_text (GTK_ENTRY (widget)), suffix))
+		entry = GTK_ENTRY (widget);
+	else if (GTK_IS_CONTAINER (widget))
+	{
+		GList *children = gtk_container_get_children (GTK_CONTAINER (widget)), *child;
+		for (child = children; child != NULL && entry == NULL; child = child->next)
+			entry = find_entry (child->data, suffix);
+		g_list_free (children);
+	}
+	return entry;
+}
+
 static GtkWidget *find_dialog (void)
 {
 	GtkWidget *dialog = NULL;
@@ -176,13 +205,179 @@ static GtkWidget *find_dialog (void)
 	return dialog;
 }
 
+static gchar *get_output (void)
+{
+	GtkTextIter start, end;
+	gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
+	return gtk_text_buffer_get_text (app.tab.buffer, &start, &end, TRUE);
+}
+
+typedef struct
+{
+	const gchar *file, *choice;	/* the choice is a label */
+	const gchar *groups[3];
+	void (*check) (void);
+	const gchar *message;	/* of an error, or NULL */
+} Import;
+
+static void check_all (void)
+{
+	check_bookmarks (UPDATED_BOOKMARKS);
+	check_aliases ("server|ssh 10.0.0.5\n");
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "imported");
+	g_assert_cmpuint (count_rows ("plugins", FILE_COL, "e2p_foreach.so"), ==, 1);
+	g_assert_nonnull (e2_plugins_get_installed ("foreach" VERSION));
+	/* the dialog is part of this one, which isn't wanted any more */
+	g_assert_null (e2_plugins_get_installed ("config" VERSION));
+	g_assert_nonnull (e2_plugins_get_installed ("du" VERSION));
+}
+
+static void check_groups (void)
+{
+	check_bookmarks (UPDATED_BOOKMARKS);
+	check_aliases ("mine|true\n");
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "mine");
+	g_assert_nonnull (e2_plugins_get_installed ("config" VERSION));
+	g_assert_nonnull (e2_plugins_get_installed ("du" VERSION));
+}
+
+static void check_nongroups (void)
+{
+	check_bookmarks ("mine|/mine\n");
+	check_aliases ("mine|true\n");
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "imported");
+	g_assert_nonnull (e2_plugins_get_installed ("du" VERSION));
+}
+
+static void check_nothing (void)
+{
+	check_bookmarks ("mine|/mine\n");
+	check_aliases ("mine|true\n");
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "mine");
+	g_assert_nonnull (e2_plugins_get_installed ("du" VERSION));
+}
+
+static void check_partly (void)
+{
+	check_bookmarks ("one|/src/foo-0.3.1\n");
+	g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "imported");
+	/* contents of unknown trees aren't options */
+	g_assert_null (g_hash_table_lookup (options_queue, "\tpart"));
+}
+
+static void set_rows (gchar *option, const gchar **lines)
+{
+	E2_OptionSet *set = e2_option_get_simple (option);
+	gchar **copy = g_strdupv ((gchar **) lines);
+	gtk_tree_store_clear (GTK_TREE_STORE (set->ex.tree.model));
+	g_assert_true (e2_option_tree_set_from_array (option, copy, NULL, NULL));
+	g_strfreev (copy);
+}
+
+static void set_mine (void)
+{
+	const gchar *bookmarks[] = {"bookmarks=<", "mine|||/mine", ">", NULL};
+	const gchar *aliases[] = {"command-aliases=<", "mine|true|true", ">", NULL};
+	gchar *config = g_strdup_printf ("true|true||||e2p_config.so|%s|", g_getenv ("E2_PLUGINS_DIR"));
+	gchar *du = g_strdup_printf ("true|true||||e2p_du.so|%s|", g_getenv ("E2_PLUGINS_DIR"));
+	const gchar *plugins[] = {"plugins=<", config, du, ">", NULL};
+	set_rows ("bookmarks", bookmarks);
+	set_rows ("command-aliases", aliases);
+	set_rows ("plugins", plugins);
+	g_free (config);
+	g_free (du);
+	e2_plugins_load_configured ();
+	e2_option_str_set_direct (e2_option_get_simple ("command-xterm"), "mine");
+	gtk_text_buffer_set_text (app.tab.buffer, "", 0);
+}
+
+typedef struct
+{
+	const Import *import;
+	guint step;
+} Steps;
+
+/* While the action waits for the end of its dialog */
+static gboolean use_dialog (gpointer data)
+{
+	Steps *steps = data;
+	GtkWidget *dialog;
+	gboolean more = TRUE;
+	guint i;
+	CLOSEBGL
+	g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+	if ((dialog = find_dialog ()) != NULL)
+		switch (steps->step++)
+		{
+			case 0:
+			{
+				const gchar *config = g_getenv ("E2_CONFIG_NAME");
+				gtk_entry_set_text (find_entry (dialog, config), steps->import->file);
+				/* these have an effect only if that's chosen */
+				press (dialog, "specific group option(s)");
+				for (i = 0; i < 3 && steps->import->groups[i] != NULL; i++)
+					press (dialog, steps->import->groups[i]);
+				press (dialog, steps->import->choice);
+				press (dialog, "Apply");
+				break;
+			}
+			default:
+				gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+				more = FALSE;
+				break;
+		}
+	OPENBGL
+	return more;
+}
+
+static void check_import (void)
+{
+	const Import imports[] =
+	{
+		{"old", "all options", {NULL}, check_all, NULL},
+		{"old", "specific group option(s)", {"bookmarks"}, check_groups, NULL},
+		{"old", "all 'non-group' options", {"bookmarks"}, check_nongroups, NULL},
+		{"old", "specific group option(s)", {NULL}, check_nothing, NULL},
+		{"old", "specific group option(s)", {"bookmarks"}, check_groups, NULL},
+		{"ancient", "all options", {NULL}, check_nothing, "Incompatible format - "},
+		{"missing", "all options", {NULL}, check_nothing, "Error reading file "},
+		{"partial", "all options", {NULL}, check_partly, "Bad configuration data for unknown, not installed"},
+	};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (imports); i++)
+	{
+		set_mine ();
+		gchar *path = g_build_filename (g_getenv ("E2_CONFIG_TEST"), imports[i].file, NULL);
+		Import import = imports[i];
+		import.file = path;
+		Steps steps = {&import, 0};
+		g_timeout_add (20, use_dialog, &steps);
+		OPENBGL
+		e2_action_run_simple_from ("configure.manage", NULL, app.main_window);
+		CLOSEBGL
+		gchar *output = get_output ();
+		if (steps.step < 2)
+			g_error ("the dialog wasn't used: '%s'", output);
+		pump ();
+		imports[i].check ();
+		if (imports[i].message == NULL)
+			g_assert_cmpstr (output, ==, "");
+		else if (strstr (output, imports[i].message) == NULL)
+			g_error ("no '%s' in '%s'", imports[i].message, output);
+		g_free (output);
+		g_free (path);
+		g_print ("import %u: passed\n", i + 1);
+	}
+}
+
 static gboolean tick (gpointer data)
 {
 	const struct { const gchar *name; void (*run) (void); } checks[] = {
 		{"lines", check_lines}, {"truncated", check_truncated}, {"truncated-unknown", check_truncated},
 		{"defaults", check_defaults},
 		{"categories", check_categories},
-		{"update", check_update}};
+		{"update", check_update},
+		{"import", check_import}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;
 	if (app.main_window == NULL && !strcmp (wanted, "defaults"))
@@ -199,6 +394,7 @@ static gboolean tick (gpointer data)
 		|| g_atomic_int_get (&curr_view->listcontrols.refresh_working))
 		return TRUE;
 	CLOSEBGL
+	deadline = g_get_monotonic_time () + 40 * G_TIME_SPAN_SECOND;
 	for (i = 0; i < G_N_ELEMENTS (checks); i++)
 		if (!strcmp (checks[i].name, wanted))
 		{

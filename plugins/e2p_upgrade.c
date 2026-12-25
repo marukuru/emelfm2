@@ -631,6 +631,21 @@ static gboolean _e2p_upgrade_contents (const gchar *localcfg, const gchar *sed,
 	return success;
 }
 /**
+@brief interface func to update a file with config data to be imported
+
+@param localcfg localised path of the file
+@param version the version of the file
+
+@return TRUE upon successful completion
+*/
+static gboolean _e2p_upgrade_import (const gchar *localcfg, const gchar *version)
+{
+	gchar *sed = g_find_program_in_path ("sed");
+	gboolean success = (sed != NULL && _e2p_upgrade_contents (localcfg, sed, version));
+	g_free (sed);
+	return success;
+}
+/**
 @brief interface func to serially perform all relevant updates to config file
  contents and already-cached config data
 
@@ -714,6 +729,7 @@ Plugin *init_plugin (E2PInit mode)
 	{
 		p->refcount = 1;
 		iface.update_config = _e2p_upgrade_all;
+		iface.update_file = _e2p_upgrade_import;
 	}
 	return p;
 }

@@ -32,7 +32,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 # include "e2_mousebinding.h"
 #endif
 #include "e2_icons.h"
-#include "e2p_upgrade.h" //get OLDEST_UPGRADE
+#include "e2p_upgrade.h" //to update imported data
 
 //signature component, must match 'core' of this file name and likewise for corresponding icon file name
 #define ANAME "config"
@@ -172,32 +172,17 @@ static void _e2pc_set_flag (flag_t f, gboolean value)
 		flags[ (gint) f] = value;
 }
 /**
-@brief return the value of a specified flag
+@brief set specified option flag to the state of its button
 
-@param f enumerated value of flag to be interrogated
-@param rt UNUSED pointer to dialog data struct
-
-@return flag value, T/F, or FALSE if the value is not recognised
-*/
-static gboolean _e2pc_get_flag (flag_t f)
-{
-	if (f < MAX_CONFFLAGS)
-		return (flags[(gint) f]);
-	else
-		return (FALSE);
-}
-/**
-@brief toggle specified option flag
-
-@param widget clicked button, UNUSED
-@param flagnum pointerized number of the flag to be toggled
+@param button the toggled button
+@param flagnum pointerized number of the flag to be set
 
 @return
 */
-static void _e2pc_toggle_cb (GtkWidget *widget, gpointer flagnum)
+static void _e2pc_toggle_cb (GtkToggleButton *button, gpointer flagnum)
 {
 	flag_t flg = (flag_t) flagnum;
-	gboolean newflag = ! _e2pc_get_flag (flg);
+	gboolean newflag = gtk_toggle_button_get_active (button);
 	_e2pc_set_flag (flg, newflag);
 	//handle here all the 'special cases', if any
 /*	if (newflag)
@@ -250,10 +235,11 @@ static void _e2pc_toggle_cb (GtkWidget *widget, gpointer flagnum)
 static GtkWidget *_e2pc_create_check_button (GtkWidget *container,
 	flag_t f, gboolean state, gchar *label)
 {
+	_e2pc_set_flag (f, state);	//may be different, from former usage
 	GtkWidget *btn = gtk_check_button_new_with_mnemonic (label);
+	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (btn), state);
 	g_signal_connect (G_OBJECT (btn), "toggled", G_CALLBACK (_e2pc_toggle_cb),
 		(gpointer) f);  //CHECKME = correct value?
-	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (btn), state);
 	gtk_container_add (GTK_CONTAINER (container), btn);
 	return btn;
 }
@@ -295,6 +281,7 @@ static GtkWidget *_e2pc_create_radio_button (GtkWidget *container,
 static GtkWidget *_e2pc_create_radio_grouped_button (GtkWidget *container, GtkWidget *group,
 	flag_t f, gboolean state, gchar *label)
 {
+  _e2pc_set_flag (f, state);	//may be different, from former usage
   GSList *list = gtk_radio_button_get_group (GTK_RADIO_BUTTON (group));
   GtkWidget *btn = gtk_radio_button_new_with_mnemonic (list, label);
   g_signal_connect (G_OBJECT (btn), "toggled", G_CALLBACK (_e2pc_toggle_cb),
@@ -324,6 +311,62 @@ static gboolean _e2pc_match_tree (gchar *setname)
 		}
 	}
 	return FALSE;
+}
+/**
+@brief get the version of a config file, from its first line
+@param contents the data from the file, as a string
+@return newly-allocated string, or NULL if there's no version
+*/
+static gchar *_e2pc_get_version (const gchar *contents)
+{
+	gchar *version = NULL;
+	gchar *line = g_strndup (contents, strcspn (contents, "\n"));
+	gchar *start = strstr (line, "(v");
+	if (start != NULL)
+	{
+		gchar *end = strrchr (start, ')');
+		if (end != NULL)
+			version = g_strstrip (g_strndup (start + 2, end - start - 2));
+	}
+	g_free (line);
+	return version;
+}
+/**
+@brief update config data from an older version of the program
+@param contents the data from a config file, newly-allocated string
+@param version the version of that file
+@return the updated data, or @a contents if that couldn't be done
+*/
+static gchar *_e2pc_upgrade (gchar *contents, const gchar *version)
+{
+	E2P_InitData data;
+	gchar *updated = NULL;
+	if (e2_plugins_open_module (PLUGINS_DIR G_DIR_SEPARATOR_S UPGRADE_PNAME, &data))	//localised path
+	{
+		UpgradeIface *u = UPGRADE_IFACE ((*data.init) (E2P_SETUP));
+		//the plugin works on files
+		gchar *localpath;
+		gint fdesc = g_file_open_tmp (BINNAME"-import-XXXXXX", &localpath, NULL);
+		if (fdesc != -1)
+		{
+			close (fdesc);
+			if (g_file_set_contents (localpath, contents, -1, NULL)
+				&& (*u->update_file) (localpath, version))
+				g_file_get_contents (localpath, &updated, NULL, NULL);	//no change if this fails
+			unlink (localpath);
+			g_free (localpath);
+		}
+		g_module_close (data.module); //no cleanup needed, just dump it
+	}
+	if (updated == NULL)
+	{
+		gchar *msg = g_strdup_printf (_("Cannot update configuration data from version %s"),
+			version);
+		e2_output_print_error (msg, TRUE);
+		return contents;
+	}
+	g_free (contents);
+	return updated;
 }
 /**
 @brief apply requested config data
@@ -364,38 +407,33 @@ static void _e2pc_filter_options (gchar *contents, bitflag_t flags)
 			}
 			else //a tree set
 			{
-				if ((flags & (E2PC_ALLTREE | E2PC_ALL)) || _e2pc_match_tree (lsplit[0]))
+				gboolean wanted = (flags & (E2PC_ALLTREE | E2PC_ALL)) || _e2pc_match_tree (lsplit[0]);
+				gboolean done = FALSE;
+				E2_OptionSet *set = (wanted) ? e2_option_tree_get (lsplit[0]) : NULL;
+				if (set != NULL)
 				{
-					E2_OptionSet *set = e2_option_tree_get (lsplit[0]);
-					if (set != NULL)
-					{
-						e2_option_tree_backup (set);
-						gtk_tree_store_clear (GTK_TREE_STORE (set->ex.tree.model));
-						if (e2_option_tree_set_from_array (lsplit[0], split, &i, NULL))
-						{
-							rebuild_needed = TRUE;
-							e2_option_tree_unbackup (set, FALSE);
-						}
-						else
-						{
-							//reinstate backup
-							e2_option_tree_unbackup (set, TRUE);
-							set = NULL;	//trigger message
-						}
-					}
-					if (set == NULL)
-					{
-						gchar *msg = g_strdup_printf (
-						_("Bad configuration data for %s, not installed"), lsplit[0]);
-						e2_output_print_error (msg, TRUE);
-					}
+					e2_option_tree_backup (set);
+					gtk_tree_store_clear (GTK_TREE_STORE (set->ex.tree.model));
+					done = e2_option_tree_set_from_array (lsplit[0], split, &i, NULL);
+					if (done)
+						rebuild_needed = TRUE;
+					//reinstate backup if that failed
+					e2_option_tree_unbackup (set, !done);
 				}
 				else	//skip the set
-					while ((line = split[++i]) != NULL)
 				{
-					g_strchomp (line);
-					if (line[0] == '>')
-						break;
+					while (split[i + 1] != NULL)
+					{
+						line = g_strchomp (split[++i]);
+						if (line[0] == '>')
+							break;
+					}
+				}
+				if (wanted && !done)
+				{
+					gchar *msg = g_strdup_printf (
+					_("Bad configuration data for %s, not installed"), lsplit[0]);
+					e2_output_print_error (msg, TRUE);
 				}
 			}
 		}
@@ -425,7 +463,10 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 		if (flags[i])
 			import_flags |= 1 << i;
 	}
-	import_flags &= ~E2PC_CUSTOM;	//this one is just an indicator for specific tree(s)
+	if (import_flags & E2PC_CUSTOM)
+		import_flags &= ~E2PC_CUSTOM;	//this one is just an indicator for specific tree(s)
+	else
+		import_flags &= (E2PC_ALL | E2PC_NONTREE | E2PC_ALLTREE);	//the others aren't relevant
 	if (!import_flags)
 		return;	//nothing chosen
 	//don't want to separately test the "all" flags
@@ -465,155 +506,41 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 	if (import_flags & E2PC_CMDBAR)
 		g_ptr_array_add (treeset_names, (gpointer) set_private_names[CMDBAR_P - FIRSTTREE_P]);
 
-	gboolean upgrade = FALSE;	//TRUE when importing an old config file that probably needs upgrade
 	NEEDCLOSEBGL
 	const gchar *filepath = gtk_entry_get_text (GTK_ENTRY (rt->open_entry));
-	gchar *realpath = (*filepath != '\0') ? (gchar *) filepath :
+	gchar *utfpath = (*filepath != '\0') ? g_strdup (filepath) :
 		g_build_filename (e2_cl_options.config_dir, default_config_file, NULL);
-	gchar *localpath = F_FILENAME_TO_LOCALE (realpath);
+	gchar *localpath = F_FILENAME_TO_LOCALE (utfpath);
 #ifdef E2_VFS
 	VPATH ddata = { localpath, NULL };	//only allow local config data
 #endif
 	gpointer contents;
 	//get file
-//read_file:
 #ifdef E2_VFS
 	if (e2_fs_get_file_contents (&ddata, &contents, NULL, TRUE E2_ERR_NONE()))
 #else
 	if (e2_fs_get_file_contents (localpath, &contents, NULL, TRUE E2_ERR_NONE()))
 #endif
 	{
+		rebuild_needed = FALSE;
 		//check for conforming version, hence format for tree options
-		gchar *sp, *sq, *st;
-		sp = strchr ((gchar *)contents, '\n');
-		if (sp != NULL)
+		gchar *version = _e2pc_get_version ((gchar *)contents);
+		if (version != NULL && strcmp (version, OLDEST_IMPORT) < 0)
 		{
-			*sp = '\0';
-			sq = strstr ((gchar *)contents, "(v");
-			if (sq != NULL)
-			{
-				st = g_strrstr (sq, ")");
-				if (st != NULL)
-				{
-					*st = '\0';
-					sq = g_strdup (sq + 2);
-					g_strstrip (sq);
-					upgrade = (strcmp (sq, VERSION RELEASE) < 0);
-					if (upgrade)
-					{
-						if (strcmp (sq, OLDEST_IMPORT) >= 0)
-						{
-							//do any interim content-transforms here
-/*							gchar *command;
-							gchar *sed = g_find_program_in_path ("sed");
-							if (sed != NULL)
-							{
-								if (strcmp (sq,"0.1.6.3") < 0 && (import_flags & (E2PC_ALLTREEMASK)))
-								{
-									//re-configure all tree-option name lines
-									//this format change is no longer supported in the upgrade plugin
-									command = g_strconcat (
-									"cp -f ", realpath, " ", realpath, ".save;",
-									sed, " -e 's/^<\\(.*\\)/\\1=</'",
-									 " -e 's/^\\(\t*\\)[\\]</\\1</' ",
-									realpath, ".save >", realpath, NULL);
-									system (command);
-									g_free (command);
-									g_free (sed);
-									g_free (sq);
-									if (realpath != filepath)
-										g_free (realpath);
-									g_free (contents);	//need free() if file buffer allocated by malloc()
-									goto read_file;
-								}
-							}
-*/
-						}
-						else
-						{
-							gchar *msg = g_strdup_printf (_("Incompatible format - %s"), realpath);
-							e2_output_print_error (msg, TRUE);
-							g_free (sq);
-							if (realpath != filepath)
-								g_free (realpath);
-							g_free (contents);	//need free() if file buffer allocated by malloc()
-							return;
-						}
-					}
-					*st = ')';
-				}
-			}
-			*sp = '\n';
+			gchar *msg = g_strdup_printf (_("Incompatible format - %s"), utfpath);
+			e2_output_print_error (msg, TRUE);
 		}
 		else
-			sq = NULL;
-
-		rebuild_needed = FALSE;
-		//process the file
-		_e2pc_filter_options ((gchar *)contents, import_flags);
+		{
+			if (version != NULL && strcmp (version, VERSION RELEASE) < 0)
+				contents = _e2pc_upgrade ((gchar *)contents, version);
+			//process the file
+			_e2pc_filter_options ((gchar *)contents, import_flags);
+		}
+		g_free (version);
 		g_free (contents);	//need free() if file buffer allocated by malloc()
 		if (rebuild_needed)
 		{
-			if (upgrade)
-			{
-				//backup current config file in case the upgrade is not so good
-				gchar *path1 = g_build_filename (e2_cl_options.config_dir,
-					default_config_file, NULL);
-				gchar *local1 = F_FILENAME_TO_LOCALE (path1);
-				gchar *name2 = g_strconcat (default_config_file, "-before-import", NULL);
-				gchar *path2 = g_build_filename (e2_cl_options.config_dir, name2, NULL);
-				gchar *local2 = F_FILENAME_TO_LOCALE (path2);
-				gchar *savepath = e2_utils_get_tempname (local2);
-				OPENBGL	//downstream errors invoke local mutex locking
-#ifdef E2_VFS
-				VPATH ddata = { local1, NULL };	//local config files only
-				VPATH tdata = { savepath, NULL };	//local config files only
-				e2_task_backend_rename (&ddata, &tdata);
-#else
-				e2_task_backend_rename (local1, savepath);
-#endif
-				CLOSEBGL
-				g_free (path1);
-				F_FREE (local1, path1);
-				g_free (name2);
-				g_free (path2);
-				F_FREE (local2, path2);
-				g_free (savepath);
-				//save updated config file
-				e2_option_file_write (NULL);
-				//do any upgrades needed
-				E2P_InitData data;
-				if (e2_plugins_open_module (PLUGINS_DIR G_DIR_SEPARATOR_S UPGRADE_PNAME, &data))	//localised path
-				{
-					//fake the config version for the plugin
-					//NOTE this needs to be the minimum actionable version in the
-					//upgrade plugin or else that will just install defaults
-					gchar *sv;
-					if (sq != NULL)
-						sv = (strcmp (sq, OLDEST_UPGRADE) < 0) ? OLDEST_UPGRADE: sq;
-					else
-						sv = OLDEST_UPGRADE;
-					g_strlcpy (app.cfgfile_version, sv, sizeof (app.cfgfile_version));
-					//app.cfgfile_version is reverted in plugin
-					Plugin *p = (*data.init) (E2P_SETUP);	//do any upgrades
-					if (p->refcount == 1) //success
-					{
-						p->module = data.module;
-						e2_plugins_unload1 (p, FALSE); //cleanup then dump
-					}
-					else
-					{
-						printd (ERROR, "Can't initialize upgrade plugin: "UPGRADE_PNAME);
-						g_strlcpy (app.cfgfile_version, VERSION RELEASE, sizeof (app.cfgfile_version));
-					}
-				}
-				else
-					printd (ERROR, "Can't find upgrade plugin "UPGRADE_PNAME", so can't upgrade the imported config data");
-
-				if (sq != NULL)
-					g_free (sq);
-			}
-
 			//recreate window and runtime data structs as appropriate
 			//this is like e2_option_refresh (FALSE, TRUE) but omits some fatal
 			//parts of that
@@ -630,12 +557,6 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 			if (import_flags & E2PC_FILETYPES)
 				g_hash_table_destroy (app.filetypes);
 
-			if (import_flags & E2PC_PLUGINS)
-			{
-				//unload all plugins except this one, which is in use
-				iface.refcount++;
-				e2_plugins_unload_all (TRUE);
-			}
 			//clear relevant current information
 //			e2_option_clear_data ();
 			//now re-create things, in the same order as at session-start
@@ -651,10 +572,7 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 //			e2_option_tree_install_defaults ();
 
 			if (import_flags & E2PC_PLUGINS)
-			{
-				e2_plugins_load_configured (); // load plugins (if any)
-				iface.refcount--;
-			}
+				e2_plugins_load_configured (); //load and unload plugins, as needed
 
 			//re-initialise things that are not done in normal 'recreate' functions
 			e2_pane_create_option_data (&app.pane1);
@@ -685,15 +603,14 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 	}
 	else
 	{
-		gchar *msg = g_strdup_printf (_("Error reading file %s"), realpath);
+		gchar *msg = g_strdup_printf (_("Error reading file %s"), utfpath);
 		e2_output_print_error (msg, TRUE);
 	}
 
 	NEEDOPENBGL
 
-	if (*filepath == '\0')
-		g_free (realpath);
-	F_FREE (localpath, realpath);
+	F_FREE (localpath, utfpath);
+	g_free (utfpath);
 	g_ptr_array_free (treeset_names, TRUE);
 }
 /**
@@ -1209,6 +1126,7 @@ static void	_e2pc_make_import_tab (GtkWidget *notebook, E2P_ConfigData *rt)
 	gchar *openname = g_build_filename (openpath, default_config_file, NULL);
 
 	rt->open_entry = e2_widget_add_entry (vbox, (gchar *) openname, TRUE, TRUE);
+	g_free (openname);
 #ifdef E2_ASSISTED
 	e2_widget_set_label_relations (label, rt->open_entry);
 #endif
