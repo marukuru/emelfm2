@@ -1553,58 +1553,56 @@ static gboolean _e2_task_move_merge_kept (GString *src, VPATH *sdata, VPATH *dda
 	return success;
 }
 /**
-@brief check whether a move|copy task would put a dir into any of its own descendants
-@param srcpath local path of source item
-@param destpath local path of source item
-Links can't be checked as the name doesn't exist yet, but its parent does
+@brief check whether a move|copy task would put a dir into itself or any of its own descendants
+The parents of the destination are compared by their inodes, because there may be
+links in both paths. A link to a dir is ok, that's not followed when copying it.
+@param sdata virtual path with localised path of source item
+@param ddata virtual path with localised path of destination item, which may not exist yet
 @return TRUE if the operation is NOT ok
 */
-static gboolean _e2_task_circular (
-#ifdef E2_VFS
-	VPATH *sdata, VPATH *ddata
-#else
-	const gchar *srcpath, const gchar *destpath
-#endif
-)
+static gboolean _e2_task_circular (VPATH *sdata, VPATH *ddata)
 {
+	struct stat src_sb, sb, last_sb;
 #ifdef E2_VFS
-	if (sdata->spacedata != ddata->spacedata
-		|| !e2_fs_is_dir3 (sdata E2_ERR_NONE()))
-#else
-	if (!e2_fs_is_dir3 (srcpath E2_ERR_NONE()))
+	if (sdata->spacedata != ddata->spacedata)
+		return FALSE;
 #endif
+	if (e2_fs_lstat (sdata, &src_sb E2_ERR_NONE()) || !S_ISDIR (src_sb.st_mode))
 		return FALSE;
 
-	//get real paths of dirs
-	gchar *real_src = g_strdup
-#ifdef E2_VFS
-		(sdata->path);
-#else
-		(srcpath);
-#endif
-	e2_fs_walk_link (&real_src E2_ERR_NONE());
-	if (!g_str_has_suffix (real_src, G_DIR_SEPARATOR_S))
+	gboolean retval = FALSE;
+	gchar *parent = g_path_get_dirname (VPCSTR (ddata));
+	GString *path = g_string_new (parent);
+	g_free (parent);
+	last_sb.st_ino = 0;
+	last_sb.st_dev = 0;
+	while (TRUE)
 	{
-		gchar *freeme = real_src;
-		real_src = g_strconcat (real_src, G_DIR_SEPARATOR_S, NULL);
-		g_free (freeme);
-	}
-	gchar *real_dest = g_strdup
 #ifdef E2_VFS
-		(ddata->path);
+		VPATH pdata = { path->str, ddata->spacedata };
+		if (e2_fs_stat (&pdata, &sb E2_ERR_NONE()))
 #else
-		(destpath);
+		if (e2_fs_stat (path->str, &sb))
 #endif
-	e2_fs_walk_link (&real_dest E2_ERR_NONE());
-	gboolean retval = (strncmp (real_src, real_dest, strlen (real_src)) == 0);
+			break;
+		if (sb.st_ino == src_sb.st_ino && sb.st_dev == src_sb.st_dev)
+		{
+			retval = TRUE;
+			break;
+		}
+		if (sb.st_ino == last_sb.st_ino && sb.st_dev == last_sb.st_dev)
+			break;	//the parent of the root dir is that itself
+		last_sb = sb;
+		g_string_append (path, G_DIR_SEPARATOR_S"..");
+	}
+	g_string_free (path, TRUE);
+
 	if (retval)
 	{
 		CLOSEBGL
 		e2_output_print_error (_("Operation not permitted - Circular directories"), FALSE);
 		OPENBGL
 	}
-	g_free (real_src);
-	g_free (real_dest);
 	return retval;
 }
 
