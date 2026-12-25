@@ -46,6 +46,7 @@ typedef struct _E2_TreeCfgData
 
 //common vars we need in several functions
 GtkWidget *config_dialog = NULL;	//this is accessed by other files
+extern GtkWidget *filetypes_dialog;
 static gchar *page_last_name = NULL;	//the group name for the notebook page last opened
 extern time_t last_work_time;
 
@@ -166,6 +167,23 @@ static void _e2_cd1_response_cb (GtkDialog *dialog, gint response,
 	NEEDOPENBGL
 }
 /**
+@brief check whether there's a dialog in which the configuration is being changed
+Such dialogs work directly with data of options, so those mustn't be replaced
+meanwhile, and there can be only one of these dialogs.
+Expects BGL closed, if @a present is TRUE
+@param present TRUE to show an existing dialog to the user
+@return TRUE if there's any of the configuration and filetypes dialogs
+*/
+gboolean e2_config_dialog_is_open (gboolean present)
+{
+	GtkWidget *dialog = (config_dialog != NULL) ? config_dialog : filetypes_dialog;
+	if (dialog == NULL)
+		return FALSE;
+	if (present)
+		gtk_window_present (GTK_WINDOW (dialog));
+	return TRUE;
+}
+/**
 @brief create single-page config dialog for a tree-type option set
 
 This creates and optionally shows a dialog similar to a page in the overall config
@@ -183,11 +201,8 @@ Clicking 'apply' or 'ok' performs a caller-specified fn (if any) and updates the
 E2_SpecificConfDialogRuntime *e2_config_dialog_single (gchar *set_name,
 	void (*apply_function)(void), gboolean showit)
 {
-	if (config_dialog != NULL)
-	{
-		gtk_window_present (GTK_WINDOW (config_dialog));
+	if (e2_config_dialog_is_open (TRUE))
 		return NULL;
-	}
 	E2_SpecificConfDialogRuntime *rt = ALLOCATE (E2_SpecificConfDialogRuntime);
 	CHECKALLOCATEDWARN (rt, return NULL;)
 	rt->set = e2_option_get_simple (set_name);
@@ -1931,11 +1946,8 @@ void e2_config_dialog_create (gchar *page)
 {
 	printd (DEBUG, "create config dialog (%s)", page);
 	//check if there is already a config dialog opened
-	if (config_dialog != NULL)
-	{
-		gtk_window_present (GTK_WINDOW (config_dialog));
+	if (e2_config_dialog_is_open (TRUE))
 		return;
-	}
 
 	E2_ConfigDialogRuntime *rt = ALLOCATE (E2_ConfigDialogRuntime);
 	CHECKALLOCATEDWARN (rt, return);

@@ -44,6 +44,7 @@ void e2_confdlg_menu_set_position (GtkMenu *menu,
 	gint *x, gint *y, gboolean *push_in, GtkWidget *treeview);
 gboolean e2_confdlg_key_press_cb (GtkWidget *widget,
 	GdkEventKey *event, gpointer data);
+gboolean e2_config_dialog_is_open (gboolean present);
 void e2_config_dialog_create (gchar *page);
 void e2_config_dialog_setup_labels (void);
 void e2_config_dialog_actions_register (void);

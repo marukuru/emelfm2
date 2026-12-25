@@ -158,10 +158,12 @@ static gboolean _e2_action_configure (gpointer from, E2_ActionRuntime *art)
 @param from the button, menu item etc which was activated
 @param art action runtime data
 
-@return TRUE
+@return TRUE if that was done
 */
 static gboolean _e2_action_configure_default (gpointer from, E2_ActionRuntime *art)
 {
+	if (e2_config_dialog_is_open (TRUE))
+		return FALSE;
 	//dump old data, don't re-read the config file, recreate screen
 	e2_option_refresh (FALSE, TRUE);
 	return TRUE;

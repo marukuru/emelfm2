@@ -64,7 +64,7 @@ typedef struct _E2_FileTypeDlgRuntime
 } E2_FileTypeDlgRuntime;
 
 static gboolean _e2_edftdlg_cancel_cb (GtkWidget *widget, E2_FileTypeDlgRuntime *rt);
-static GtkWidget *filetypes_dialog = NULL;
+GtkWidget *filetypes_dialog = NULL;	//used by e2_config_dialog_is_open(), too
 
 /**
 @brief save current-category data back into the config option treestore
@@ -950,12 +950,9 @@ Assumes BGL is closed
 */
 void e2_filetype_dialog_edit_create (gchar *open_category)
 {
-	//check if there is already one of these dialogs opened
-	if (filetypes_dialog != NULL)
-	{
-		gtk_window_present (GTK_WINDOW (filetypes_dialog));
+	//check if there is already one of these dialogs opened, or a config dialog
+	if (e2_config_dialog_is_open (TRUE))
 		return;
-	}
 	E2_OptionSet *set = e2_option_get_simple ("filetypes");
 	if (set == NULL)
 		return;	//can't do anything

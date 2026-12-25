@@ -57,6 +57,7 @@ static pthread_mutex_t options_mutex = PTHREAD_MUTEX_INITIALIZER;
 #include "e2_plugins.h"
 #include "e2_cl_option.h"
 #include "e2_filestore.h"
+#include "e2_config_dialog.h"
 #ifdef E2_MOUSECUSTOM
 # include "e2_mousebinding.h"
 #endif
@@ -269,7 +270,7 @@ void e2_option_set_trash_dir (void)
 /**
 @brief dump all current configuration data and recreate it, with window content updates as appropriate
 This may be called from within a timer function, or manually
-It must not be run when there is an open config dialog (closing that causes crash)
+It must not be run when e2_config_dialog_is_open(), as that uses the data
 Probably needs BGL closed upon arrival here.
 @param reload TRUE to reload the config file before recreating config data
 @param recreate TRUE to recreate main window in accord with updated data,
@@ -422,6 +423,7 @@ With E2_FAM, update is normally detected and flagged as part of the filepane
 monitoring, as all change-data arrives via the same stream.
 Otherwise, here we check config file mtime against a cached value.
 If update is indicated, re-create window after re-reading config data.
+That's done later, if the user is changing the config in a dialog now.
 @param user_data UNUSED pointer specified when the timer was initiated
 @return TRUE, always, so timer continues
 */
@@ -429,6 +431,8 @@ gboolean e2_option_check_config_files (gpointer user_data)
 {
 	static gboolean cfgdeferred = FALSE;
 	printd (DEBUG, "In e2_option_check_config_files()");
+	if (e2_config_dialog_is_open (FALSE))
+		return TRUE;
 #ifdef E2_FAM
 	if (app.monitor_type != E2_MONITOR_DEFAULT)
 	{

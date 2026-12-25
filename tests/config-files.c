@@ -4,6 +4,7 @@
 #include "emelfm2.h"
 #include "e2_action.h"
 #include "e2_cl_option.h"
+#include "e2_dialog.h"
 #include "e2_option.h"
 #include "e2_option_tree.h"
 #include "e2_plugins.h"
@@ -384,6 +385,65 @@ static void check_import (void)
 	}
 }
 
+static void run_action (guint group, guint member)
+{
+	gchar *name = g_strconcat (_A(group), ".", _A(member), NULL);
+	OPENBGL
+	e2_action_run_simple_from (name, NULL, app.main_window);
+	CLOSEBGL
+	g_free (name);
+}
+
+static void check_file (void)
+{
+	OPENBGL
+	e2_option_check_config_files (NULL);
+	CLOSEBGL
+	pump ();
+}
+
+static void open_dialog (guint which)
+{
+	if (which == 0)
+		run_action (3, 34);	/* configure.application */
+	else
+		e2_filetype_dialog_edit_create (NULL);
+}
+
+/* Options mustn't be replaced while a dialog uses them */
+static void check_dialogs (void)
+{
+	gchar *path = g_build_filename (e2_cl_options.config_dir, default_config_file, NULL);
+	guint i;
+	check_file ();
+	for (i = 0; i < 2; i++)
+	{
+		gchar *text = g_strdup_printf ("# emelFM2 (v " VERSION RELEASE ")\ncommand-xterm=changed%u\n", i);
+		open_dialog (i);
+		pump ();
+		GtkWidget *dialog = find_dialog ();
+		g_assert_nonnull (dialog);
+		g_assert_true (g_file_set_contents (path, text, -1, NULL));
+		app.config_mtime = 0;
+		e2_option_str_set_direct (e2_option_get ("command-xterm"), "mine");
+		check_file ();
+		run_action (3, 43);	/* configure.default */
+		open_dialog (1 - i);
+		pump ();
+		g_assert_true (find_dialog () == dialog);
+		g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, "mine");
+		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_DELETE_EVENT);
+		pump ();
+		g_assert_null (find_dialog ());
+		check_file ();
+		gchar *expected = g_strdup_printf ("changed%u", i);
+		g_assert_cmpstr (e2_option_str_get ("command-xterm"), ==, expected);
+		g_free (expected);
+		g_free (text);
+	}
+	g_free (path);
+}
+
 /* The file is read again, if wanted, when it has been changed elsewhere */
 static void check_reload (void)
 {
@@ -402,15 +462,6 @@ static void check_reload (void)
 	check_date (FALSE, 4);
 	e2_option_sel_set ("date-string", 5);
 	check_date (FALSE, 4);
-}
-
-static void run_action (guint group, guint member)
-{
-	gchar *name = g_strconcat (_A(group), ".", _A(member), NULL);
-	OPENBGL
-	e2_action_run_simple_from (name, NULL, app.main_window);
-	CLOSEBGL
-	g_free (name);
 }
 
 /* Get the check item for an option in any menu */
@@ -525,6 +576,7 @@ static gboolean tick (gpointer data)
 		{"update", check_update},
 		{"import", check_import},
 		{"reload", check_reload},
+		{"dialogs", check_dialogs},
 		{"menus", check_menus},
 		{"renewal", check_renewal}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");

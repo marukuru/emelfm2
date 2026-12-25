@@ -121,6 +121,7 @@ command-aliases=<
 last|true|true''')
 run('import', current)
 run('reload', current + date)
+run('dialogs', current)
 run('menus', current)
 run('renewal', current)
 print('config file checks passed')

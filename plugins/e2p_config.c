@@ -26,6 +26,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include "e2_plugins.h"
 #include "e2_dialog.h"
+#include "e2_config_dialog.h"
 #include "e2_task.h"
 #include "e2_filetype.h"
 #ifdef E2_MOUSECUSTOM
@@ -469,6 +470,8 @@ static void _e2pc_import_cb (GtkButton *button, E2P_ConfigData *rt)
 		import_flags &= (E2PC_ALL | E2PC_NONTREE | E2PC_ALLTREE);	//the others aren't relevant
 	if (!import_flags)
 		return;	//nothing chosen
+	if (e2_config_dialog_is_open (TRUE))
+		return;	//that uses the current data
 	//don't want to separately test the "all" flags
 	if (import_flags & E2PC_ALL)
 		import_flags |= E2PC_NONTREE;
