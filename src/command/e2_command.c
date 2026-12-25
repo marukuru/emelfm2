@@ -3009,8 +3009,8 @@ static gint _e2_command_run_single (gchar *raw, const gchar *cwd,
 			}
 		}
 #endif
-		gint len = strlen (command1);
-		if (len > 3) //'cd <path>'
+		if (strlen (command1) > 3
+			&& e2_utils_pass_whitespace (command1 + 3) != NULL) //'cd <path>'
 		{
 			if (quotes != NULL)
 			{

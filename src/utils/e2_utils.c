@@ -935,7 +935,7 @@ gchar *e2_utils_unquote_string (const gchar *string)
 		gchar *q = p + strlen (p) - sizeof (gchar);
 getlast:
 		c2 = *q;
-		if (c1 == c2)
+		if (c1 == c2 && q > p)	//a quote-char alone doesn't quote anything
 		{
 			gchar escaped[3] = { '\\',c1,0 };
 			gchar *unescaped = escaped + sizeof(gchar);
@@ -1344,7 +1344,8 @@ gchar *e2_utils_expand_macros (const gchar *text, const gchar *for_each)
 					gchar *s2;
 					s2 = (with_quotes) ?
 						e2_utils_quote_string (s1) : e2_utils_unquote_string (s1);
-					command_string = g_string_append (command_string, s2);
+					if (s2 != NULL)	//not only whitespace
+						command_string = g_string_append (command_string, s2);
 					g_free (s2);
 				}
 				g_free (s1);

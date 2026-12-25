@@ -776,6 +776,8 @@ static void _e2_pane_change_dir_full (E2_PaneRuntime *rt, const gchar *newpath,
 		return;
 
 	path = literal ? g_strdup (newpath) : e2_utils_unquote_string (newpath);
+	if (path == NULL)	//only whitespace
+		return;
 	if (!literal) g_strchug (path);	//trailing whitespace may be deliberate
 
 	if (*path == '\0')

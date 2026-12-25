@@ -244,12 +244,15 @@ static gboolean _e2_window_adjust_panes_ratio (GtkPaned *paned,
 	if (arg == NULL || *arg == '\0')
 		return FALSE;
 
+	p1 = e2_utils_unquote_string (arg); //quotes may be there to protect '*'
+	if (p1 == NULL)	//only whitespace
+		return FALSE;
+
 	retval = TRUE;
 	adjust_output = (paned == GTK_PANED (app.window.output_paned));
 	if (!adjust_output)
 		app.window.panes_equal = FALSE;
 
-	p1 = e2_utils_unquote_string (arg); //quotes may be there to protect '*'
 	p2 = strchr (p1,','); //is there a pair of args ?
 	if (p2 != NULL)
 	{

@@ -60,13 +60,17 @@ directory = root/"directory ' \\ $HOME %d ; & 日本語"
 directory.mkdir()
 cases.append(('cd ' + quote(str(directory)), 'cd', (str(directory)+'/').encode()))
 cases.append(('cd ' + quote(str(root)), 'cd', (str(root)+'/').encode()))
+# A quote alone, or nothing to unquote
+cases.append(('cd "', 'error', f"Directory '{root}/\"/' does not exist".encode()))
+(root/'home').mkdir()
+cases.append(('cd  \t', 'cd', (str(root/'home')+'/').encode()))
 for index, (command, kind, expected) in enumerate(cases):
     (root/f'{index}.command').write_text(command)
     (root/f'{index}.kind').write_text(kind)
     (root/f'{index}.expected').write_bytes(expected)
 result = subprocess.run([os.environ.get('E2_COMMAND_QUOTING_BINARY', './emelfm2'),
     '-c', str(root/'config'), '-1', str(root), '-s', 'session-end-warning=false', '-s', 'single-instance=false'],
-    env=dict(os.environ, SHELL='/bin/sh', LD_PRELOAD=str(root/'test.so'), E2_QUOTING_VALUE='expanded-value'),
+    env=dict(os.environ, SHELL='/bin/sh', HOME=str(root/'home'), LD_PRELOAD=str(root/'test.so'), E2_QUOTING_VALUE='expanded-value'),
     capture_output=True, timeout=60)
 log = (result.stdout+result.stderr).decode(errors='replace')
 assert result.returncode == 0 and (root/'passed').exists(), log
