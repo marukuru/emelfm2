@@ -55,10 +55,7 @@ typedef struct _E2_OutputTabRuntime
 #endif
 #ifdef E2_OUTPUTSTYLES
 	GHashTable *style_tags; //table of GtkTextTag's available in this textbuffer, keyed by integer
-	GHashTable *style_trios; //table of per-origin E2_Trio's (each having the pointers described below), keyed by origin-name
-		//->a = GtkTextMark*, textbuffer mark where styling represented by data in ->b begins
-		//->b = GArray*, array of ints processed from the most recent occurrence of 'ESC[N....m in the displayed text
-	    //->c = gchar*, 'carryover' string from previous message, containing what is possibly a partial escape sequence
+	GHashTable *styles; //table of per-origin styling data, keyed by origin-name
 #endif
 	E2_OptionSet *opt_wrap;
 } E2_OutputTabRuntime;

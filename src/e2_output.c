@@ -56,12 +56,27 @@ ToDo
 #define E2_PANED_TOLERANCE 10
 
 #ifdef E2_OUTPUTSTYLES
-//define to filter out [K sequences
-//# define E2_ADAMK
-#endif
+//longest unfinished terminal control-sequence which is kept until more text arrives
+# define MAX_SEQUENCE 4096
+//bits for font-styles, each is 1 << the terminal code which sets it
+# define STYLE_BOLD (1 << 1)
+# define STYLE_FAINT (1 << 2)
+# define STYLE_ITALIC (1 << 3)
+# define STYLE_ULINE (1 << 4)
+# define STYLE_BLINK (1 << 5)
+# define STYLE_REVERSE (1 << 7)
+# define STYLE_HIDDEN (1 << 8)
+# define STYLE_STRIKE (1 << 9)
 
-//#define VOL volatile
-#define VOL
+//styling requested by the terminal control-sequences in the messages of a context
+typedef struct _E2_OutputStyle
+{
+	gint fg;	//index of text color, or -1
+	gint bg;	//index of background color, or -1
+	guint flags;	//STYLE_... bits
+	gchar *carryover;	//unfinished control-sequence at the end of the last message, or NULL
+} E2_OutputStyle;
+#endif
 
 static void _e2_output_copy_cb (GtkMenuItem *menuitem, E2_OutputTabRuntime *rt);
 static void _e2_output_edit_cb (GtkMenuItem *menuitem, E2_OutputTabRuntime *rt);
@@ -363,111 +378,56 @@ static gchar *text_colors[256] =
 
 #ifdef E2_OUTPUTSTYLES
 /**
-@brief remove a referenced styling mark from its buffer, if any, and unref it
-The mark is referenced, so it remains valid after its buffer is replaced
-when the log is cleared
-@param mark the mark to release
+@brief cleanup allocated memory for @a style and its contents
+@param style pointer to data value stored in hash table
 
 @return
 */
-static void _e2_output_release_mark (GtkTextMark *mark)
+static void _e2_output_free_style (E2_OutputStyle *style)
 {
-	GtkTextBuffer *buffer = gtk_text_mark_get_buffer (mark);
-	if (buffer != NULL)
-		gtk_text_buffer_delete_mark (buffer, mark);
-	g_object_unref (G_OBJECT (mark));
+	g_free (style->carryover);
+	DEALLOCATE (E2_OutputStyle, style);
 }
 /**
-@brief cleanup allocated memory for @a data and its contents
-@param data pointer to data value stored in hash table
-
-@return
-*/
-static void _e2_output_clear_styletrio (E2_Trio *data)
-{
-	if (data->a != NULL)
-		_e2_output_release_mark ((GtkTextMark*)data->a);
-	if (data->b != NULL)
-		g_array_free ((GArray*)data->b, TRUE);
-	g_free (data->c); //any carryover string
-	DEALLOCATE (E2_Trio, data);
-}
-/**
-@brief array value comparison function, for sorting
-@param a pointer to int
-@param b pointer to int
-
-@return <0, 0 or >0 according to whether a belongs before, with or after b
-*/
-static gint _e2_output_compare_codes (gconstpointer a, gconstpointer b)
-{
-	return (GPOINTER_TO_INT(a) - GPOINTER_TO_INT(b));
-}
-/**
-@brief save a carryover string for @a origin
+@brief get the styling data for @a origin, after creating that if necessary
 @param rt pointer to tab data struct
-@param origin name of context to which this carryover applies
-@param save the string to be retained
+@param origin name of context
 
-@return
+@return the data
 */
-static void _e2_output_carryover (E2_OutputTabRuntime *rt, const gchar *origin, const gchar *save)
+static E2_OutputStyle *_e2_output_get_style (E2_OutputTabRuntime *rt, const gchar *origin)
 {
-	E2_Trio *data;
-	if (rt->style_trios == NULL)
-	{
-		rt->style_trios = g_hash_table_new_full (
+	if (rt->styles == NULL)
+		rt->styles = g_hash_table_new_full (
 			g_str_hash, g_str_equal, g_free,  //origins may be transient
-			(GDestroyNotify)_e2_output_clear_styletrio);
-		data = NULL;
-	}
-	else
-		data = g_hash_table_lookup (rt->style_trios, origin);
-	if (data == NULL)
+			(GDestroyNotify)_e2_output_free_style);
+	E2_OutputStyle *style = g_hash_table_lookup (rt->styles, origin);
+	if (style == NULL)
 	{
-		data = ALLOCATE0 (E2_Trio);
-		g_hash_table_insert (rt->style_trios, g_strdup (origin), data);
+		style = ALLOCATE0 (E2_OutputStyle);
+		style->fg = style->bg = -1;
+		g_hash_table_insert (rt->styles, g_strdup (origin), style);
 	}
-	else
-		g_free (data->c);
-	data->c = g_strdup (save);
-}
-/**
-@brief cleanup when printing stops at a partial escape sequence
-@param tab pointer to tab data struct
-@param msg the message being printed
-@param utf the UTF-8 form of @a msg, maybe @a msg itself
-@param msg_start_mark mark at the start of the inserted message, or NULL
-
-@return
-*/
-static void _e2_output_end_partial (E2_OutputTabRuntime *tab, const gchar *msg,
-	gchar *utf, GtkTextMark *msg_start_mark)
-{
-	if (msg_start_mark != NULL)
-		gtk_text_buffer_delete_mark (tab->buffer, msg_start_mark);
-	if (utf != msg)
-		g_free (utf);
+	return style;
 }
 /**
 @brief get terminal-style tag for the current buffer, corresponding to @a tagnum
 The requested tag is returned from the hash-table tags cache, if present there,
 or else the tag is created and added to the cache before returning it.
-@param tagnum enumerator (+/-) of wanted tag
+@param tt enumerator of wanted tag: a terminal code 1..9, or 256 + index of
+ a text color, or 512 + index of a background color
 @param rt pointer to tab data struct
 
 @return the tag
 */
-static GtkTextTag *_e2_output_get_styletag (gint tagnum, E2_OutputTabRuntime *rt)
+static GtkTextTag *_e2_output_get_styletag (guint tt, E2_OutputTabRuntime *rt)
 {
-	guint tt;
 	gboolean add;
 	GtkTextTag *tag;
 	gchar tname[12]; //enough for names like "Fcolor255"
 #ifdef USE_GTK2_20
 	GtkTextTagTable *table = gtk_text_buffer_get_tag_table (rt->buffer);
 #endif
-	tt = (tagnum >= 0) ? tagnum : -tagnum;
 	add = TRUE;
 
 	if (rt->style_tags == NULL)
@@ -550,424 +510,292 @@ static GtkTextTag *_e2_output_get_styletag (gint tagnum, E2_OutputTabRuntime *rt
 	return tag;
 }
 /**
-@brief remove values < 0 from array stored at @a codes
-The array is not re-ordered
-@param codes pointer to where the array is stored
+@brief find the end of the terminal control-sequence at @a s
+@param s pointer to the escape-character which starts the sequence
+@param end pointer to the end of the string
 
-@return
+@return pointer to the first byte after the sequence, or NULL if the string ends inside the sequence
 */
-static void _e2_output_clean_removed_codes (GArray **codes)
+static gchar *_e2_output_skip_escape (gchar *s, gchar *end)
 {
-	guint indx;
-	gint32 *ip;
-restart:
-	for (indx = 0, ip = (gint32*)(*codes)->data; indx < (*codes)->len; indx++, ip++)
+	gchar *first = s++;
+	if (s == end)
+		return NULL;
+	if (*s == '[')
 	{
-		if (*ip < 0)
-		{
-			*codes = g_array_remove_index (*codes, indx);
-			if (indx == 0)
-				goto restart;
-			indx--;
-			ip--;
-		}
+		//parameters and intermediate bytes, then a final byte
+		for (s++; s < end && *s >= 0x20 && *s <= 0x3F; s++);
+		if (s < end)
+			return (*s >= 0x40 && *s <= 0x7E) ? s + 1 : s;
 	}
-}
-/**
-@brief update style-enumerators in array stored at @a codes, in accord with new code @a num
-Because there's no control sequence to turn off a colour, nesting of colours is
-not valid, so here, any new colour simply replaces any previous colour
-@param codes store for array of style enumerators
-@param num style enumerator <0 or >0
-
-@return
-*/
-static void _e2_output_update_code (GArray **codes, gint32 num)
-{
-	guint indx;
-	gint32 *ip;
-	if (num > 0)
+	else if (strchr ("]PX^_", *s) != NULL)
 	{
-		guint8 color;
-		gboolean clean;
-		if (num >= 256 && num < 512) color = 1;
-		else if (num >= 512 && num < 768) color = 2;
-		else color = 0;
-		clean = FALSE;
-
-		for (indx = 0, ip = (gint32*)(*codes)->data; indx < (*codes)->len; indx++, ip++)
+		//a string (e.g. window title or link), up to BEL or ESC \ character
+		for (s++; s < end; s++)
 		{
-			if (*ip == num)
-				return;
-			if (color == 1)
+			if (*s == '\a')
+				return s + 1;
+			if (*s == 27)
 			{
-				if (*ip >= 256 && *ip < 512)
-				{
-					*ip = - *ip;
-					clean = TRUE;
-				}
+				if (s + 1 == end)
+					break;
+				return (s[1] == '\\') ? s + 2 : s;
 			}
-			else if (color == 2)
-			{
-				if (*ip >= 512 && *ip < 768)
-				{
-					*ip = - *ip;
-					clean = TRUE;
-				}
-			}
+			if ((guchar)*s < 0x20)
+				return s;
 		}
-		if (clean)
-			_e2_output_clean_removed_codes (codes);
-		*codes = g_array_append_val (*codes, num);
-	}
-	else if (num < 0)
-	{
-		num = -num;
-		for (indx = 0, ip = (gint32*)(*codes)->data; indx < (*codes)->len; indx++, ip++)
-		{
-			if (*ip == num)
-			{
-				*ip = -num;
-				return;
-			}
-		}
-	}
-}
-/**
-@brief reconcile applicable tags for inserted text
-Updated tag enumerators are stored in @a currentcodes.
-Supported terminal styling codes - from text sequences [N....m
-	0	all attributes off - remove all added style-tags
-	1	bold on, buffer tag "bold" exists by default
-	2	faint on - create tag "faint" using WEIGHT_LIGHT
-	3	italic on, buffer tag "italic" exists by default
-	4	underline on, buffer tag  "uline" exists by default
-	5	slow blink on N/A for gtk, use semi-bold small caps instead
-	6	fast blink on N/A for gtk, as for 5
-	7	reverse video on - create tag "reverse" ATTR_FOREGROUND <> ATTR_BACKGROUND
-	8	concealed on
-	9	strikethrough on - create tag "strike" using ATTR_STRIKETHROUGH
-	10	default font  N/A
-	11-19 alternate fonts 1-9 N/A
-	20	fraktur N/A
-	21	bold off >> -1
-	22	normal colour or weight >> -X1,-X2 ... for each appplied color or weight
-	23	italic off >> -3
-    24	underline off >> -4
-	25	blink off N/A for gtk, stipling off instead
-	26	reserved
-	27	reverse video off >> -7 ATTR_FOREGROUND <> ATTR_BACKGROUND
-	28	concealed off
-	29	strikethrough off >> -9
-	30	text color 0 - create tag "Fcolor0"
-	31	text color 1 - create tag "Fcolor1"
-	32	text color 2 - create tag "Fcolor2"
-	33	text color 3 - create tag "Fcolor3"
-	34	text color 4 - create tag "Fcolor4"
-	35	text color 5 - create tag "Fcolor5"
-	36	text color 6 - create tag "Fcolor6"
-	37	text color 7 - create tag "Fcolor7"
-	38	xterm 256-colour, extended - create tag "FcolorN", N = 0..255
-	39	default text colour >> -X1 X1 = applied color
-	40	background color 0 create tag "Bcolor0" or "Bcolor8"
-	41	background color 1 create tag "Bcolor1" or "Bcolor9"
-	42	background color 2 create tag "Bcolor2" or "Bcolor10"
-	43	background color 3 create tag "Bcolor3" or "Bcolor11"
-	44	background color 4 create tag "Bcolor4" or "Bcolor12"
-	45	background color 5 create tag "Bcolor5" or "Bcolor13"
-	46	background color 6 create tag "Bcolor6" or "Bcolor14"
-	47	background color 7 create tag "Bcolor7" or "Bcolor15"
-	48	background xterm 256-colour, extended
-	49	default background colour >> -X1 X1 = applied color
-@param start pointer to part of string to be displayed, the ESC in a ESC[<....>m
-  terminal control sequence
-@param currentcodes store for for ptr to array of ints, if array is non-NULL then
-  each member a number from the previous sequence
-
-@return pointer to next byte of output string to be processed upstream, normally the byte after a concluding 'm'
-*/
-static gchar *_e2_output_parse_escape (gchar *start, GArray **currentcodes)
-{
-	gulong lnum;
-	gint num;
-	gchar *ss, *se;
-	GArray *codes;
-	guint indx;
-	gint32 *ip, i, x1, x2;
-
-	if (*currentcodes != NULL)
-	{
-        //working copy of current array
-		codes = g_array_sized_new (FALSE, FALSE, sizeof(gint32), (*currentcodes)->len);
-		memcpy (codes->data, (*currentcodes)->data, (*currentcodes)->len * sizeof(gint32));
-		codes->len = (*currentcodes)->len;
 	}
 	else
-		codes = g_array_sized_new (FALSE, FALSE, sizeof(gint32), 3);
-
-	ss = start;
-	while (TRUE)
 	{
-		//TODO handle incomplete sequence at end of string being printed
-		if (*ss != 27) break;
-		if (*++ss != '[') break;
-		ss++;
-series:
-		if (*ss == 'm')
+		for (; s < end && *s >= 0x20 && *s <= 0x2F; s++);
+		if (s < end)
+			return (*s >= 0x30 && *s <= 0x7E) ? s + 1 : s;
+	}
+	//that long can't be a proper sequence, just ignore the escape
+	return (end - first > MAX_SEQUENCE) ? first + 1 : NULL;
+}
+/**
+@brief get the member of the xterm palette which is most like a color
+@param rgb array of 3 color components, 0..255
+
+@return index of the color, 16..255
+*/
+static gint _e2_output_match_color (const gint *rgb)
+{
+	static const gint levels[6] = { 0, 95, 135, 175, 215, 255 };
+	gint i, j, cube, grey, d, cubediff, greydiff;
+	//the 6*6*6 color cube
+	cube = 16;
+	cubediff = 0;
+	for (i = 0; i < 3; i++)
+	{
+		gint best = 0;
+		for (j = 1; j < 6; j++)
 		{
-			lnum = 0;
-			se = ss;
+			if (ABS (levels[j] - rgb[i]) < ABS (levels[best] - rgb[i]))
+				best = j;
 		}
-#ifdef E2_ADAMK
-		else if (*ss == 'K')
+		cube = cube + best * ((i == 0) ? 36 : (i == 1) ? 6 : 1);
+		d = levels[best] - rgb[i];
+		cubediff += d * d;
+	}
+	//24 greys 8, 18 ... 238
+	grey = ((rgb[0] + rgb[1] + rgb[2]) / 3 - 3) / 10;
+	grey = CLAMP (grey, 0, 23);
+	greydiff = 0;
+	for (i = 0; i < 3; i++)
+	{
+		d = 8 + 10 * grey - rgb[i];
+		greydiff += d * d;
+	}
+	return (greydiff < cubediff) ? 232 + grey : cube;
+}
+/**
+@brief update @a style according to a terminal styling sequence ESC[....m
+Supported codes:
+	0	all attributes off
+	1	bold on, or brighter color if one of the first 8 is used
+	2	faint on
+	3	italic on
+	4	underline on
+	5,6	blink on N/A for gtk, use semi-bold small caps instead
+	7	reverse video on
+	8	concealed on
+	9	strikethrough on
+	21	bold off
+	22	normal weight (neither bold nor faint)
+	23-29 italic, underline, blink, (N/A), reverse, concealed, strikethrough off
+	30-37 text color 0-7
+	38	extended text color: 38;5;N or 38;2;R;G;B or same with ':'
+	39	default text color
+	40-47 background color 0-7
+	48	extended background color, like 38
+	49	default background color
+	90-97 text color 8-15
+	100-107 background color 8-15
+@param s pointer to the first byte after the ESC[
+@param style the data to be updated
+
+@return
+*/
+static void _e2_output_parse_style (const gchar *s, E2_OutputStyle *style)
+{
+	gint codes[32];	//values
+	gboolean sub[32];	//TRUE for each value which is part of the one before, i.e. after a ':'
+	guint count, i, last;
+
+	count = 0;
+	codes[0] = 0;
+	sub[0] = FALSE;
+	for (; *s != 'm'; s++)
+	{
+		if (*s >= '0' && *s <= '9')
 		{
-			ss++;
-			continue;
+			if (codes[count] < 1000)
+				codes[count] = codes[count] * 10 + *s - '0';
 		}
-#endif
-		else if (strchr (ss + 1, 'm') == NULL) //very rough check!
+		else if (*s == ';' || *s == ':')
 		{
-			// Skip generic CSI sequence
-			while (*ss >= 0x30 && *ss <= 0x3F) ss++;
-			while (*ss >= 0x20 && *ss <= 0x2F) ss++;
-			if (*ss >= 0x40 && *ss <= 0x7E)
-			{
-				ss++;
-				continue;
-			}
-			break;
+			if (++count == G_N_ELEMENTS (codes))
+				break;
+			codes[count] = 0;
+			sub[count] = (*s == ':');
 		}
 		else
-		{
-			lnum = strtoul (ss, &se, 10);
-			if (ss == se) //minimal error check
-			{
-				ss -= 2; //back to 
-				break;
-			}
-			while (*se == ' ') se++;
-		}
-		if (*se == ';' || *se == 'm')
-		{
-			//process this code
-			num = (gint)lnum;
-			switch (num)
-			{
-			//add to codes if not found
-			case 6:
-				num = 5; //no distinct 'blink' rates
-			case 1:
-			case 2:
-			case 3:
-			case 4:
-			case 5:
-			case 9:
-				_e2_output_update_code (&codes, num);
-			    break;
-			//remove from codes if found
-			case 21:
-			case 23:
-			case 24:
-			case 25:
-			case 29:
-				_e2_output_update_code (&codes, 20 - num);
-			    break;
-			//some values - special cases
-			case 0://all attributes off
-				for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-				{
-					//assumes all current values > 0
-					*ip = -*ip;
-				}
-			   break;
-			case 7:
-			case 27:
-				//reverse video on/off
-			    x1 = 0; x2 = 0;
-				for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-				{
-					i = *ip;
-					if (i >= 256 && i < 512)
-					{
-						*ip = -i; //clear this one
-						x1  = i + 256; //log new background
-					}
-					else if (i >= 512 && i < 768)
-					{
-						*ip = -i;
-						x2 = i - 256; //log new foreground
-					}
-				}
-				if (x1 > 0)
-					codes = g_array_append_val (codes, x1);
-				if (x2 > 0)
-					codes = g_array_append_val (codes, x2);
-			    break;
-			case 8: //concealed = black on black
-				_e2_output_update_code (&codes, 256);
-				_e2_output_update_code (&codes, 512);
-				break;
-			case 28: //end concealed
-				_e2_output_update_code (&codes, -256);
-				_e2_output_update_code (&codes, -512);
-				break;
-			case 22://normal colour or weight remove colors, weights
-				for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-				{
-					i = *ip;
-					if ( i == 1 || i == 2 ||
-						(i >= 30 && i < 38) ||
-						(i >= 40 && i < 48) ||
-						(i >= 256 && i < 768))
-						*ip = -i;
-				}
-			    break;
-			case 30:
-			case 31:
-			case 32:
-			case 33:
-			case 34:
-			case 35:
-			case 36:
-			case 37:
-				_e2_output_update_code (&codes, num-30+256); //bright checked later
-			    break;
-			case 39://default text colour = foreground added colour off
-				for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-				{
-					i = *ip;
-					if (i >= 256 && i < 512)
-						*ip = -i;
-				}
-			    break;
-			case 40:
-			case 41:
-			case 42:
-			case 43:
-			case 44:
-			case 45:
-			case 46:
-			case 47:
-				_e2_output_update_code (&codes, num-40+512); //bright checked later
-			   break;
-			case 49://default background colour = background added colour off
-				for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-				{
-					i = *ip;
-					if (i >= 512 && i < 768)
-						*ip = -i;
-				}
-			    break;
-			case 90:
-			case 91:
-			case 92:
-			case 93:
-			case 94:
-			case 95:
-			case 96:
-			case 97:
-				_e2_output_update_code (&codes, num-90+8+256);
-			    break;
-			case 100:
-			case 101:
-			case 102:
-			case 103:
-			case 104:
-			case 105:
-			case 106:
-			case 107:
-				_e2_output_update_code (&codes, num-100+8+512);
-			    break;
-			case 38: //xterm extended code : foreground
-			case 48: //background
-				if (*se == '\0') break;
-				ss = se + 1;
-			    lnum = strtoul (ss, &se, 10);
-			    if (lnum == 5)
-				{
-					while (*se == ' ' || *se == ';') se++;
-				    lnum = strtoul (se, &se, 10);
-					if (lnum >= 0 && lnum < 256)
-					{
-						num = (num == 38)?(gint)lnum + 256:(gint)lnum + 512;//xterm foreground or background
-						_e2_output_update_code (&codes, num);
-					}
-				}
-			    break;
-			default:
-				// ignore unsupported codes instead of aborting the whole sequence
-				break;
-			}
-			ss = se + 1;
-			if (*se == ';') goto series;
-		}
-		else
-		{
-			// It was a number but ended with something else, like \x1b[2K
-			while (*se >= 0x30 && *se <= 0x3F) se++;
-			while (*se >= 0x20 && *se <= 0x2F) se++;
-			if (*se >= 0x40 && *se <= 0x7E)
-			{
-				ss = se + 1;
-				continue;
-			}
-			ss -= 2; //back to  
-			break;
-		}
+			return; //something private, not a style
 	}
-	//reconcile bright colours
-	gboolean bright, color;
-	bright = color = FALSE;
-	//any order is allowed
-	for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-	{
-		i = *ip;
-		if (i == 1)
-			bright = TRUE;
-		else if (i >= 256 && i < 264)
-			color = TRUE;
-		else if (i >= 512 && i < 520)
-			color = TRUE;
-	}
-	if (bright && color)
-	{
-		bright = FALSE;
-		for (indx = 0, ip = (gint32*)codes->data; indx < codes->len; indx++, ip++)
-		{
-			i = *ip;
-			if (i == 1)
-			{
-				bright = TRUE; //TODO remove this 1-code
-				codes = g_array_remove_index (codes, indx);
-				indx--; //CHECKME OK at indx 0?
-				ip--;
-			}
-			else if (i == -1)
-			{
-				bright = FALSE; //TODO remove this -1-code
-				codes = g_array_remove_index (codes, indx);
-				indx--; //CHECKME OK at indx 0?
-				ip--;
-			}
-			else if ((i >= 256 && i < 264) || (i >= 512 && i < 520))
-			{
-				if (bright)
-					*ip = i + 8;
-			}
-		}
-	}
+	if (count < G_N_ELEMENTS (codes))
+		count++;
 
-	if (codes != NULL && codes->len > 1)
-		g_array_sort (codes, _e2_output_compare_codes);
-
-	if (*currentcodes == NULL)
-		*currentcodes = codes; //maybe still NULL
-	else if (codes != NULL)
+	for (i = 0; i < count; i = last + 1)
 	{
-		g_array_free (*currentcodes, TRUE);
-		*currentcodes = codes;
+		gint num = codes[i];
+		for (last = i; last + 1 < count && sub[last + 1]; last++);
+
+		if (num == 0)
+		{
+			style->fg = style->bg = -1;
+			style->flags = 0;
+		}
+		else if (num == 4 && last > i && codes[i + 1] == 0) //4:0
+			style->flags &= ~STYLE_ULINE;
+		else if (num == 6)
+			style->flags |= STYLE_BLINK; //no distinct 'blink' rates
+		else if (num < 10)
+			style->flags |= 1 << num;
+		else if (num == 22)
+			style->flags &= ~(STYLE_BOLD | STYLE_FAINT);
+		else if (num > 20 && num < 30)
+			style->flags &= ~(1 << (num - 20));
+		else if (num >= 30 && num < 38)
+			style->fg = num - 30;
+		else if (num == 39)
+			style->fg = -1;
+		else if (num >= 40 && num < 48)
+			style->bg = num - 40;
+		else if (num == 49)
+			style->bg = -1;
+		else if (num >= 90 && num < 98)
+			style->fg = num - 90 + 8;
+		else if (num >= 100 && num < 108)
+			style->bg = num - 100 + 8;
+		else if (num == 38 || num == 48)
+		{
+			gint color = -1;
+			gint mode = (i + 1 < count) ? codes[i + 1] : 0;
+			guint at = i + 2;
+			guint want = (mode == 5) ? 1 : (mode == 2) ? 3 : 0;
+			if (last == i) //parts separated by ';'
+				last = MIN (i + 1 + want, count - 1);
+			else if (mode == 2 && last >= i + 5) //there's a color-space id before the values
+				at++;
+			if (want > 0 && at + want - 1 <= last)
+			{
+				if (mode == 5)
+				{
+					if (codes[at] < 256)
+						color = codes[at];
+				}
+				else if (codes[at] < 256 && codes[at + 1] < 256 && codes[at + 2] < 256)
+					color = _e2_output_match_color (codes + at);
+			}
+			if (color >= 0)
+			{
+				if (num == 38)
+					style->fg = color;
+				else
+					style->bg = color;
+			}
+		}
 	}
-	return ss;
+}
+/**
+@brief apply @a style to part of the text in the buffer associated with @a rt
+@param rt pointer to tab data struct
+@param style the data to apply
+@param start iter for start of the text
+@param end iter for end of the text
+
+@return
+*/
+static void _e2_output_apply_style (E2_OutputTabRuntime *rt, E2_OutputStyle *style,
+	GtkTextIter *start, GtkTextIter *end)
+{
+	guint tagnums[8];
+	guint i, count = 0;
+	gint fg = style->fg;
+	gint bg = style->bg;
+	guint flags = style->flags;
+
+	if ((flags & STYLE_BOLD) && ((fg >= 0 && fg < 8) || (bg >= 0 && bg < 8)))
+	{
+		//bright colors instead of bold
+		if (fg >= 0 && fg < 8)
+			fg += 8;
+		if (bg >= 0 && bg < 8)
+			bg += 8;
+		flags &= ~STYLE_BOLD;
+	}
+	if (flags & STYLE_REVERSE)
+	{
+		gint swap = fg;
+		fg = bg;
+		bg = swap;
+	}
+	if (flags & STYLE_HIDDEN)
+		fg = bg = 0;	//black on black
+
+	for (i = 1; i < 10; i++)
+	{
+		if ((flags & (1 << i)) && i != 7 && i != 8)
+			tagnums[count++] = i;
+	}
+	if (fg >= 0)
+		tagnums[count++] = 256 + fg;
+	if (bg >= 0)
+		tagnums[count++] = 512 + bg;
+	for (i = 0; i < count; i++)
+	{
+		GtkTextTag *tag = _e2_output_get_styletag (tagnums[i], rt);
+		if (tag != NULL)
+			gtk_text_buffer_apply_tag (rt->buffer, tag, start, end);
+	}
+}
+#endif //def E2_OUTPUTSTYLES
+/**
+@brief get the mark at the end of a line which is to be replaced by the next text for @a origin
+@param rt pointer to tab data struct
+@param origin name of context
+
+@return the mark, or NULL if there is none
+*/
+static GtkTextMark *_e2_output_get_return_mark (E2_OutputTabRuntime *rt, const gchar *origin)
+{
+	gchar *name = g_strconcat (origin, "-del", NULL);	//no translate
+	GtkTextMark *mark = gtk_text_buffer_get_mark (rt->buffer, name);
+	g_free (name);
+	return mark;
+}
+/**
+@brief process a carriage return
+The current line will be replaced by the next text for @a origin, if there is any
+@param rt pointer to tab data struct
+@param origin name of context
+@param iter iter for the current end of the text for @a origin
+
+@return
+*/
+static void _e2_output_return_line (E2_OutputTabRuntime *rt, const gchar *origin,
+	const GtkTextIter *iter)
+{
+	if (_e2_output_get_return_mark (rt, origin) != NULL)
+		return;	//nothing was added since the last one
+	gchar *name = g_strconcat (origin, "-del", NULL);	//no translate
+	gtk_text_buffer_create_mark (rt->buffer, name, iter, TRUE);
+	g_free (name);
+	GtkTextIter start = *iter;
+	gtk_text_iter_set_line_offset (&start, 0);
+	gtk_text_buffer_move_mark_by_name (rt->buffer, origin, &start);
 }
 /**
 @brief put text into buffer associated with @a rt
@@ -977,131 +805,119 @@ Also sets @a rt->mark to start of inserted text, more-or-less.
 Cursor position is not used or changed.
 @param rt pointer to tab data struct
 @param origin non-NULL name of buffer context into which text is to be inserted ("default" when appropriate)
-@param ss pointer to 1st char of string to be inserted
-@param se pointer to last char of string to be inserted (may be before or same as @a ss)
-@param strtiter pointer to iter for returning position of start of insert, or NULL
-@param enditer pointer to iter for returning position of end of insert, or NULL
-@param newline TRUE if newline to be added before the text at @a ss
-@param back_prior no. of backspaces at start of inserted text
+@param text the string to be inserted, need not be 0-terminated
+@param len no. of bytes to be inserted, may be 0
+@param strtiter pointer to iter for returning position of start of insert
+@param enditer pointer to iter for returning position of end of insert
+@param newline TRUE if newline to be added before the text, if that wouldn't start a line
+@param back_prior no. of characters to remove before the inserted text
 
 @return
 */
-static void _e2_output_insert_text (E2_OutputTabRuntime *rt, gchar *origin,
-	const gchar *ss, const gchar *se, GtkTextIter *strtiter, GtkTextIter *enditer,
+static void _e2_output_insert_text (E2_OutputTabRuntime *rt, const gchar *origin,
+	const gchar *text, gint len, GtkTextIter *strtiter, GtkTextIter *enditer,
 	gboolean newline, gint back_prior)
 {
-	gboolean is_default_origin;
-	//flag whether this origin is new
-	gboolean is_new;
-	//get the text buffer for the output pane
-	VOL GtkTextBuffer *buffer = rt->buffer;
-	VOL GtkTextMark *origin_mark;
-	VOL GtkTextIter iter;
-
-	is_default_origin = strcmp (origin, "default") == 0;
+	GtkTextBuffer *buffer = rt->buffer;
+	GtkTextIter iter;
+	gboolean is_default_origin = strcmp (origin, "default") == 0;
 	//try to get insertion-point mark - it exists if there has been output in this origin before
-	origin_mark = gtk_text_buffer_get_mark ((GtkTextBuffer*)buffer, origin);
+	GtkTextMark *origin_mark = gtk_text_buffer_get_mark (buffer, origin);
 	//if not, create it at the end
-	if (origin_mark == NULL)
+	gboolean is_new = (origin_mark == NULL);
+	if (is_new)
 	{
-		is_new = TRUE;
-		gtk_text_buffer_get_end_iter ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter);
+		gtk_text_buffer_get_end_iter (buffer, &iter);
 		//insertion-point mark has left-gravity, it will stay at left of text inserted there
-		origin_mark = gtk_text_buffer_create_mark ((GtkTextBuffer*)buffer, origin,
-			(GtkTextIter*)&iter, TRUE);
+		origin_mark = gtk_text_buffer_create_mark (buffer, origin, &iter, TRUE);
 	}
 	else
 	{
-		VOL GtkTextMark *mark_del;
-		gchar *mark_del_name;
-
-		is_new = FALSE;
-		//the default context always outputs to the end of the textview
-		//(ie the output is not "glued together")
-		if (is_default_origin)
-		{
-			gtk_text_buffer_get_end_iter ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter);
-			gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)origin_mark, (GtkTextIter*)&iter);
-		}
-		else
-			gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter, (GtkTextMark*)origin_mark);
 		//do we have to overwrite a previous message's characters in front of us?
 		//(if a previous message had a carriage return '\r' in it)
-		mark_del_name = g_strconcat (origin, "-del", NULL);	//no translate
-		mark_del = gtk_text_buffer_get_mark ((GtkTextBuffer*)buffer, (gchar*)mark_del_name);
-		g_free ((gchar *)mark_del_name);
+		GtkTextMark *mark_del = _e2_output_get_return_mark (rt, origin);
+		gtk_text_buffer_get_iter_at_mark (buffer, &iter, origin_mark);
 		if (mark_del != NULL)
 		{
-			VOL GtkTextIter iter_del;
-			gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter_del, (GtkTextMark*)mark_del);
-			gtk_text_buffer_delete ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter, (GtkTextIter*)&iter_del);
-			//delete the mark, no further use this time
-			gtk_text_buffer_delete_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)mark_del);
+			GtkTextIter iter_del;
+			gtk_text_buffer_get_iter_at_mark (buffer, &iter_del, mark_del);
+			if (newline || (len > 0 && *text == '\n'))
+				//the line is finished, not replaced
+				iter = iter_del;
+			else if (len > 0)
+				gtk_text_buffer_delete (buffer, &iter, &iter_del);
+			if (newline || len > 0)
+				//no further use this time
+				gtk_text_buffer_delete_mark (buffer, mark_del);
 		}
+		//the default context always outputs to the end of the textview
+		//(ie the output is not "glued together")
+		if (is_default_origin && (mark_del == NULL || newline))
+			gtk_text_buffer_get_end_iter (buffer, &iter);
 	}
-	//move the scroll-helper mark
-	gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, rt->mark, (GtkTextIter*)&iter);
-//	gtk_text_buffer_place_cursor ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter);
-
-	if (back_prior > 0)
-	{	//want to backspace into previous stored text for this context
-		VOL gint _offset = gtk_text_iter_get_offset ((GtkTextIter*)&iter);
-		GtkTextIter backi;
-		//FIXME limit backshift to start of current context
-		//CHECKME ignore \n for the purposes of going backwards
-		gtk_text_buffer_get_iter_at_offset ((GtkTextBuffer*)buffer, &backi, _offset - back_prior);
-		gtk_text_buffer_delete ((GtkTextBuffer*)buffer, &backi, (GtkTextIter*)&iter);
-//		gtk_text_buffer_get_iter_at_offset ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter, _offset - back_prior);
-		iter = backi;
-	}
-
-	VOL gint lfcount = 0;
 
 	//if necessary, insert a newline character before the message because
 	//it has a different context from the last one and the last one hasn't
-	//printed one yet;
-/*#ifdef USE_GLIB2_32
-	g_rec_mutex_lock (&print_mutex)
+	//printed one yet, or because the message requested it
+	gboolean separate = !gtk_text_iter_starts_line (&iter)
+		&& (newline ||
+			((is_new || is_default_origin)
+			&& rt->origin_lastime != NULL && strcmp (rt->origin_lastime, origin)));
+	if (separate)
+		gtk_text_buffer_insert (buffer, &iter, "\n", 1);
+	else if (back_prior > 0)
+	{	//want to backspace into previous stored text for this context, in the same line
+		GtkTextIter backi = iter;
+		gint offset = gtk_text_iter_get_line_offset (&iter);
+		gtk_text_iter_set_line_offset (&backi, MAX (0, offset - back_prior));
+		gtk_text_buffer_delete (buffer, &backi, &iter);
+	}
+
+	//move the scroll-helper mark
+	gtk_text_buffer_move_mark (buffer, rt->mark, &iter);
+	*strtiter = iter;
+	//finally, put content (if any) in
+	if (len > 0)
+	{
+		gint offset = gtk_text_iter_get_offset (&iter);
+		gtk_text_buffer_insert (buffer, &iter, text, len);
+		gtk_text_buffer_get_iter_at_offset (buffer, strtiter, offset);
+		//text between others with the same style would get that too
+		GSList *tags = gtk_text_iter_get_tags (strtiter);
+		if (tags != NULL)
+		{
+			g_slist_free (tags);
+			gtk_text_buffer_remove_all_tags (buffer, strtiter, &iter);
+		}
+#ifdef E2_OUTPUTSTYLES
+		E2_OutputStyle *style = (rt->styles == NULL) ? NULL :
+			g_hash_table_lookup (rt->styles, origin);
+		if (style != NULL)
+			_e2_output_apply_style (rt, style, strtiter, &iter);
+#endif
+	}
+	*enditer = iter;
+	//re-position ready for next insertion
+	gtk_text_buffer_move_mark (buffer, origin_mark, &iter);
+
+	//protect threaded clearing of origin_buffer
+#ifdef USE_GLIB2_32
+	g_rec_mutex_lock (&print_mutex);
 #else
 	g_static_rec_mutex_lock (&print_mutex);
 #endif
-*/
-	if (rt->origin_lastime != NULL
-		&& strcmp (rt->origin_lastime, origin)
-		&& !gtk_text_iter_starts_line ((GtkTextIter*)&iter)
-		&& (is_new || is_default_origin))
-			lfcount = 1;
-/*#ifdef USE_GLIB2_32
-	g_rec_mutex_unlock (&print_mutex)
+	if (rt->origin_lastime == NULL || strcmp (rt->origin_lastime, origin))
+	{
+		//save the origin of the last message
+		g_free (rt->origin_lastime);
+		rt->origin_lastime = g_strdup (origin);
+	}
+#ifdef USE_GLIB2_32
+	g_rec_mutex_unlock (&print_mutex);
 #else
 	g_static_rec_mutex_unlock (&print_mutex);
 #endif
-*/
-	if (newline && (!gtk_text_iter_starts_line ((GtkTextIter*)&iter)))
-	{
-		printd (DEBUG, "inserted additional newline because the message requested it");
-		lfcount++;
-	}
-
-	if (lfcount > 0)
-	{
-		gtk_text_buffer_insert ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter, "\n", lfcount);
-	}
-	//finally, put content (if any) in
-	if (ss < se + 1)
-		gtk_text_buffer_insert ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter, (gchar*)ss, se-ss+1);
-	if (strtiter != NULL)
-		//report the insertion-start
-		gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, strtiter,
-			(GtkTextMark*)origin_mark);
-	if (enditer != NULL)
-		//report the insertion-end
-		*enditer = iter;
-	//re-position ready for next insertion
-	//TODO handle CR which involves origin_mark moved back, and mark_del at iter
-	gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, origin_mark, (GtkTextIter*)&iter);
 }
-#endif //def E2_OUTPUTSTYLES
 /**
 @brief set flag according to whether @a iter in an output pane text buffer is presently visible
 
@@ -2017,10 +1833,10 @@ static void _e2_output_clear_buffer (E2_OutputTabRuntime *rt)
 	g_object_unref (G_OBJECT (buffer));
 #ifdef E2_OUTPUTSTYLES
 	//style-tags hash retained, in case of re-use
-	if (rt->style_trios != NULL)
+	if (rt->styles != NULL)
 	{
-		g_hash_table_destroy (rt->style_trios);
-		rt->style_trios = NULL;
+		g_hash_table_destroy (rt->styles);
+		rt->styles = NULL;
 	}
 #endif
 }
@@ -2273,7 +2089,7 @@ void e2_output_merge_notebooks (GtkWidget *source, GtkWidget *destination)
 			g_free (tab->origin_lastime);
 #ifdef E2_OUTPUTSTYLES
 			if (tab->style_tags != NULL) g_hash_table_destroy (tab->style_tags);
-			if (tab->style_trios != NULL) g_hash_table_destroy (tab->style_trios);
+			if (tab->styles != NULL) g_hash_table_destroy (tab->styles);
 #endif
 			DEALLOCATE (E2_OutputTabRuntime, tab);
 		}
@@ -2361,7 +2177,7 @@ void e2_output_destroy_notebook (GtkWidget *book, GtkWidget *replacement)
 			g_free (tab->origin_lastime);
 #ifdef E2_OUTPUTSTYLES
 			if (tab->style_tags != NULL) g_hash_table_destroy (tab->style_tags);
-			if (tab->style_trios != NULL) g_hash_table_destroy (tab->style_trios);
+			if (tab->styles != NULL) g_hash_table_destroy (tab->styles);
 #endif
 			DEALLOCATE (E2_OutputTabRuntime, tab);
 		}
@@ -3186,11 +3002,11 @@ static gboolean _e2_output_clear_action (gpointer from, E2_ActionRuntime *art)
 	g_atomic_int_set (&app.tab.onscreen, 1);
 	g_object_unref (G_OBJECT (buffer));
 # ifdef E2_OUTPUTSTYLES
-	//styling marks belong to the replaced buffer
-	if (app.tab.style_trios != NULL)
+	//unfinished styling belongs to the replaced text
+	if (app.tab.styles != NULL)
 	{
-		g_hash_table_destroy (app.tab.style_trios);
-		app.tab.style_trios = NULL;
+		g_hash_table_destroy (app.tab.styles);
+		app.tab.styles = NULL;
 	}
 # endif
 #endif
@@ -3289,7 +3105,7 @@ static gboolean _e2_output_tab_remove (gpointer from, E2_ActionRuntime *art)
 	g_free (tab->origin_lastime);
 #ifdef E2_OUTPUTSTYLES
 	if (tab->style_tags != NULL) g_hash_table_destroy (tab->style_tags);
-	if (tab->style_trios != NULL) g_hash_table_destroy (tab->style_trios);
+	if (tab->styles != NULL) g_hash_table_destroy (tab->styles);
 #endif
 	DEALLOCATE (E2_OutputTabRuntime, tab);
 	gtk_notebook_set_show_tabs (book, count > 2);
@@ -3467,8 +3283,8 @@ gchar *e2_output_get_active_text (gboolean expand)
 #ifdef E2_OUTPUTSTYLES
 void e2_output_clear_styles (E2_OutputTabRuntime *rt, const gchar *origin)
 {
-	if (rt->style_trios != NULL)
-		g_hash_table_remove (rt->style_trios, origin);
+	if (rt->styles != NULL)
+		g_hash_table_remove (rt->styles, origin);
 }
 #endif
 /**
@@ -3553,7 +3369,7 @@ void e2_output_print_strerrno (void)
 
 @a msg is converted to UTF-8 if it's not that encoding already
 Provides special handling of any '\\b', '\\r' char(s) in @a msg
-If E2_ESCAPE_COLOR is defined, provides special handling of terminal escape-codes
+If E2_OUTPUTSTYLES is defined, provides special handling of terminal escape-codes
 to colorise desired parts of displayed text
 For an error message, style parameters are ignored
 Expects BGL to be on/closed
@@ -3572,32 +3388,9 @@ void e2_output_print (E2_OutputTabRuntime *tab, gchar *msg, gchar *origin,
 	//early exit
 	if (msg == NULL || *msg == '\0') return;
 
-	VOL gchar *utf, *s1, *s2;
-#ifndef E2_OUTPUTSTYLES
-	VOL gboolean is_default_origin;
-#endif
 	//ensure that there's an origin set
 	if (origin == NULL)
-	{
 		origin = "default";	//no translate
-#ifndef E2_OUTPUTSTYLES
-		is_default_origin = TRUE;
-#endif
-	}
-#ifndef E2_OUTPUTSTYLES
-	else
-		is_default_origin = (strcmp (origin, "default") == 0);
-#endif
-//	printd (DEBUG, "e2_ouput_print (msg:,origin:%s,newline:%d,first_tag:)",
-//		origin, newline);
-
-	//leading backspaces delete characters from the last message of this context, if any
-	gint back_prior = 0;
-	while (msg[0] == '\b')
-	{
-		back_prior++;
-		msg++;
-	}
 
 	//Background messages use unread markers in the VTE tools layout.
 #ifndef E2_VTE
@@ -3608,8 +3401,10 @@ void e2_output_print (E2_OutputTabRuntime *tab, gchar *msg, gchar *origin,
 	}
 
 #endif
+	//the copy will be edited
+	gchar *utf;
 	if (g_utf8_validate (msg, -1, NULL))
-		utf = msg;
+		utf = g_strdup (msg);
 	else
 	{
 		//convert to utf before inserting
@@ -3624,430 +3419,139 @@ void e2_output_print (E2_OutputTabRuntime *tab, gchar *msg, gchar *origin,
 	}
 #ifdef E2_OUTPUTSTYLES
 	//prepend any carryover from previous message
-	E2_Trio *style_data;
-	if (tab->style_trios != NULL)
+	E2_OutputStyle *style = (tab->styles == NULL) ? NULL :
+		g_hash_table_lookup (tab->styles, origin);
+	if (style != NULL && style->carryover != NULL)
 	{
-		style_data = g_hash_table_lookup (tab->style_trios, origin);
-		if (style_data != NULL && style_data->c != NULL)
-		{
-			s1 = utf;
-			utf = e2_utils_strcat ((gchar*)style_data->c, s1);
-			if (s1 != msg)
-				g_free (s1);
-			g_free (style_data->c);
-			style_data->c = NULL;
-		}
+		gchar *joined = g_strconcat (style->carryover, utf, NULL);
+		g_free (utf);
+		utf = joined;
+		g_free (style->carryover);
+		style->carryover = NULL;
 	}
 #endif
 
-	VOL gboolean line_return = FALSE;
-#ifdef E2_OUTPUTSTYLES
-	gchar *strst = utf; //start of current text, somewhere in utf, to be inserted into text buffer
-#endif
-	gchar *strend = (gchar*)(utf + strlen ((gchar*)utf));;
-#ifdef E2_OUTPUTSTYLES
-	VOL GtkTextMark *msg_start_mark = NULL;
-#endif
-	VOL GtkTextIter start, end;
+	GtkTextBuffer *buffer = tab->buffer;
+	GtkTextIter start, end;
+	GtkTextMark *msg_start_mark = NULL;	//set when a part of the message is in the buffer
+	gboolean line_return = FALSE;
+	gint back_prior = 0;	//no. of characters to delete from the previous text of this context
+	//special characters are processed while the text is moved to the start of utf,
+	//[utf, to) is the text which isn't in the buffer yet
+	gchar *from = utf, *to = utf;
+	gchar *strend = utf + strlen (utf);
 
-	//parse the displayed string to handle special characters
+#define FLUSH_TEXT \
+	if (to > utf) \
+	{ \
+		_e2_output_insert_text (tab, origin, utf, to - utf, &start, &end, \
+			newline && msg_start_mark == NULL, back_prior); \
+		if (msg_start_mark == NULL) \
+			msg_start_mark = gtk_text_buffer_create_mark (buffer, NULL, &start, TRUE); \
+		back_prior = 0; \
+		to = utf; \
+	}
 
-	for (s1 = utf; s1 < strend; s1++)
+	while (from < strend)
 	{
-		register gchar c = *s1;
-//		printd (DEBUG, "%c - %d", c, (gint) c;
+		gchar c = *from;
 #ifdef E2_OUTPUTSTYLES
 		if (c == 27)		//escape
 		{
-			if (s1 < strend - 1 && *(s1+1) == '[')
+			gchar *next = _e2_output_skip_escape (from, strend);
+			if (next == NULL)
 			{
-				gboolean is_complete = FALSE;
-				gchar *test_csi = s1 + 2;
-				while (test_csi < strend && *test_csi >= 0x30 && *test_csi <= 0x3F) test_csi++;
-				while (test_csi < strend && *test_csi >= 0x20 && *test_csi <= 0x2F) test_csi++;
-				if (test_csi < strend && *test_csi >= 0x40 && *test_csi <= 0x7E) is_complete = TRUE;
-
-				if (is_complete)
-				{	//possibly a control-sequence we can process
-					guint indx;
-					gint i, *ip;
-					//we will apply styling from logged array, if any
-					if (tab->style_trios != NULL)
-						style_data = g_hash_table_lookup (tab->style_trios, origin);
-					else
-					{
-						tab->style_trios = g_hash_table_new_full (
-							g_str_hash, g_str_equal, g_free,  //origins may be transient
-							(GDestroyNotify)_e2_output_clear_styletrio);
-						style_data = NULL;
-					}
-					if (style_data == NULL)
-					{
-						style_data = ALLOCATE0 (E2_Trio);
-						g_hash_table_insert (tab->style_trios, g_strdup (origin), style_data);
-					}
-					//put relevant part of line (if any) into buffer
-					_e2_output_insert_text (tab, origin, strst, s1 - 1, &start, &end,
-						(strst == msg) && newline, (strst == msg)?back_prior:0);
-				    if (strst == msg) //the inserted content (if any) is the start of msg
-						//set anonymous mark at start of inserted msg, in case overall styling needed
-						msg_start_mark = gtk_text_buffer_create_mark (tab->buffer,
-							NULL, &start, TRUE);
-					if (style_data->a != NULL
-						&& gtk_text_mark_get_buffer ((GtkTextMark*)style_data->a) != tab->buffer)
-					{	//the log was cleared after the mark was set
-						_e2_output_release_mark ((GtkTextMark*)style_data->a);
-						style_data->a = NULL;
-					}
-					if (style_data->a == NULL)
-					{
-						//set temporary anonymous mark at start of this inserted text block
-						style_data->a = gtk_text_buffer_create_mark (tab->buffer,
-							NULL, &start, TRUE);
-						//keep the mark valid if its buffer is replaced when the log is cleared
-						g_object_ref (G_OBJECT (style_data->a));
-					}
-					else
-						gtk_text_buffer_get_iter_at_mark (tab->buffer, &start, (GtkTextMark*)style_data->a);
-					if (style_data->b != NULL)
-					{
-						//add and remove tags
-						for (indx = 0, ip = (gint32*)((GArray*)style_data->b)->data;
-							 indx < ((GArray*)style_data->b)->len;
-							 indx++, ip++)
-						{
-							i = *ip;
-							GtkTextTag *tag = _e2_output_get_styletag (i, tab);
-							if (i < 0)
-								gtk_text_buffer_remove_tag (tab->buffer, tag, &start, &end);
-							else
-								gtk_text_buffer_apply_tag (tab->buffer, tag, &start, &end);
-						}
-						_e2_output_clean_removed_codes ((GArray**)&(style_data->b));
-					}
-					//move mark to end of inserted text
-					gtk_text_buffer_move_mark (tab->buffer, (GtkTextMark*)style_data->a, &end);
-					//overall-line styling from first_tag etc is applied after the whole string has been inserted
-					//parse this escape-sequence and put reconciled numbers into style_data->b
-					s2 = _e2_output_parse_escape (s1, (GArray**)&style_data->b);
-					if (s2 > s1)
-					{
-						//resume parsing after the processed seqence
-						strst = s2;
-						s1 = s2 - 1; //allow for the loop increment
-					}
-					continue;
-				}
-				else //escape detected, but not sure what sequence is, or whether complete
-				{
-					//handle partial sequence from end of upstream buffer
-					gboolean is_at_end = FALSE;
-					gchar *test_csi = s1 + 2;
-					while (test_csi < strend && *test_csi >= 0x30 && *test_csi <= 0x3F) test_csi++;
-					while (test_csi < strend && *test_csi >= 0x20 && *test_csi <= 0x2F) test_csi++;
-					if (test_csi == strend) is_at_end = TRUE;
-					
-					if (is_at_end)
-					{	//sequence is end of msg
-						_e2_output_insert_text (tab, origin, strst, s1 - 1, &start, &end,
-							(strst == msg) && newline, (strst == msg)?back_prior:0);
-						_e2_output_carryover (tab, origin, s1);
-						_e2_output_end_partial (tab, msg, (gchar*)utf, (GtkTextMark*)msg_start_mark);
-						return;
-					}
-				}
-/* if support clearing, only the current context
-				else if (s1 < strend - 3 && *(s1+2) == '2' && *(s1+3) == 'J') //clear [2J
-				{
-					_e2_output_clear_buffer (tab);
-					return;
-				}
-*/
+				//the rest is probably in the next message
+				if (!newline)
+					_e2_output_get_style (tab, origin)->carryover = g_strdup (from);
+				break;
 			}
-			else //escape detected, but not sure what sequence is, or whether complete
+			if (from[1] == '[' && next[-1] == 'm')
 			{
-				//handle partial sequence from end of upstream buffer
-				if (s1 == strend - 1)
-				{	//sequence is end of msg
-					_e2_output_insert_text (tab, origin, strst, s1 - 1, &start, &end,
-						(strst == msg) && newline, (strst == msg)?back_prior:0);
-					_e2_output_carryover (tab, origin, s1);
-					_e2_output_end_partial (tab, msg, (gchar*)utf, (GtkTextMark*)msg_start_mark);
-					return;
-				}
+				FLUSH_TEXT
+				_e2_output_parse_style (from + 2, _e2_output_get_style (tab, origin));
 			}
+			//other sequences are just ignored
+			from = next;
 		}
 		else
 #endif
-		if (c == '\r' && *(s1 + sizeof(gchar)) != '\n')		//carriage return
+		if (c == '\r')		//carriage return
 		{
-			if (s1 + sizeof(gchar) == strend)
-			{	//return is at end of msg
-				*s1 = '\0';	//doesn't matter if it's also the start of msg
-				line_return = TRUE;	//wait until next msg before doing anything
-				strend = s1;
-				break; //exclude the replaced CR/NUL from the styled text insertion
-			}
+			while (*++from == '\r');
+			if (*from == '\n')	//line end
+				*to++ = '\r';
+			else if (from == strend)
+				line_return = !newline;	//wait until next msg before doing anything
 			else
 			{
-				s2 = s1 - sizeof (gchar);
-				while (s2 >= utf)
+				gchar *line;
+				for (line = to; line > utf && line[-1] != '\n'; line--);
+				if (line > utf && *from != 27)
+					to = line;	//following text replaces the line
+				else
 				{
-					if (*s2 == '\n')
-					{
-						gint slide = (strend - s1);	//include trailing 0
-						memmove ((gchar *)(s2 + 1), (gchar *)(s1 + 1), slide);
-						strend -= (s1-s2);
-						s1 = s2;	//allow for loop-end increment
-						break;
-					}
-					s2--;
-				}
-				if (s2 < utf)
-				{
-					//FIXME properly handle sole-\r in msg
-					*s1 = '\n';
-					line_return = TRUE;
+					if (to == utf)	//just get the position
+						_e2_output_insert_text (tab, origin, utf, 0, &start, &end,
+							FALSE, back_prior);
+					FLUSH_TEXT
+					back_prior = 0;
+					_e2_output_return_line (tab, origin, &end);
 				}
 			}
 		}
 		else if (c == '\b')	//backspace
 		{
-			do
-			{
-				//find a character back in the string that's not already a backspace
-				s2 = s1 - sizeof (gchar);
-				while (s2 >= utf)
-				{
-					c = *s2;
-					if ((guchar) c >= 0x80)	//part of UTF-8 multi-byte char
-					{
-						//overwrite its continuation bytes and then its lead byte
-						while (s2 > utf && ((guchar) *s2 & 0xC0) == 0x80)
-						{
-							*s2 = '\b';
-							s2--;
-						}
-						*s2 = '\b';
-						break;
-					}
-					else if (c != '\b')
-					{
-						//overwrite it with backspace
-						*s2 = '\b';
-						break;
-					}
-					else
-					{
-						//scan more
-						s2--;
-					}
-				}
-				//if there is no prior non-backspace character,
-				//setup to delete one from the previous message in this context
-				if (s2 < utf)
-					back_prior++;
-
-				s1++;
-			} while (s1 < strend && *s1 == '\b');	//adjacent backspace in msg
-
-			if (s2 < utf)
-				s2 = utf;
-			//s1 now points after last \b char, s2 points to first one
-			//get rid of them
-			gint slide = (strend + sizeof (gchar) - s1);	//include trailing 0
-			memmove ((gchar *)s2, (gchar *)s1, slide);
-			strend -= (s1-s2);
-			s1 = s2 - sizeof (gchar);	//allow for loop-end increment
-		}
-	}
-#ifdef E2_OUTPUTSTYLES
-	_e2_output_insert_text (tab, origin, strst, s1 - 1, &start, &end,
-		(strst == msg) && newline, (strst == msg)?back_prior:0);
-	VOL GtkTextBuffer *buffer = tab->buffer;
-	if (msg_start_mark != NULL) //some of msg inserted before this batch
-	{
-		//get the overall start of inserted msg
-		gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&start,
-			(GtkTextMark*)msg_start_mark);
-		gtk_text_buffer_delete_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)msg_start_mark);
-	}
-//	static gchar dbg[3] = {'S','0',0};
-//	static gchar dbg2[3] = {'E','0',0};
-//	GtkTextMark *debug_mark;
-//	debug_mark = gtk_text_buffer_create_mark ((GtkTextBuffer*)buffer, NULL, &start, FALSE);
-//	dbg[1]++;dbg2[1]++;
-//	gtk_text_buffer_insert ((GtkTextBuffer*)buffer, &start, dbg, 2);
-	VOL GtkTextMark *origin_mark = gtk_text_buffer_get_mark ((GtkTextBuffer*)buffer, origin);
-//	gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, &end, origin_mark);
-//	gtk_text_buffer_insert ((GtkTextBuffer*)buffer, &end, dbg2, 2);
-//	gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, &start, debug_mark);
-//	gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, &end, origin_mark);
-
-	VOL gchar *mark_del_name = g_strconcat ((origin == NULL)?"default":origin, "-del", NULL);	//no translate
-#else
-	//flag whether this origin is new
-	VOL gboolean is_new;
-	//get the text buffer for the output pane
-	VOL GtkTextBuffer *buffer = tab->buffer;
-
-	VOL gchar *mark_del_name = g_strconcat (origin, "-del", NULL);	//no translate
-	VOL GtkTextMark *mark_del = gtk_text_buffer_get_mark ((GtkTextBuffer*)buffer, (gchar*)mark_del_name);
-	//try to get insert mark
-	//it exists if there has been output in this origin before
-	VOL GtkTextMark *origin_mark = gtk_text_buffer_get_mark ((GtkTextBuffer*)buffer, origin);
-	//if not, create it at the end
-	if (origin_mark == NULL)
-	{
-		is_new = TRUE;
-		gtk_text_buffer_get_end_iter ((GtkTextBuffer*)buffer, (GtkTextIter*)&end);
-		origin_mark = gtk_text_buffer_create_mark ((GtkTextBuffer*)buffer, origin, (GtkTextIter*)&end, TRUE);
-	}
-	else
-	{
-		is_new = FALSE;
-		//the default context always outputs to the end of the textview
-		//(ie the output is not "glued together"
-		if (is_default_origin)
-		{
-			gtk_text_buffer_get_end_iter ((GtkTextBuffer*)buffer, (GtkTextIter*)&end);
-			gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)origin_mark, (GtkTextIter*)&end);
+			from++;
+			if (to == utf)
+				back_prior++;	//delete from the previous text in this context
+			else if (to[-1] != '\n')
+				to = g_utf8_prev_char (to);
 		}
 		else
-			gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, (GtkTextMark*)origin_mark);
-
-		//do we have to overwrite a previous message's characters in front of us?
-		//(if a previous message had a carriage return '\r' in it)
-		if (mark_del != NULL)
 		{
-			VOL GtkTextIter iter_del;
-			gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&iter_del, (GtkTextMark*)mark_del);
-			gtk_text_buffer_delete ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, (GtkTextIter*)&iter_del);
-			//delete the mark, no further use this time
-			gtk_text_buffer_delete_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)mark_del);
+			*to++ = c;
+			from++;
 		}
 	}
-	//move the scroll-helper mark
-	gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, tab->mark, (GtkTextIter*)&end);
-	gtk_text_buffer_place_cursor ((GtkTextBuffer*)buffer, (GtkTextIter*)&end);
-
-	if (back_prior > 0)
-	{	//want to backspace into previuos message for this context
-		VOL gint _offset = gtk_text_iter_get_offset ((GtkTextIter*)&end);
-		GtkTextIter backi;
-		//FIXME limit backshift to start of current context
-		//CHECKME ignore \n for the purposes of going backwards
-		gtk_text_buffer_get_iter_at_offset ((GtkTextBuffer*)buffer, &backi, _offset - back_prior);
-		gtk_text_buffer_delete ((GtkTextBuffer*)buffer, &backi, (GtkTextIter*)&end);
-//		gtk_text_buffer_get_iter_at_offset ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, _offset - back_prior);
-		end = backi;
-	}
-
-	VOL gint lfcount = 0;
-
-	//if necessary, insert a newline character before the message because
-	//it has a different context from the last one and the last one hasn't
-	//printed one yet;
-/*#ifdef USE_GLIB2_32
-	g_rec_mutex_lock (&print_mutex);
-#else
-	g_static_rec_mutex_lock (&print_mutex);
-#endif
-*/
-	if (tab->origin_lastime != NULL
-		&& strcmp (tab->origin_lastime, origin)
-		&& !gtk_text_iter_starts_line ((GtkTextIter*)&end)
-		&& (is_new || is_default_origin))
-			lfcount = 1;
-/*#ifdef USE_GLIB2_32
-	g_rec_mutex_unlock (&print_mutex);
-#else
-	g_static_rec_mutex_unlock (&print_mutex);
-#endif
-*/
-	if (newline && (!gtk_text_iter_starts_line ((GtkTextIter*)&end)))
+#undef FLUSH_TEXT
+	//process the remainder, maybe nothing
+	_e2_output_insert_text (tab, origin, utf, to - utf, &start, &end,
+		newline && msg_start_mark == NULL, back_prior);
+	if (msg_start_mark != NULL) //some of msg inserted before
 	{
-		printd (DEBUG, "inserted additional newline because the message requested it");
-		lfcount++;
+		//get the overall start of inserted msg
+		gtk_text_buffer_get_iter_at_mark (buffer, &start, msg_start_mark);
+		gtk_text_buffer_delete_mark (buffer, msg_start_mark);
 	}
-
-	if (lfcount > 0)
-		gtk_text_buffer_insert ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, "\n", lfcount);
-
-	//AT LAST, WE PUT IT IN !
-	gtk_text_buffer_insert ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, (gchar*)utf, -1);
-	//get start and end of text just inserted
-	gtk_text_buffer_get_iter_at_mark ((GtkTextBuffer*)buffer, (GtkTextIter*)&start,
-		(GtkTextMark*)origin_mark);
-#endif //ndef E2_OUTPUTSTYLES
+	g_free (utf);
 
 	if (first_tag != NULL)
 	{
 		//apply style-tags for added text
-#ifdef USE_GTK2_20
-		GtkTextTagTable *ttbl = gtk_text_buffer_get_tag_table ((GtkTextBuffer*)buffer);
-#endif
+		GtkTextTagTable *table = gtk_text_buffer_get_tag_table (buffer);
 		va_list args;
 		va_start (args, first_tag);
-		VOL const gchar *tag_name = first_tag;
+		const gchar *tag_name = first_tag;
 		while (tag_name != NULL)
 		{
-			GtkTextTag *tag;
-#ifdef USE_GTK2_20
-			tag = gtk_text_tag_table_lookup (ttbl, (gchar*)tag_name);
-#else
-			tag = gtk_text_tag_table_lookup (((GtkTextBuffer*)buffer)->tag_table, (gchar*)tag_name);
-#endif
-/* tags are all pre-configured
-			if (tag == NULL)
-				printd (WARN, "%s: no tag with name '%s'!", G_STRLOC, tag_name);
-			else */
-//			gtk_text_tag_set_priority (tag, 0);
-			gtk_text_buffer_apply_tag ((GtkTextBuffer*)buffer, tag, (GtkTextIter*)&start, (GtkTextIter*)&end);
-
+			GtkTextTag *tag = gtk_text_tag_table_lookup (table, tag_name);
+			if (tag != NULL)
+				gtk_text_buffer_apply_tag (buffer, tag, &start, &end);
 			tag_name = va_arg (args, const gchar*);
 		}
 		va_end (args);
 	}
-#ifndef E2_OUTPUTSTYLES
-/*	when there is a context after the current one, the font weight of
-	the later one (eg bold) is sometimes (eg current has error then normal)
-	used instead of the proper font (normal)
-	EVEN IF the inserted text is explicitly set to normal style
-	probably a gtk bug as the font color is correct
-	the following is a workaround */
-	else //if (!gtk_text_iter_is_end (&end))
-	{
-		//gtk_text_buffer_remove_all_tags (buffer, &start, &end);
-		VOL GSList *tags = gtk_text_iter_get_tags ((GtkTextIter*)&start);
-		if (tags != NULL)
-		{
-			gtk_text_buffer_remove_all_tags ((GtkTextBuffer*)buffer, (GtkTextIter*)&start, (GtkTextIter*)&end);
-			g_slist_free ((GSList*)tags);
-		}
-	}
-#endif //ndef E2_OUTPUTSTYLES
-	//if there was a carriage return, save marks for processing during the next message
+
+	GtkTextMark *origin_mark = gtk_text_buffer_get_mark (buffer, origin);
 	if (line_return)
-	{
-		//find the start of current line
-		VOL GtkTextIter backsearch;
-		if (!gtk_text_iter_backward_search ((GtkTextIter*)&end, "\n",
-			GTK_TEXT_SEARCH_TEXT_ONLY, NULL, (GtkTextIter*)&backsearch, NULL))
-				gtk_text_buffer_get_start_iter ((GtkTextBuffer*)buffer, (GtkTextIter*)&backsearch);
-		gtk_text_buffer_place_cursor ((GtkTextBuffer*)buffer, (GtkTextIter*)&backsearch);
-		//move the origin-mark there
-		gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)origin_mark, (GtkTextIter*)&backsearch);
-		gtk_text_buffer_create_mark ((GtkTextBuffer*)buffer, (gchar*)mark_del_name, (GtkTextIter*)&end, TRUE);
-	}
-	else
-		if (newline)	//CHECKME handle newline and line_return together ?
+		//the line will be replaced by the next message
+		_e2_output_return_line (tab, origin, &end);
+	else if (newline)
 	{	//trailing \n
-		gtk_text_buffer_insert ((GtkTextBuffer*)buffer, (GtkTextIter*)&end, "\n", 1);
+		gtk_text_buffer_insert (buffer, &end, "\n", 1);
+		gtk_text_buffer_move_mark (buffer, origin_mark, &end);
 	}
-	//if there was no carriage return, set mark for next message in this context
-	if (!line_return)
-		gtk_text_buffer_move_mark ((GtkTextBuffer*)buffer, (GtkTextMark*)origin_mark, (GtkTextIter*)&end);
 
 	//scroll down if necessary
 	if (//scrolling to new output is in effect
@@ -4058,42 +3562,16 @@ void e2_output_print (E2_OutputTabRuntime *tab, gchar *msg, gchar *origin,
 			|| !e2_option_bool_get_direct (app.output.opt_jump_follow))
 		&& (
 			//added text is at the end of the buffer
-			gtk_text_iter_is_end ((GtkTextIter*)&end)
+			gtk_text_iter_is_end (&end)
 			//OR don't care whether added text is at the end of the buffer
 			|| !e2_option_bool_get_direct (app.output.opt_jump_end)))
 	{
-		_e2_output_iter_check_visible (tab, (GtkTextIter*)&end);
+		_e2_output_iter_check_visible (tab, &end);
 		if (g_atomic_int_compare_and_exchange (&tab->onscreen, 0, 1))
 			//the end of the added text is not visible now
-			gtk_text_view_scroll_to_mark (tab->text, (GtkTextMark*)origin_mark, 0.0, TRUE, 0.1, 1.0);
+			gtk_text_view_scroll_to_mark (tab->text, origin_mark, 0.0, TRUE, 0.1, 1.0);
 	}
-
-	if (utf != msg)
-		g_free ((gchar *)utf);
-
-	g_free ((gchar *)mark_del_name);
-
-	//protect threaded clearing of origin_buffer
-#ifdef USE_GLIB2_32
-	g_rec_mutex_lock (&print_mutex);
-#else
-	g_static_rec_mutex_lock (&print_mutex);
-#endif
-	if (tab->origin_lastime == NULL
-		|| strcmp (tab->origin_lastime, origin))
-	{
-		//save the origin of the last message
-		if (tab->origin_lastime != NULL)
-			g_free (tab->origin_lastime);
-		tab->origin_lastime = g_strdup (origin);
-	}
-#ifdef USE_GLIB2_32
-	g_rec_mutex_unlock (&print_mutex);
-#else
-	g_static_rec_mutex_unlock (&print_mutex);
-#endif
 }
-#undef VOL
 /**
 @brief update several output pane textview settings to conform to current config parameters
 Used only during window re-creation

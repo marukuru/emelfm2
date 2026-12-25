@@ -647,6 +647,8 @@ Commands used in the emelFM2 (e2) command-line, or associated with a key binding
 
 The Command log shows terminal-sensitive progress messages, including Git clone progress, and updates progress lines in place. Standard input and output retain their pipe behavior, and shell redirections and quiet options are respected. Interactive shells and full-screen programs can be run in a Terminal tab when terminal support is enabled.
 
+Colors and font styles which are requested by terminal escape-sequences in the output of commands are shown. 24-bit colors are replaced by the most similar ones of the usual 256 terminal colors. Other escape-sequences are ignored.
+
 Multiple commands may be joined by ';', as for normal shells.
 
 In the following, surrounding parentheses ' ' are not part of the actual command.

@@ -702,7 +702,7 @@ reselect:
 					g_free (message);
 				}
 #ifdef E2_OUTPUTSTYLES
-				//this thread does not own the display, and the styles hold text marks
+				//this thread does not own the display, the styles are used when printing
 				CLOSEBGL
 				e2_output_clear_styles (rt->current_tab, rt->pidstr);
 				OPENBGL
