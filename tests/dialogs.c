@@ -1121,6 +1121,59 @@ static void check_directories (void)
 	g_free (locked);
 }
 
+static gboolean count_bookmark (GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer data)
+{
+	gchar *directory;
+	gtk_tree_model_get (model, iter, 3, &directory, -1);
+	if (g_strcmp0 (directory, "/wanted") == 0)
+		(*(guint *) data)++;
+	g_free (directory);
+	return FALSE;
+}
+
+/* Each bookmark for a directory is deleted, or is asked about once */
+static void check_bookmarks (void)
+{
+	E2_OptionSet *set = e2_option_get ("bookmarks");
+	guint i;
+	for (i = 0; i < 3; i++)
+	{
+		void *wanted[] = {"mark", "", "", "/wanted"}, *other[] = {"parent", "", "", "/other"};
+		GtkTreeIter parent, child;
+		guint count = 0, before = count_dialogs ();
+		e2_option_tree_add (set, &parent, NULL, FALSE, FALSE, 4, other);
+		e2_option_tree_add (set, &child, &parent, FALSE, FALSE, 4, wanted);
+		e2_option_tree_add (set, &child, NULL, FALSE, FALSE, 4, wanted);
+		e2_option_tree_add (set, &parent, &child, FALSE, FALSE, 4, wanted);
+		gtk_tree_model_foreach (set->ex.tree.model, count_bookmark, &count);
+		g_assert_cmpuint (count, ==, 3);
+		e2_option_bool_set ("bookmarks-confirm-delete", i > 0);
+		e2_option_bool_set ("bookmarks-confirm-multi-delete", i > 0);
+		OPENBGL
+		e2_action_run_simple_from ("bookmark.delete", "/wanted", app.main_window);
+		CLOSEBGL
+		g_assert_cmpuint (count_dialogs (), ==, before + ((i > 0) ? 3 : 0));
+		while (count_dialogs () > before)
+		{
+			GtkWidget *dialog = current_dialog ();
+			if (dialog != NULL)
+				gtk_dialog_response (GTK_DIALOG (dialog), (i == 1) ? GTK_RESPONSE_NO : GTK_RESPONSE_YES);
+			pump ();
+		}
+		count = 0;
+		gtk_tree_model_foreach (set->ex.tree.model, count_bookmark, &count);
+		g_assert_cmpuint (count, ==, (i == 1) ? 3 : 0);
+		if (i == 1)
+		{
+			e2_option_bool_set ("bookmarks-confirm-delete", FALSE);
+			e2_option_bool_set ("bookmarks-confirm-multi-delete", FALSE);
+			OPENBGL
+			e2_action_run_simple_from ("bookmark.delete", "/wanted", app.main_window);
+			CLOSEBGL
+		}
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1143,6 +1196,7 @@ static const struct
 	{"moved rows", check_drops},
 	{"categories of filetypes", check_filetypes},
 	{"new directories", check_directories},
+	{"bookmarks", check_bookmarks},
 };
 
 static gboolean tick (gpointer data)

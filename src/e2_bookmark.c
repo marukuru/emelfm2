@@ -436,13 +436,15 @@ static void _e2_bookmark_delete_cb (GtkMenuItem *widget, GtkTreePath *path)
 			gtk_tree_model_get (bookmarks_set->ex.tree.model, &iter, 0, &name, -1);
 			gchar *markup = e2_utils_get_markup (name);
 			g_free (name);
-			gpointer data = gtk_tree_row_reference_new (bookmarks_set->ex.tree.model, path);
+			GtkTreeRowReference *data = gtk_tree_row_reference_new (bookmarks_set->ex.tree.model, path);
 
 			gchar *prompt = _("Are you sure that you want to delete the bookmark");
 			if (children > 0)
 				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' %s <b>%d %s</b> ?", prompt, markup, _("and"), children, (children == 1) ? _("child") : _("children"));
 			else
 				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, (ResponseFunc)_e2_bookmark_confirm_response_cb, data, "%s '<b>%s</b>' ?", prompt, markup);
+			g_object_set_data_full (G_OBJECT (dialog), "e2-bookmark-row", data,
+				(GDestroyNotify) gtk_tree_row_reference_free);
 			e2_dialog_set_negative_response (dialog, GTK_RESPONSE_NO);
 
 			E2_Button no_btn;
@@ -600,6 +602,27 @@ static gboolean _e2_bookmark_add (gpointer from, E2_ActionRuntime *art)
 	return TRUE;
 }
 /**
+@brief remember bookmark at @a iter if it has the wanted path
+@param model model for the bookmarks option tree
+@param path tree path of the row being checked
+@param iter pointer to iter for the row being checked
+@param data array with the wanted path (utf8 string) and a pointer to the list of row references
+@return FALSE always, to check all rows
+*/
+static gboolean _e2_bookmark_match_cb (GtkTreeModel *model, GtkTreePath *path,
+	GtkTreeIter *iter, gpointer *data)
+{
+	gchar *markpath;
+	gtk_tree_model_get (model, iter, 3, &markpath, -1);
+	if (markpath != NULL && strcmp (markpath, (gchar *) data[0]) == 0)
+	{
+		GSList **rows = (GSList **) data[1];
+		*rows = g_slist_prepend (*rows, gtk_tree_row_reference_new (model, path));
+	}
+	g_free (markpath);
+	return FALSE;
+}
+/**
 @brief remove item from bookmarks menu
 @param from pointer to widget activated to initiate the action
 @param art pointer to runtime data for the action
@@ -616,18 +639,28 @@ static gboolean _e2_bookmark_delete (gpointer from, E2_ActionRuntime *art)
 		gchar *clean = e2_utils_unquote_string (arg);
 		if (clean == NULL)
 			clean = arg;
-		GtkTreeIter iter;
-		while (e2_tree_find_iter_from_str (bookmarks_set->ex.tree.model, 3,
-				clean, &iter, FALSE))
+		//find all of them before the first one is deleted, as that may be
+		//delayed until the user confirms it
+		GSList *rows = NULL, *member;
+		gpointer finddata[2] = { clean, &rows };
+		gtk_tree_model_foreach (bookmarks_set->ex.tree.model,
+			(GtkTreeModelForeachFunc) _e2_bookmark_match_cb, finddata);
+		rows = g_slist_reverse (rows);
+		for (member = rows; member != NULL; member = member->next)
 		{
-			GtkTreePath *tpath;
-			tpath = gtk_tree_model_get_path (bookmarks_set->ex.tree.model, &iter);
-			NEEDOPENBGL
-			_e2_bookmark_delete_cb (NULL, tpath);
-			NEEDCLOSEBGL
-			gtk_tree_path_free (tpath);
-			retval = TRUE;
+			//there's no path if the row was a child of a deleted one
+			GtkTreePath *tpath = gtk_tree_row_reference_get_path (member->data);
+			if (tpath != NULL)
+			{
+				NEEDOPENBGL
+				_e2_bookmark_delete_cb (NULL, tpath);
+				NEEDCLOSEBGL
+				gtk_tree_path_free (tpath);
+				retval = TRUE;
+			}
+			gtk_tree_row_reference_free (member->data);
 		}
+		g_slist_free (rows);
 		if (clean != arg)
 			g_free (clean);
 		return retval;
