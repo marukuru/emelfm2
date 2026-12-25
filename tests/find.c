@@ -354,6 +354,56 @@ static void check_names (void)
 	expect ("names", "foo.txt");
 }
 
+static void check_types (void)
+{
+	static const Case cases[] =
+	{
+		{"type/regular", "", "file|sub/file"},
+		{"type/directory", "", ".|sub"},
+		{"type/fifo", "", "fifo"},
+		{"type/regular|type/fifo", "", "fifo|file|sub/file"},
+		{"type/are not|type/regular|type/directory", "", "fifo"},
+	};
+	static const Case links[] =
+	{
+		{"type/symbolic link", "", "broken|dirlink|link"},
+		{"type/regular", "", "dirlink/file|dirlink/target|link|target"},
+		{"type/are not|type/regular|type/directory", "", "broken"},
+		{"type/are not|type/symbolic link", "", ".|dirlink/file|dirlink/target|target"},
+	};
+	static const Case physical[] =
+	{
+		{"type/symbolic link", "", "broken|dirlink|link"},
+		{"type/regular", "", "target"},
+		{"type/are not|type/regular", "", ".|broken|dirlink|link"},
+	};
+	guint i;
+	run ("mkdir -p types/sub links targets; cd types; touch file sub/file; mkfifo fifo; "
+		"cd ../links; touch target; ln -s target link; ln -s nowhere broken; ln -s ../targets dirlink; "
+		"touch ../targets/file ../targets/target");
+	RUN ("types", "type", cases);
+	RUN ("links", "type", links);
+	for (i = 0; i < G_N_ELEMENTS (physical); i++)
+	{
+		current = g_strdup_printf ("%s, links not followed", physical[i].options);
+		prepare ("links");
+		set_option (find_dialog (MAIN), "Include linked subdirectories", FALSE);
+		set_options (physical[i].options);
+		expect ("links", physical[i].expected);
+	}
+	current = "two criteria";
+	prepare ("types");
+	set_options ("type/regular");
+	set_text ("name", 0, "fi*");
+	expect ("types", "file|sub/file");
+	current = "any type";
+	prepare ("types");
+	set_text ("name", 0, "*[ub]*");
+	expect ("types", "sub");
+	set_option (find_dialog (MAIN), "Recurse subdirectories", FALSE);
+	expect ("types", "sub");
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -492,6 +542,7 @@ static const struct
 } checks[] =
 {
 	{"names", check_names},
+	{"types", check_types},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

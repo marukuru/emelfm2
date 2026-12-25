@@ -180,6 +180,7 @@ typedef struct _E2P_FindTargets
 	gboolean content_anycase;
 	gboolean content_only;	//not looking for anything else
 	gint searchdepth;
+	gboolean links;	//follow links to directories
 #ifdef TRACKERFIND
 	gint tracker_service;	//index of service in cmd_str[]
 #endif
@@ -772,6 +773,23 @@ static gboolean _e2p_find_grep (VPATH *localpath, findtargets *data)
 	return (waited == pid && WIFEXITED (status) && WEXITSTATUS (status) == 0);
 }
 /**
+@brief get the bit for the type of an item, as used in the typetarget of the search data
+
+@param mode mode of the item
+
+@return the bit, or 0 for a type which can't be chosen
+*/
+static guint _e2p_find_get_type (mode_t mode)
+{
+	guint i;
+	//same order as REGULAR_P, DIRECTORY_P, RAW_DEVICE_P, BLOCK_DEVICE_P, SYMLINK_P, SOCKET_P, FIFO_P
+	const mode_t types [] = { S_IFREG, S_IFDIR, S_IFCHR, S_IFBLK, S_IFLNK, S_IFSOCK, S_IFIFO };
+	for (i = 0; i < G_N_ELEMENTS (types); i++)
+		if ((mode & S_IFMT) == types [i])
+			return 1 << i;
+	return 0;
+}
+/**
 @brief determine whether @a localpath matches all relevant search paramters in @a data
 Uses file(1) to get mime string, uses grep(1) to check content
 The path of each item that passes all tests is printed
@@ -822,6 +840,18 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 		g_free (basename);
 		if (!matched)
 			return FALSE;
+	}
+
+	//when links are followed, statptr is for the target of a link, or NULL if
+	//there's no such target
+	struct stat linkbuf;
+	mode_t linkmode = 0;
+	if ((statptr == NULL || data->typeop != ISNA)
+		&& e2_fs_lstat (localpath, &linkbuf E2_ERR_NONE()) == 0)
+	{
+		linkmode = linkbuf.st_mode;
+		if (statptr == NULL)
+			statptr = &linkbuf;
 	}
 
 	//statbuf-related checking - easiest, done first
@@ -927,39 +957,12 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 
 		if (data->typeop != ISNA)
 		{
-			guint i, c;
-//flag-order is
-//REGULAR_P, DIRECTORY_P, RAW_DEVICE_P, BLOCK_DEVICE_P, SYMLINK_P, SOCKET_P, FIFO_P
-			guint masks [7] =
-			{ S_IFREG, S_IFDIR, S_IFCHR, S_IFBLK,
-#ifdef S_IFLNK
-				S_IFLNK,
-#else
-				0,
-#endif
-#ifdef S_IFSOCK
-				S_IFSOCK,
-#else
-				0,
-#endif
-#ifdef S_IFIFO
-				S_IFIFO,
-#else
-				0,
-#endif
-				};
-			mode_t masked = statptr->st_mode & S_IFMT;
-			for	(i = 0; i < 7 ; i++)
-			{
-				c = 1 << i;
-				if (data->typetarget & c)
-				{
-					if (data->typeop == ISEQ && masked != masks [i])
-						return FALSE;
-					if (data->typeop == ISNE && masked == masks [i])
-						return FALSE;
-				}
-			}
+			//when links are followed, a link has 2 types
+			guint types = _e2p_find_get_type (statptr->st_mode);
+			if (linkmode != 0)
+				types |= _e2p_find_get_type (linkmode);
+			if (((types & data->typetarget) != 0) != (data->typeop == ISEQ))
+				return FALSE;
 		}
 	}	//end of statbuf-related checks
 
@@ -1598,7 +1601,8 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 	{
 #ifdef TRACKERFIND
 		data->tracker_service = -1;
-		if (c == 1)	//only want regular files
+		if (c == 1	//only want regular files
+			&& rt->service_combo != NULL)
 		{
 			data->tracker_service = gtk_combo_box_get_active
 				(GTK_COMBO_BOX (rt->service_combo));
@@ -2679,6 +2683,7 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 		data.searchdepth = -1;	//unlimited
 	else
 		data.searchdepth = 1;
+	data.links = _e2p_find_get_flag (SEARCH_SUBDIRS_P) && _e2p_find_get_flag (SEARCH_LINKS_P);
 
 	findtargets *fdata = ALLOCATE (findtargets);
 	CHECKALLOCATEDWARN (fdata, g_free (dlocal);return;)
@@ -2727,9 +2732,12 @@ static void _e2p_find_work (findtargets *fdata)
 	{
 		//default through links, to search in linked dirs (circularity risk)
 		E2_TwFlags walkflags = E2TW_XQT | E2TW_FIXDIR;
-		if (!_e2p_find_get_flag (DIRECTORY_P))	//FIXME static flag
+		//no need for reports about directories if they wouldn't match anyway,
+		//(when links are followed, they might match as a link)
+		if (!fdata->links && fdata->typeop != ISNA
+			&& ((fdata->typetarget & (1 << (DIRECTORY_P - REGULAR_P))) != 0) != (fdata->typeop == ISEQ))
 			walkflags |= E2TW_NODIR;
-		if (!_e2p_find_get_flag (SEARCH_SUBDIRS_P) || !_e2p_find_get_flag (SEARCH_LINKS_P))
+		if (!fdata->links)
 			walkflags |= E2TW_PHYS;
 #endif
 		e2_fs_tw (
