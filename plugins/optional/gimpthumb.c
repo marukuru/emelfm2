@@ -1015,8 +1015,10 @@ gimp_thumbnail_save (GimpThumbConnection *conn,
   basename = g_path_get_basename (filepath);
   dirname  = g_path_get_dirname (filepath);
 
-  tmpname = g_strdup_printf ("%s%cgimp-thumb-%d-%.8s",
-                             dirname, G_DIR_SEPARATOR, getpid (), basename);
+  tmpname = g_strdup_printf ("%s%cgimp-thumb-%d-%p-%.8s",
+                             dirname, G_DIR_SEPARATOR, getpid (),
+                             (gpointer) thumbnail, /* differs for each thread */
+                             basename);
 
   g_free (dirname);
   g_free (basename);
@@ -1287,9 +1289,9 @@ gimp_thumbconnection_new (const gchar *creator,
                         g_path_is_absolute (thumb_basedir), NULL);
 
 #ifdef USE_GLIB2_10
-  conn = g_slice_alloc (sizeof (GimpThumbConnection));
+  conn = g_slice_alloc0 (sizeof (GimpThumbConnection));
 #else
-  conn = g_try_malloc (sizeof (GimpThumbConnection));
+  conn = g_try_malloc0 (sizeof (GimpThumbConnection));
 #endif
   g_return_val_if_fail (conn != NULL, NULL);
   conn->signature = g_quark_from_string (GIMP_THUMB_CONNECTION_SIG);
@@ -1372,7 +1374,7 @@ gimp_thumbconnection_set_basedir (GimpThumbConnection *conn,
           }
         else
           {
-		    gchar *name, *creator;
+		    gchar *name;
 
             data_dir = g_get_tmp_dir ();
             name = g_filename_display_name (data_dir);
@@ -1382,10 +1384,9 @@ gimp_thumbconnection_set_basedir (GimpThumbConnection *conn,
                        "temporary files (%s) instead", name);
             g_free (name);
 
-		    creator = g_path_get_basename (conn->thumb_subdirs[0]);
-		    name = g_strconcat ("thumbnails for ", creator, NULL);
+		    /* conn->thumb_subdirs isn't set yet */
+		    name = g_strconcat ("thumbnails for ", g_get_user_name (), NULL);
             conn->thumb_dir = g_build_filename (data_dir, name, NULL);
-		    g_free (creator);
 		    g_free (name);
           }
 #ifdef USE_XDG_DIR
