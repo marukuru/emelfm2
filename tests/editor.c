@@ -205,6 +205,30 @@ static void check_saving (void)
 	g_free (directory);
 }
 
+/* A writable file in a directory which isn't writable */
+static void check_unwritable_directory (void)
+{
+	const gchar *texts[] = {"longer than before\n", "shorter\n", ""};
+	guint i;
+	gchar *directory = file ("fixed"), *path = file ("fixed/data");
+	CHECK (g_mkdir (directory, 0755) == 0);
+	write_file ("fixed/data", "before\n", -1);
+	CHECK (g_chmod (path, 0600) == 0 && g_chmod (directory, 0555) == 0);
+	for (i = 0; i < G_N_ELEMENTS (texts); i++)
+	{
+		CHECK (open_file (path));
+		gtk_text_buffer_set_text (BUFFER, texts[i], -1);
+		save ();
+		CHECK (!gtk_text_buffer_get_modified (BUFFER));
+		close_editor ();
+		CHECK_FILE ("fixed/data", texts[i], -1);
+		CHECK (file_mode ("fixed/data") == (S_IFREG | 0600));
+	}
+	CHECK (g_chmod (directory, 0755) == 0);
+	g_free (directory);
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -212,6 +236,7 @@ static const struct
 } checks[] =
 {
 	{"saving", check_saving},
+	{"unwritable directory", check_unwritable_directory},
 };
 
 static gboolean tick (gpointer data)

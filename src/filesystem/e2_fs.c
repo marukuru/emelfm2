@@ -2870,12 +2870,60 @@ ssize_t e2_fs_write (gint descriptor, gpointer buffer, /*size_t*/ gulong bufsize
 		(ssize_t) bufsize : -1;
 }
 /**
+@brief write new content into existing file @a path
+This is for files which are writable, but can't be replaced by another file.
+The file will be incomplete if there's an error after writing has begun. So make
+sure that there's enough space before that, if possible.
+@param path absolute path of the file, localised string
+@param size the current size of the file
+@param contents start of memory holding the new content
+@param length size of @a contents
+
+@return TRUE if successful, otherwise errno is set
+*/
+static gboolean _e2_fs_overwrite (const gchar *path, off_t size,
+	gconstpointer contents, size_t length)
+{
+	gint fdesc = e2_fs_safeopen (path, O_WRONLY | O_NONBLOCK | O_NOFOLLOW, 0);
+	if (fdesc < 0)
+		return FALSE;
+	gboolean retval = TRUE;
+	gint error = 0;
+#ifdef __linux__
+	if ((guint64) length > (guint64) size)
+	{
+		error = posix_fallocate (fdesc, size, (off_t) length - size);
+		if (error == ENOSPC || error == EDQUOT || error == EFBIG)
+		{
+			retval = FALSE;
+			if (ftruncate (fdesc, size) != 0)
+				printd (WARN, "cannot restore the size of %s", path);
+		}
+	}
+#endif
+	if (retval && (!_e2_fs_write_all (fdesc, contents, length)
+		|| ftruncate (fdesc, (off_t) length) != 0))
+	{
+		retval = FALSE;
+		error = errno;
+	}
+	if (close (fdesc) != 0 && retval)
+	{
+		retval = FALSE;
+		error = errno;
+	}
+	if (!retval)
+		errno = error;
+	return retval;
+}
+/**
 @brief write whole file @a localpath, from memory starting at @a contents
 Local saves replace the destination atomically after writing and closing a sibling
 temporary file. Existing symlinks are followed; dangling links are rejected.
 Owner, group and ordinary permissions are preserved, but ACLs, extended attributes
-and other hard links are not carried over to the replacement inode. No data syncing
-is done. Caller cancellation is delayed until the save or rollback has completed.
+and other hard links are not carried over to the replacement inode. A writable
+file is overwritten in place if its directory isn't writable, or its owner can't be
+preserved. No data syncing is done. Caller cancellation is delayed until the save or rollback has completed.
 @param localpath path of file to be write, localised string
 @param contents ptr to the start of the data to save
 @param contlength byte-length of data to save
@@ -2948,7 +2996,7 @@ gboolean e2_fs_set_file_contents (VPATH *localpath, gpointer contents,
 				break;
 			}
 			if (errno != EEXIST)
-				goto save_failed;
+				goto not_replaced;
 		}
 		if (fdesc < 0)
 			goto save_failed;
@@ -2963,7 +3011,7 @@ gboolean e2_fs_set_file_contents (VPATH *localpath, gpointer contents,
 				goto save_failed;
 			if ((created.st_uid != original.st_uid || created.st_gid != original.st_gid)
 				&& fchown (fdesc, original.st_uid, original.st_gid) != 0)
-				goto save_failed;
+				goto not_replaced;
 			//Writing new data must not restore set-user/group-ID privileges.
 			if (fchmod (fdesc, original.st_mode & ALLPERMS & ~(S_ISUID | S_ISGID)) != 0)
 				goto save_failed;
@@ -2978,6 +3026,14 @@ gboolean e2_fs_set_file_contents (VPATH *localpath, gpointer contents,
 		retval = TRUE;
 		goto save_cleanup;
 
+not_replaced:
+		//the directory isn't writable, or the file belongs to someone else
+		if (exists && (errno == EACCES || errno == EPERM))
+		{
+			retval = _e2_fs_overwrite (path, original.st_size, contents, contlength);
+			if (retval)
+				goto save_cleanup;
+		}
 save_failed:
 		saved_errno = errno;
 save_cleanup:
