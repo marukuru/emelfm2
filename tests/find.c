@@ -404,6 +404,52 @@ static void check_types (void)
 	expect ("types", "sub");
 }
 
+static void set_time (const gchar *page, gint day, gint month, gint year, gint hour, gint minute)
+{
+	gint values[] = {month, year, day, hour, minute}, places[] = {1, 2, 0, 3, 4};
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (values); i++)
+		gtk_spin_button_set_value (GTK_SPIN_BUTTON (get_widget (get_page (page),
+			GTK_TYPE_SPIN_BUTTON, places[i])), values[i]);
+}
+
+static void check_times (void)
+{
+	static const struct
+	{
+		const gchar *page, *options, *expected;
+	} cases[] =
+	{
+		{"save", "save/before:", "a/1"},
+		{"save", "save/on/at:", "a/2|a/3"},
+		{"save", "save/after:", "a|a/4|a/5"},
+		{"save", "save/before:|save/on/at:", "a/1|a/2|a/3"},
+		{"save", "save/after:|save/on/at:", "a|a/2|a/3|a/4|a/5"},
+		{"save", "save/during the preceding:", "a|a/5"},
+		{"access", "access/before:", "a/1"},
+		{"access", "access/on/at:", "a/2|a/3"},
+		{"property", "property/before:", ""},
+		{"property", "property/after:", "a|a/1|a/2|a/3|a/4|a/5"},
+	};
+	guint i;
+	run ("mkdir -p times/a; cd times/a; touch 1 2 3 4 5; touch -d '2020-02-29 09:59:59' 1; "
+		"touch -d '2020-02-29 10:00:00' 2; touch -d '2020-02-29 10:00:59' 3; touch -d '2020-02-29 10:01:00' 4");
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		current = cases[i].options;
+		prepare ("times");
+		set_options (cases[i].options);
+		set_time (cases[i].page, 29, 2, 2020, 10, 0);
+		if (strstr (cases[i].options, "preceding") != NULL)
+			set_text (cases[i].page, 0, "2");
+		/* reading a directory may change its time of access */
+		if (!strcmp (cases[i].page, "access"))
+			set_options ("type/regular");
+		set_text ("name", 0, "?");
+		expect ("times", cases[i].expected);
+	}
+}
+
 static void check_places (void)
 {
 	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
@@ -543,6 +589,7 @@ static const struct
 {
 	{"names", check_names},
 	{"types", check_types},
+	{"times", check_times},
 	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},

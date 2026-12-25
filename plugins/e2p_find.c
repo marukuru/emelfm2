@@ -143,6 +143,16 @@ typedef enum
 	ISNA, ISLT, ISLE, ISEQ, ISGE, ISGT, ISFROM, ISNE, WILD, LIKE, REGX, TRAK
 } findoperator;
 
+//conditions for a time or size, any combination of them
+enum { ANY_LESS = 1, ANY_EQUAL = 1 << 1, ANY_MORE = 1 << 2, ANY_RECENT = 1 << 3 };
+
+typedef struct _E2P_FindTime
+{
+	guint conditions;	//0 if the time doesn't matter
+	time_t minute;	//start of the minute which is chosen in the dialog
+	time_t recent;	//start of the preceding period
+} timecondition;
+
 typedef struct _E2P_FindTargets
 {
 	gchar *nametarget;	//localised string for various uses
@@ -154,9 +164,9 @@ typedef struct _E2P_FindTargets
 	mode_t permtarget;
 	uid_t usertarget;
 	gid_t grouptarget;
-	time_t mtimtarget;
-	time_t atimtarget;
-	time_t ctimtarget;
+	timecondition mtim;
+	timecondition atim;
+	timecondition ctim;
 	guint typetarget;//can't store choices in a mode_t, that has shared bits
 
 	findoperator nameop;
@@ -168,9 +178,6 @@ typedef struct _E2P_FindTargets
 	findoperator permop;
 	findoperator userop;
 	findoperator groupop;
-	findoperator mtimop;
-	findoperator atimop;
-	findoperator ctimop;
 	findoperator typeop;
 
 	regex_t compiledname;
@@ -790,6 +797,25 @@ static guint _e2p_find_get_type (mode_t mode)
 	return 0;
 }
 /**
+@brief check whether a time meets any of the chosen conditions
+
+@param when the time to check
+@param now the current time
+@param condition pointer to data about the conditions
+
+@return TRUE if so, or if there's no condition
+*/
+static gboolean _e2p_find_check_time (time_t when, time_t now, const timecondition *condition)
+{
+	return condition->conditions == 0
+		|| ((condition->conditions & ANY_LESS) && when < condition->minute)
+		|| ((condition->conditions & ANY_EQUAL)
+			&& when >= condition->minute && when < condition->minute + 60)
+		|| ((condition->conditions & ANY_MORE) && when >= condition->minute + 60)
+		|| ((condition->conditions & ANY_RECENT)
+			&& when >= condition->recent && when <= now);
+}
+/**
 @brief determine whether @a localpath matches all relevant search paramters in @a data
 Uses file(1) to get mime string, uses grep(1) to check content
 The path of each item that passes all tests is printed
@@ -860,9 +886,9 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 		if (
 			data->sizeop != ISNA
 		 || data->permop != ISNA
-		 || data->mtimop != ISNA
-		 || data->atimop != ISNA
-		 || data->ctimop != ISNA
+		 || data->mtim.conditions != 0
+		 || data->atim.conditions != 0
+		 || data->ctim.conditions != 0
 		 || data->userop != ISNA
 		 ||	data->groupop != ISNA
 		 ||	data->typeop != ISNA
@@ -893,45 +919,10 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 		}
 
 		time_t nowtime = time (NULL);
-
-		if (data->mtimop != ISNA)
-		{
-			if (data->mtimop == ISLT && data->mtimtarget >= statptr->st_mtime)
-				return FALSE;
-			if (data->mtimop == ISGE && data->mtimtarget < statptr->st_mtime)	//times are rounded up to next minute
-				return FALSE;
-			if (data->mtimop == ISEQ && data->mtimtarget != statptr->st_mtime)
-				return FALSE;
-			if (data->mtimop == ISFROM &&
-				(statptr->st_mtime < data->mtimtarget || statptr->st_mtime > nowtime))
-				return FALSE;
-		}
-
-		if (data->atimop != ISNA)
-		{
-			if (data->atimop == ISLT && data->atimtarget >= statptr->st_atime)
-				return FALSE;
-			if (data->atimop == ISGE && data->atimtarget < statptr->st_atime)	//times are rounded up to next minute
-				return FALSE;
-			if (data->atimop == ISEQ && data->atimtarget != statptr->st_atime)
-				return FALSE;
-			if (data->atimop == ISFROM &&
-				(statptr->st_atime < data->atimtarget || statptr->st_atime > nowtime))
-				return FALSE;
-		}
-
-		if (data->ctimop != ISNA)
-		{
-			if (data->ctimop == ISLT && data->ctimtarget >= statptr->st_ctime)
-				return FALSE;
-			if (data->ctimop == ISGE && data->ctimtarget < statptr->st_ctime)	//times are rounded up to next minute
-				return FALSE;
-			if (data->ctimop == ISEQ && data->ctimtarget != statptr->st_ctime)
-				return FALSE;
-			if (data->ctimop == ISFROM &&
-				(statptr->st_ctime < data->ctimtarget || statptr->st_ctime > nowtime))
-				return FALSE;
-		}
+		if (!_e2p_find_check_time (statptr->st_mtime, nowtime, &data->mtim)
+		 || !_e2p_find_check_time (statptr->st_atime, nowtime, &data->atim)
+		 || !_e2p_find_check_time (statptr->st_ctime, nowtime, &data->ctim))
+			return FALSE;
 
 		if (data->userop != ISNA)
 		{
@@ -1130,6 +1121,43 @@ static void _e2p_find_clear_match_data (findtargets *data)
 #else
 	g_free (data->localstartpath);
 #endif
+}
+/**
+@brief get the conditions for one of the times of an item from the dialog
+
+@param condition pointer to store for the result
+@param first the first one of the 4 flags for that time
+@param times pointer to the widgets for the time to compare with
+@param entry widget for the length of a preceding period
+@param combo widget for the unit of that
+
+@return
+*/
+static void _e2p_find_get_time_condition (timecondition *condition, findflag_t first,
+	spinners *times, GtkWidget *entry, GtkWidget *combo)
+{
+	guint i;
+	condition->conditions = 0;
+	for (i = 0; i < 4; i++)	//in the order of the flags: before, at, after, preceding
+	{
+		if (_e2p_find_get_flag (first + i))
+			condition->conditions |= 1 << i;
+	}
+	if ((condition->conditions & (ANY_LESS | ANY_EQUAL | ANY_MORE))
+		&& !_e2p_find_get_datetime (&condition->minute, times))
+	{
+		//FIXME warn user
+		condition->conditions &= ANY_RECENT;
+	}
+	if (condition->conditions & ANY_RECENT)
+	{
+		condition->recent = _e2p_find_get_past_time (entry, combo);
+		if (condition->recent == (time_t)-1)
+		{
+			//FIXME warn user
+			condition->conditions &= ~ANY_RECENT;
+		}
+	}
 }
 /**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
@@ -1335,114 +1363,13 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 	}
 #endif
 
-	//MTIME
-	if (_e2p_find_get_flag (MTIME_LT_P))	//, rt)
-		data->mtimop = ISLT;
-	else if (_e2p_find_get_flag (MTIME_EQ_P))		//, rt)
-		data->mtimop = ISEQ;
-	else if (_e2p_find_get_flag (MTIME_GT_P))	//, rt)
-		data->mtimop = ISGT;
-	else if (_e2p_find_get_flag (MTIME_REL_P))	//, rt)
-	{
-		data->mtimtarget = _e2p_find_get_past_time (rt->mrel_entry, rt->mrel_combo);
-		if (data->mtimtarget != (time_t)-1)
-			data->mtimop = ISFROM;
-		else
-		{
-			//FIXME warn user
-			data->mtimop = ISNA;
-		}
-	}
-	else
-		data->mtimop = ISNA;
-	if (data->mtimop != ISNA && data->mtimop != ISFROM)
-	{
-		if (_e2p_find_get_datetime (&data->mtimtarget, &rt->mtime))
-		{
-			if (data->mtimop == ISGT)
-			{
-				data->mtimtarget += 60;	//compensate for minutes-rounding
-				data->mtimop = ISGE;
-			}
-		}
-		else
-		{
-			//FIXME warn user
-			data->mtimop = ISNA;
-		}
-	}
-	//ATIME
-	if (_e2p_find_get_flag (ATIME_LT_P))	//, rt)
-		data->atimop = ISLT;
-	else if (_e2p_find_get_flag (ATIME_EQ_P))		//, rt)
-		data->atimop = ISEQ;
-	else if (_e2p_find_get_flag (ATIME_GT_P))	//, rt)
-		data->atimop = ISGT;
-	else if (_e2p_find_get_flag (ATIME_REL_P))	//, rt)
-	{
-		data->atimtarget = _e2p_find_get_past_time (rt->arel_entry, rt->arel_combo);
-		if (data->atimtarget != (time_t)-1)
-			data->atimop = ISFROM;
-		else
-		{
-			//FIXME warn user
-			data->atimop = ISNA;
-		}
-	}
-	else
-		data->atimop = ISNA;
-	if (data->atimop != ISNA && data->atimop != ISFROM)
-	{
-		if (_e2p_find_get_datetime (&data->atimtarget, &rt->atime))
-		{
-			if (data->atimop == ISGT)
-			{
-				data->atimtarget += 60;	//compensate for minutes-rounding
-				data->atimop = ISGE;
-			}
-		}
-		else
-		{
-			//FIXME warn user
-			data->atimop = ISNA;
-		}
-	}
-	//CTIME
-	if (_e2p_find_get_flag (CTIME_LT_P))	//, rt)
-		data->ctimop = ISLT;
-	else if (_e2p_find_get_flag (CTIME_EQ_P))		//, rt)
-		data->ctimop = ISEQ;
-	else if (_e2p_find_get_flag (CTIME_GT_P))	//, rt)
-		data->ctimop = ISGT;
-	else if (_e2p_find_get_flag (CTIME_REL_P))	//, rt)
-	{
-		data->ctimtarget = _e2p_find_get_past_time (rt->crel_entry, rt->crel_combo);
-		if (data->ctimtarget != (time_t)-1)
-			data->ctimop = ISFROM;
-		else
-		{
-			//FIXME warn user
-			data->ctimop = ISNA;
-		}
-	}
-	else
-		data->ctimop = ISNA;
-	if (data->ctimop != ISNA && data->ctimop != ISFROM)
-	{
-		if (_e2p_find_get_datetime (&data->ctimtarget, &rt->ctime))
-		{
-			if (data->ctimop == ISGT)
-			{
-				data->ctimtarget += 60;	//compensate for minutes-rounding
-				data->ctimop = ISGE;
-			}
-		}
-		else
-		{
-			//FIXME warn user
-			data->ctimop = ISNA;
-		}
-	}
+	//TIMES
+	_e2p_find_get_time_condition (&data->mtim, MTIME_LT_P, &rt->mtime,
+		rt->mrel_entry, rt->mrel_combo);
+	_e2p_find_get_time_condition (&data->atim, ATIME_LT_P, &rt->atime,
+		rt->arel_entry, rt->arel_combo);
+	_e2p_find_get_time_condition (&data->ctim, CTIME_LT_P, &rt->ctime,
+		rt->crel_entry, rt->crel_combo);
 	//USER
 	if (_e2p_find_get_flag (UID_ANY_P))
 	{
@@ -2583,9 +2510,9 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 #endif
 		&& data.sizeop == ISNA
 		&& data.permop == ISNA
-		&& data.mtimop == ISNA
-		&& data.atimop == ISNA
-		&& data.ctimop == ISNA
+		&& data.mtim.conditions == 0
+		&& data.atim.conditions == 0
+		&& data.ctim.conditions == 0
 		&& data.userop == ISNA
 		&& data.groupop == ISNA
 		&& data.typeop == ISNA
@@ -3419,7 +3346,7 @@ static void _e2p_find_make_ctime_tab (GtkWidget *notebook, E2_FindDialogRuntime 
 		(hbox, CTIME_LT_P, FALSE, _("before:"), NULL, rt);
 	_e2p_find_create_toggle_button (hbox, CTIME_EQ_P, FALSE, _("on/at:"), rt);
 	_e2p_find_create_toggle_grouped_button
-		(hbox, CTIME_GT_P, FALSE, _("after"), leader, rt);
+		(hbox, CTIME_GT_P, FALSE, _("after:"), leader, rt);
 
 	_e2p_find_make_all_spinners (vbox, &rt->ctime);
 //	.day_spin, &rt->ctime.month_spin, &rt->ctime.year_spin,
