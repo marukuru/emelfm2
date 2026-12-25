@@ -5,6 +5,7 @@
 #include "e2_action.h"
 #include "e2_cache.h"
 #include "e2_cl_option.h"
+#include "e2_config_dialog.h"
 #include "e2_dialog.h"
 #include "e2_keybinding.h"
 #include "e2_option.h"
@@ -18,6 +19,7 @@
 #define UPDATED_BOOKMARKS "one|/src/foo-0.3.1\ntwo|/media/192.0.2.1\nthree|/src/plugin_foo-0.5.3\n"
 
 static gint64 deadline;
+extern GtkWidget *config_dialog;
 
 /* The program looks for the plugin which updates old files only where it gets installed */
 GModule *g_module_open (const gchar *name, GModuleFlags flags)
@@ -640,6 +642,134 @@ static void check_keys (void)
 	e2_keybinding_output_help ("");
 }
 
+static void nothing (void)
+{
+}
+
+/* Edit a cell of a row, returns the entry in it */
+static GtkWidget *start_edit (GtkWidget *view, const gchar *row, gint column)
+{
+	GtkTreePath *path = gtk_tree_path_new_from_string (row);
+	gtk_tree_view_expand_all (GTK_TREE_VIEW (view));
+	gtk_tree_view_set_cursor (GTK_TREE_VIEW (view), path,
+		gtk_tree_view_get_column (GTK_TREE_VIEW (view), column), TRUE);
+	gtk_tree_path_free (path);
+	pump ();
+	GList *children = gtk_container_get_children (GTK_CONTAINER (view)), *child;
+	GtkWidget *entry = NULL;
+	for (child = children; child != NULL; child = child->next)
+		if (GTK_IS_ENTRY (child->data))
+			entry = child->data;
+	g_list_free (children);
+	return entry;
+}
+
+static void check_cell (const gchar *option, const gchar *row, gint column, const gchar *expected)
+{
+	GtkTreeIter iter;
+	gchar *value;
+	g_assert_true (gtk_tree_model_get_iter_from_string (get_rows (option), &iter, row));
+	gtk_tree_model_get (get_rows (option), &iter, column, &value, -1);
+	g_assert_cmpstr (value, ==, expected);
+	g_free (value);
+}
+
+static GtkWidget *open_page (gchar *option)
+{
+	e2_config_dialog_single (option, nothing, TRUE);
+	pump ();
+	g_assert_nonnull (config_dialog);
+	/* there's no window manager which does this */
+	gdk_window_focus (gtk_widget_get_window (config_dialog), GDK_CURRENT_TIME);
+	guint i, steady = 0;
+	for (i = 0; i < 300 && steady < 20; i++)
+	{
+		pump ();
+		steady = gtk_window_has_toplevel_focus (GTK_WINDOW (config_dialog)) ? steady + 1 : 0;
+	}
+	g_assert_cmpuint (steady, ==, 20);
+	return e2_option_get (option)->widget;
+}
+
+static gint count_bindings (void)
+{
+	GtkTreeIter iter;
+	g_assert_true (gtk_tree_model_get_iter_first (get_rows ("keybindings"), &iter));
+	return gtk_tree_model_iter_n_children (get_rows ("keybindings"), &iter);
+}
+
+/* Keys work as usual after a cell has been edited */
+static void check_edits (void)
+{
+	guint i;
+	/* Escape ends an edit, and then closes the dialog */
+	for (i = 0; i < 3; i++)
+	{
+		GtkWidget *view = open_page ("command-aliases");
+		GtkWidget *entry = start_edit (view, "0", 0);
+		g_assert_nonnull (entry);
+		gtk_entry_set_text (GTK_ENTRY (entry), "new");
+		if (i == 0)
+			press_key (config_dialog, GDK_Escape);
+		else if (i == 1)
+			gtk_widget_activate (entry);
+		else
+			gtk_widget_grab_focus (view);
+		pump ();
+		check_cell ("command-aliases", "0", 0, (i == 1) ? "new" : "a");
+		g_assert_nonnull (config_dialog);
+		press_key (config_dialog, GDK_Escape);
+		pump ();
+		g_assert_null (config_dialog);
+		g_print ("edit %u: passed\n", i);
+	}
+	/* key bindings, with keys which cancel, which can't be used and which can, or without any */
+	const guint keys[] = {GDK_Escape, GDK_Num_Lock, GDK_F5, 0};
+	for (i = 0; i < G_N_ELEMENTS (keys); i++)
+	{
+		GtkWidget *view = open_page ("keybindings");
+		GtkWidget *entry = start_edit (view, "0:0", 1);
+		g_assert_nonnull (entry);
+		if (keys[i] == 0)
+			gtk_widget_grab_focus (view);
+		else
+			press_key (config_dialog, keys[i]);
+		pump ();
+		check_cell ("keybindings", "0:0", 1, (keys[i] == GDK_F5) ? "F5" : "F10");
+		g_assert_nonnull (config_dialog);
+		/* the mnemonic of a button, without changing the binding */
+		GtkWidget *button = find_widget (config_dialog, GTK_TYPE_BUTTON, "Add");
+		g_assert_nonnull (button);
+		GtkTreePath *path = gtk_tree_path_new_from_string ("0:1");
+		gtk_tree_view_set_cursor (GTK_TREE_VIEW (view), path, NULL, FALSE);
+		gtk_tree_path_free (path);
+		gtk_widget_mnemonic_activate (button, FALSE);
+		gint count = count_bindings ();
+		guint wait;
+		for (wait = 0; wait < 100 && count_bindings () == count; wait++)
+			pump ();	/* the button is shown as pressed for some time */
+		g_assert_cmpint (count_bindings (), ==, count + 1);
+		check_cell ("keybindings", "0:0", 1, (keys[i] == GDK_F5) ? "F5" : "F10");
+		press_key (config_dialog, GDK_Escape);
+		pump ();
+		g_assert_null (config_dialog);
+		check_cell ("keybindings", "0:0", 1, "F10");
+		g_print ("key edit %u: passed\n", i);
+	}
+	/* the keys of a mnemonic may be wanted for a binding */
+	GtkWidget *view = open_page ("keybindings");
+	g_assert_nonnull (start_edit (view, "0:0", 1));
+	gtk_widget_mnemonic_activate (find_widget (config_dialog, GTK_TYPE_BUTTON, "Add"), FALSE);
+	pump ();
+	check_cell ("keybindings", "0:0", 1, "<Alt>a");
+	/* nor is there a problem when the dialog is closed during an edit */
+	g_assert_nonnull (start_edit (view, "0:0", 1));
+	gtk_dialog_response (GTK_DIALOG (config_dialog), GTK_RESPONSE_DELETE_EVENT);
+	pump ();
+	g_assert_null (config_dialog);
+	press_key (app.main_window, GDK_F10);
+}
+
 static void write_config (void)
 {
 	e2_option_file_write (NULL);
@@ -714,6 +844,7 @@ static gboolean tick (gpointer data)
 		{"menus", check_menus},
 		{"renewal", check_renewal},
 		{"full", check_full},
+		{"edits", check_edits},
 		{"keys", check_keys}};
 	const gchar *wanted = g_getenv ("E2_CONFIG_PHASE");
 	guint i;

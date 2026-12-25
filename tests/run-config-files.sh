@@ -139,5 +139,15 @@ general||false||
 \tmain||false||
 >
 ''')
+run('edits', current + '''command-aliases=<
+a|true|true
+>
+action-search-binding-added=true
+keybindings=<
+general||false||
+\t|F10|false|file.rename|
+\t|F11|false|file.view|
+>
+''')
 print('config file checks passed')
 PY

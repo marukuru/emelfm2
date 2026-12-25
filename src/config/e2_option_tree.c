@@ -50,12 +50,13 @@ typedef struct _E2_OptionTreeCheck
 	gchar *prompt;
 } E2_OptionTreeCheck;
 
-//data struct for key-binding change
+//data struct for key-binding change, which belongs to the entry
 typedef struct _E2_KeyChangeData
 {
 	E2_OptionSet *set; //pointer to set data struct
 	gchar *path_string; //string form of gtk tree path to the row to be amended
 	GtkCellRenderer *renderer;
+	GtkWidget *entry; //the widget for editing
 	gchar *newtext;
 } E2_KeyChangeData;
 
@@ -87,11 +88,12 @@ static gboolean _e2_option_tree_button_press_cb (GtkWidget *treeview,
 static void *_e2_option_tree_get_void_simple (E2_OptionTreeColumn *col, gchar *option);
 static void _e2_option_tree_key_edit_start_cb (GtkCellRenderer *renderer,
 	GtkCellEditable *editable, gchar *path_string, E2_OptionSet *set);
+static gboolean _e2_option_tree_keychange_cb (GtkEntry *entry,
+	GdkEventKey *event, E2_KeyChangeData *data);
 #ifdef E2_MOUSECUSTOM
 static void _e2_option_tree_btn_edit_start_cb (GtkCellRenderer *renderer,
 	GtkCellEditable *editable, gchar *path_string, E2_OptionSet *set);
 #endif
-static void _e2_option_tree_unblock_mnemonics (void);
 
 extern GtkTreeStore *actions_store;
 
@@ -193,11 +195,7 @@ static void _e2_option_tree_string_edited_cb (GtkCellRendererText *cell,
 	printd (DEBUG, "tree-option edited cb, new text is %s", new_text);
 	if (!strcmp (set->name, "keybindings")
 		&& !strcmp (new_text, _("Press key")))
-	{
-		e2_keybinding_unblock (config_dialog, NULL);
-		_e2_option_tree_unblock_mnemonics ();
-		return;
-	}
+		return;	//no key was pressed
 
 	NEEDCLOSEBGL
 	GtkTreeIter iter;
@@ -295,8 +293,9 @@ void e2_option_tree_cell_pixbuf_data_func (GtkTreeViewColumn *tree_column,
 #endif
 	g_free (icon);
 }
+#ifdef E2_MOUSECUSTOM
 /**
-@brief dummy edit-done handler for key- and button-cells
+@brief dummy edit-done handler for button-cells
 @param editable the cell-renderer's editable data struct
 This must exist, even if it does nothing
 @return
@@ -305,7 +304,6 @@ static void _e2_option_tree_fake_edit_done (GtkCellEditable *editable)
 {
 //	printd (DEBUG, "_e2_option_tree_fake_edit_done");
 }
-#ifdef E2_MOUSECUSTOM
 /**
 @brief timer callback to check for and warn about foolish or duplicate button-binding
 This is outside other cell-related cb's to prevent crash
@@ -648,17 +646,15 @@ Called only from within callbacks
 */
 static void _e2_option_tree_keychange_check (E2_KeyChangeData *data)
 {
-	GtkTreeView *treeview = GTK_TREE_VIEW (data->set->widget);
-	GtkTreeSelection *sel = gtk_tree_view_get_selection (treeview);
+	GtkTreeModel *mdl = data->set->ex.tree.model;
 	GtkTreeIter iter;
-	if (gtk_tree_selection_get_selected (sel, NULL, &iter))
+	if (gtk_tree_model_get_iter_from_string (mdl, &iter, data->path_string))
 	{
 		DialogButtons result = OK;
 		GtkTreeIter parent, srch_iter;
-		GtkTreeModel *mdl = data->set->ex.tree.model;
 		gchar *keyname = data->newtext;
-		gtk_tree_model_iter_parent (mdl, &parent, &iter);
-		gtk_tree_model_iter_children (mdl, &srch_iter, &parent);
+		gboolean nested = gtk_tree_model_iter_parent (mdl, &parent, &iter);
+		gtk_tree_model_iter_children (mdl, &srch_iter, nested ? &parent : NULL);
 		do
 		{
 			gchar *storedkey, *action, *arg;
@@ -705,6 +701,78 @@ static void _e2_option_tree_keychange_check (E2_KeyChangeData *data)
 		}
 	}
 }
+/* block mnemonic activation of dialog buttons while doing a key-binding */
+
+typedef struct _E2_KeyBlock
+{
+	gint blocked; //flag for preventing re-entrance
+	E2_KeyChangeData *data;
+} E2_KeyBlock;
+//static data used cuz only one config dialog can exist
+//Otherwise need to send variable data to callback via each relevant button
+static E2_KeyBlock blocknow = {0, NULL};
+
+#define KEYCHANGEKEY "_e2-binding-key_"
+
+/**
+@brief cleanup data for changing a key, when the entry for that is finalized
+@param data pointer to keychange data struct
+
+@return
+*/
+static void _e2_option_tree_free_keychange (E2_KeyChangeData *data)
+{
+	g_free (data->path_string);
+	g_free (data->newtext);
+	DEALLOCATE (E2_KeyChangeData, data);
+}
+/**
+@brief re-start key bindings and button mnemonics after a keybinding config
+This is a callback for the end of the edit, whatever the reason for that is:
+a key was pressed, the focus has moved, or the dialog is being closed
+@param entry UNUSED the entry widget associated with the cell renderer
+@param data pointer to keychange data struct
+
+@return
+*/
+static void _e2_option_tree_key_edit_stop_cb (GtkWidget *entry, E2_KeyChangeData *data)
+{
+	if (blocknow.data == data)
+	{
+		g_atomic_int_set (&blocknow.blocked, 0);
+		blocknow.data = NULL;
+		if (config_dialog != NULL)
+			e2_keybinding_unblock (config_dialog, NULL);
+	}
+}
+/**
+@brief use a key, if any, for the binding which is being edited, and end that edit
+@param data pointer to keychange data struct, might be cleared here
+@param keyname newly-allocated name of the key, or NULL to cancel
+
+@return
+*/
+static void _e2_option_tree_key_edit_finish (E2_KeyChangeData *data, gchar *keyname)
+{
+	//the data belong to the entry, which is dropped when it loses the focus
+	GtkWidget *entry = g_object_ref (data->entry);
+	//only one key is wanted
+	g_signal_handlers_disconnect_matched (entry, G_SIGNAL_MATCH_FUNC | G_SIGNAL_MATCH_DATA,
+		0, 0, NULL, _e2_option_tree_keychange_cb, data);
+	if (keyname != NULL)
+	{
+		g_free (data->newtext);
+		data->newtext = keyname;
+		_e2_option_tree_keychange_check (data);
+	}
+	gtk_widget_grab_focus (data->set->widget);
+	if (gtk_widget_get_parent (entry) != NULL)
+	{	//the dialog isn't focused
+		gtk_cell_editable_editing_done (GTK_CELL_EDITABLE (entry));
+		gtk_cell_editable_remove_widget (GTK_CELL_EDITABLE (entry));
+	}
+	g_object_unref (entry);
+}
 /**
 @brief interpret key name determined from key press event @a event
 This is a callback after a key cell edit begins.
@@ -726,30 +794,22 @@ static gboolean _e2_option_tree_keychange_cb (GtkEntry *entry,
 #endif
 		return FALSE;	//keep waiting
 
-	//finished with this cb now that we have a real key
-	g_signal_handlers_disconnect_by_func ((gpointer)entry,
-		_e2_option_tree_keychange_cb, data);
-
 	guint keyval = event->keyval;
 	GdkModifierType mask = event->state;
 	if (!gtk_accelerator_valid (keyval, mask))
 	{
 		NEEDCLOSEBGL
-		gtk_widget_grab_focus (data->set->widget);
+		_e2_option_tree_key_edit_finish (data, NULL);
 		NEEDOPENBGL
-		g_free (data->path_string);
-		DEALLOCATE (E2_KeyChangeData, data);
-		return FALSE;
+		return TRUE;
 	}
 	mask &= ~(GDK_MOD2_MASK);	//ignore Mod2 (numlock)
 	//<Esc> always cancels (so unmodified, it can't be set as a binding here)
 	if (keyval == GDK_Escape && (mask & E2_MODIFIER_MASK) == 0)
 	{
 		NEEDCLOSEBGL
-		gtk_widget_grab_focus (data->set->widget);
+		_e2_option_tree_key_edit_finish (data, NULL);
 		NEEDOPENBGL
-		g_free (data->path_string);
-		DEALLOCATE (E2_KeyChangeData, data);
 		return TRUE;
 	}
 	gchar *keyname;
@@ -776,29 +836,13 @@ static gboolean _e2_option_tree_keychange_cb (GtkEntry *entry,
 	else
 		keyname = gtk_accelerator_name (keyval, mask);
 
-	data->newtext = keyname;
 	NEEDCLOSEBGL
 	//NOTE: keyval changed as appropriate in _e2_keybinding_sync_one() ?
-	_e2_option_tree_keychange_check (data);
+	_e2_option_tree_key_edit_finish (data, keyname);
 	NEEDOPENBGL
-	//CHECKME also unblock bindings if the user cancels, changes focus etc
-	e2_keybinding_unblock (config_dialog, NULL);
-	_e2_option_tree_unblock_mnemonics ();
 	return TRUE;
 }
 
-/* block mnemonic activation of dialog buttons while doing a key-binding */
-
-typedef struct _E2_KeyBlock
-{
-	gint blocked; //flag for preventing re-entrance
-	E2_KeyChangeData *data;
-} E2_KeyBlock;
-//static data used cuz only one config dialog can exist
-//Otherwise need to send variable data to callback via each relevant button
-E2_KeyBlock blocknow = {0, NULL};
-
-#define KEYCHANGEKEY "_e2-binding-key_"
 /**
 @brief "mnemonic-activate" signal callback for some config dialog buttons
 
@@ -829,13 +873,7 @@ static gboolean _e2_option_tree_mnemonic_cb (GtkWidget *button, gboolean group_c
 				guint code = gtk_label_get_mnemonic_keyval (GTK_LABEL(wid));
 				gchar *keyname = gtk_accelerator_name (code, GDK_MOD1_MASK); //CHECKME get actual modifiers ?
 				//replicate _e2_option_tree_keychange_cb()
-				bdata->data->newtext = keyname;
-				_e2_option_tree_keychange_check (bdata->data);
-				//CHECKME also unblock bindings if the user cancels, changes focus etc
-				e2_keybinding_unblock (config_dialog, NULL);
-				//unblock all button-mnemonics
-				g_atomic_int_set (&bdata->blocked, 0);
-				bdata->data = NULL; //will have been cleared downstream
+				_e2_option_tree_key_edit_finish (bdata->data, keyname);
 				break;
 			}
 		}
@@ -877,24 +915,6 @@ static void _e2_option_tree_set_mnemonics_data (GtkWidget **buttons, guint count
 }
 */
 /**
-@brief re-start button mnemonics after a keybinding config
-
-@return
-*/
-static void _e2_option_tree_unblock_mnemonics (void)
-{
-//	printd (DEBUG, "_e2_option_tree_unblock_mnemonics");
-	g_atomic_int_set (&blocknow.blocked, 0);
-	if (blocknow.data != NULL)
-	{
-		g_free (blocknow.data->path_string);
-		g_free (blocknow.data->newtext);
-		DEALLOCATE(E2_KeyChangeData, blocknow.data);
-		blocknow.data = NULL;
-	}
-}
-
-/**
 @brief setup to amend the key name in a treeview cell
 
 @param renderer the renderer for the cell
@@ -915,16 +935,13 @@ static void _e2_option_tree_key_edit_start_cb (GtkCellRenderer *renderer,
 		data->set = set;
 		data->path_string = g_strdup (path_string);
 		data->renderer = renderer;
+		data->entry = GTK_WIDGET (editable);
 		data->newtext = NULL;	//in case it's free'd
 		GtkEntry *entry = GTK_ENTRY (editable);
 
 		NEEDCLOSEBGL
 		gtk_entry_set_text (entry, _("Press key"));
 		NEEDOPENBGL
-
-		//assign a dummy func to prevent the cell-edit from ending upon 1st key-press
-		GtkCellEditableIface *api = GTK_CELL_EDITABLE_GET_IFACE (editable);
-		api->editing_done = _e2_option_tree_fake_edit_done;
 
 		//prevent operation of any aberrant current binding
 		e2_keybinding_block (config_dialog, NULL);
@@ -939,9 +956,33 @@ static void _e2_option_tree_key_edit_start_cb (GtkCellRenderer *renderer,
 		st = g_object_get_data (G_OBJECT (set->widget), "e2-config-buttons");
 		_e2_option_tree_set_mnemonics_data ((GtkWidget**)st, 6, &blocknow-replacement);
 */
+		g_object_set_data_full (G_OBJECT (entry), KEYCHANGEKEY, data,
+			(GDestroyNotify) _e2_option_tree_free_keychange);
 		g_signal_connect (G_OBJECT (entry), "key-press-event",
 			G_CALLBACK (_e2_option_tree_keychange_cb), data);
+		g_signal_connect (G_OBJECT (entry), "remove-widget",
+			G_CALLBACK (_e2_option_tree_key_edit_stop_cb), data);
+		g_signal_connect (G_OBJECT (entry), "destroy",
+			G_CALLBACK (_e2_option_tree_key_edit_stop_cb), data);
     }
+}
+/**
+@brief revert <Esc> key handling when cell editing is finished or cancelled
+
+@param editable the widget which was used for editing
+@param user_data UNUSED pointer to data specified when callback was connected
+
+@return
+*/
+static void _e2_option_tree_cell_edit_stop_cb (GtkCellEditable *editable,
+	gpointer user_data)
+{
+	printd (DEBUG, "stop cell edit cb");
+	g_signal_handlers_disconnect_by_func (editable,
+		_e2_option_tree_cell_edit_stop_cb, user_data);
+	if (config_dialog != NULL)
+		g_signal_handlers_unblock_by_func (G_OBJECT (config_dialog),
+			e2_dialog_key_neg_cb, config_dialog);
 }
 /**
 @brief change <Esc> key handling when cell editing starts
@@ -957,35 +998,10 @@ static void _e2_option_tree_cell_edit_start_cb (GtkCellRenderer *renderer,
 	GtkCellEditable *editable, gchar *path_string, gpointer user_data)
 {
 //	printd (DEBUG, "start cell edit cb");
-//	NEEDCLOSEBGL
 	g_signal_handlers_block_by_func (G_OBJECT (config_dialog),
 		e2_dialog_key_neg_cb, config_dialog);
-/*#ifdef DEBUG_MESSAGES
-	if (GTK_IS_ENTRY (editable))
-		printd (DEBUG, "editable text id %s", gtk_entry_get_text (GTK_ENTRY (editable)));
-#endif
-*/
-//	NEEDOPENBGL
-}
-/**
-@brief revert <Esc> key handling when cell editing is finished
-
-@param renderer the renderer for the cell
-@param user_data UNUSED pointer to data specified when callback was connected
-
-@return
-*/
-static void _e2_option_tree_cell_edit_stop_cb (GtkCellRenderer *renderer,
-	gpointer user_data)
-{
-	printd (DEBUG, "stop cell edit cb");
-//	NEEDCLOSEBGL
-	g_signal_handlers_unblock_by_func (G_OBJECT (config_dialog),
-		e2_dialog_key_neg_cb, config_dialog);
-	//CHECKME cancel other key blocking
-	//e2_keybinding_unblock (config_dialog, NULL);
-	//_e2_option_tree_unblock_mnemonics ();
-//	NEEDOPENBGL
+	g_signal_connect (G_OBJECT (editable), "remove-widget",
+		G_CALLBACK (_e2_option_tree_cell_edit_stop_cb), NULL);
 }
 /**
 @brief config page treeview "realize" signal callback
@@ -1815,8 +1831,6 @@ void e2_option_tree_add_widget (GtkWidget *parent, gboolean single, GtkWidget *b
 					g_signal_connect (G_OBJECT (renderer), "editing-started",
 						G_CALLBACK (_e2_option_tree_btn_edit_start_cb), set);
 #endif
-				g_signal_connect (G_OBJECT (renderer), "editing-canceled",
-					G_CALLBACK (_e2_option_tree_cell_edit_stop_cb), NULL);
 #ifdef E2_MOUSECUSTOM
 				//button-changing needs special care to handle focus-change
 				if (opt->type != E2_OPTION_TREE_TYPE_BUTTON)
@@ -1861,8 +1875,6 @@ void e2_option_tree_add_widget (GtkWidget *parent, gboolean single, GtkWidget *b
 //					G_CALLBACK (_e2_option_tree_cell_keypress_cb), renderer);
 				g_signal_connect (G_OBJECT (renderer), "editing-started",
 					G_CALLBACK (_e2_option_tree_cell_edit_start_cb), NULL);
-				g_signal_connect (G_OBJECT (renderer), "editing-canceled",
-					G_CALLBACK (_e2_option_tree_cell_edit_stop_cb), NULL);
 
 				g_signal_connect (G_OBJECT (renderer), "edited",
 					G_CALLBACK (_e2_option_tree_string_edited_cb), set);
