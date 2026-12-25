@@ -558,7 +558,9 @@ It is generally wise to apply the confirmation option, so that each replacement 
 
 [shred plugin]
 
-This looks and behaves like a delete action, except the selected item(s) are more securely removed. Doing this does NOT mean, however, that all access to the removed items is 100% impossible. The operating system may have made duplicates for its own purposes. Otherwise, recovery will at least be VERY MUCH more difficult, if not impossible, even with use of a low-level media accessor. 
+This looks and behaves like a delete action, except the selected item(s) are more securely removed. Doing this does NOT mean, however, that all access to the removed items is 100% impossible. The operating system may have made duplicates for its own purposes. Otherwise, recovery will at least be VERY MUCH more difficult, if not impossible, even with use of a low-level media accessor.
+
+The content of each file, including those inside a selected directory, is overwritten before the file is deleted. If that fails, for instance because the file is a running program, the file is not deleted. If a file has several names (hard links), its content is lost for all of them. The target of a selected link is not affected. Overwriting is not effective for filesystems which always write to a new place (e.g. btrfs), nor for copies in snapshots.
 
 [sort-by-extension plugin]
 
