@@ -1120,7 +1120,7 @@ static gboolean _e2p_find_match1 (VPATH *localpath, const struct stat *statptr,
 	return TRUE;
 }
 /**
-@brief cleanup find parameters in @a data, and @a data itself
+@brief cleanup find parameters in @a data, but not @a data itself
 
 @param data ptr to search parameters data struct
 
@@ -1140,7 +1140,6 @@ static void _e2p_find_clear_match_data (findtargets *data)
 #else
 	g_free (data->localstartpath);
 #endif
-	DEALLOCATE (findtargets, data);
 }
 /**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
@@ -2655,16 +2654,28 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 		{
 			utfdir = gtk_entry_get_text (GTK_ENTRY (rt->directory));
 			utfdir = e2_utils_pass_whitespace ((gchar *)utfdir);	//ignore leading whitespace in entry
-			if (utfdir == NULL)
-				 return;
 			//CHECKME best way to handle non-absolute path ?
-			if (*utfdir != G_DIR_SEPARATOR)
+			if (utfdir != NULL && *utfdir != G_DIR_SEPARATOR)
 			{
 				dlocal = e2_utils_strcat (curr_view->dir, utfdir);
 				gtk_entry_set_text (GTK_ENTRY (rt->directory), dlocal);
 				g_free (dlocal);
 				utfdir = gtk_entry_get_text (GTK_ENTRY (rt->directory));
 			}
+			//the walker is quiet about a bad start directory
+			dlocal = (utfdir != NULL) ? D_FILENAME_TO_LOCALE (utfdir) : NULL;
+			if (dlocal == NULL || !g_file_test (dlocal, G_FILE_TEST_IS_DIR))
+			{
+				gchar *msg = g_strdup_printf (_("'%s' is not a directory"),
+					(utfdir != NULL) ? utfdir : "");
+				e2_output_print_error (msg, TRUE);
+				g_free (dlocal);
+				_e2p_find_clear_match_data (&data);
+				gtk_widget_grab_focus (rt->directory);
+				NEEDOPENBGL
+				return;
+			}
+			g_free (dlocal);
 #ifdef E2_VFS
 			data.sdata.spacedata = curr_view->spacedata;
 #endif
@@ -2711,6 +2722,7 @@ static void _e2p_find_find_cb (GtkButton *button, E2_FindDialogRuntime *rt)
 	else
 	{
 		_e2p_find_clear_match_data (fdata);
+		DEALLOCATE (findtargets, fdata);
 		e2_output_print_error (_("Cannot create thread to run task"), FALSE);
 	}
 	pthread_attr_destroy (&attr);
@@ -2851,6 +2863,7 @@ static gpointer _e2p_find_dofind (findtargets *fdata)
 	}
 	OPENBGL
 	_e2p_find_clear_match_data (fdata);
+	DEALLOCATE (findtargets, fdata);
 
 	return NULL;
 }

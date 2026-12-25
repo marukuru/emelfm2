@@ -299,6 +299,41 @@ static void expect (const gchar *directory, const gchar *expected)
 	check_lock ();
 }
 
+static void check_places (void)
+{
+	static const gchar *invalid[] = {"", "  ", "/nonexistent/place"};
+	guint i;
+	gchar *path = root ("one"), *text;
+	run ("touch one/here two/here; mkdir one/below; touch one/below/here");
+	OPENBGL
+	e2_action_run_simple_from ("panes.refresh", NULL, app.main_window);
+	CLOSEBGL
+	for (i = 0; i < G_N_ELEMENTS (invalid); i++)
+	{
+		current = g_strdup_printf ("start directory \"%s\"", invalid[i]);
+		prepare ("one");
+		gtk_entry_set_text (GTK_ENTRY (get_widget (find_dialog (MAIN), GTK_TYPE_ENTRY, 0)), invalid[i]);
+		set_text ("name", 0, "here");
+		start ();
+		WAIT_FOR (is_idle ());
+		check_lock ();
+		text = get_found ("one");
+		CHECK (*text == '!');
+		g_free (text);
+	}
+	current = "active directory";
+	set_option (find_dialog (MAIN), "in active directory", TRUE);
+	expect ("one", "below/here|here");
+	current = "other directory";
+	set_option (find_dialog (MAIN), "in other directory", TRUE);
+	expect ("two", "here");
+	current = "relative directory";
+	set_option (find_dialog (MAIN), "in directory", TRUE);
+	gtk_entry_set_text (GTK_ENTRY (get_widget (find_dialog (MAIN), GTK_TYPE_ENTRY, 0)), "below");
+	expect ("one", "below/here");
+	g_free (path);
+}
+
 static gboolean opened (const gchar *name)
 {
 	gchar *path = root (name);
@@ -401,6 +436,7 @@ static const struct
 	void (*run) (void);
 } checks[] =
 {
+	{"places", check_places},
 	{"remembered", check_remembered},
 	{"course", check_course},
 };
