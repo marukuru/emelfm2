@@ -143,6 +143,12 @@ gboolean e2_view_dialog_combokey_cb (GtkWidget *entry, GdkEventKey *event,
 	E2_ViewDialogRuntime *rt);
 void e2_view_dialog_toggled_cb (GtkToggleButton *button, gboolean *store);
 GtkWidget *e2_view_dialog_create_searchbar (E2_ViewDialogRuntime *rt) G_GNUC_MALLOC;
+void e2_view_dialog_attach_search_iters (GtkTextBuffer *buffer,
+	GtkTextIter *start, GtkTextIter *end);
+void e2_view_dialog_unattach_search_iters (GtkTextBuffer *buffer);
+gboolean e2_view_dialog_find_match (GtkTextIter *search_iter,
+	GtkTextIter *start, GtkTextIter *end, const gchar *find, gboolean incremental,
+	E2_ViewDialogRuntime *rt);
 gboolean e2_view_dialog_search (gboolean first, gboolean incremental,
 	E2_ViewDialogRuntime *rt);
 void e2_view_dialog_destroy (E2_ViewDialogRuntime *rt);

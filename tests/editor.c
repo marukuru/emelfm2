@@ -493,6 +493,122 @@ static void check_undo (void)
 	g_free (path);
 }
 
+static GtkWidget *toggle (const gchar *label)
+{
+	GtkWidget *found = find_shown (GTK_TYPE_LABEL, label);
+	CHECK (found != NULL);
+	return gtk_widget_get_ancestor (found, GTK_TYPE_TOGGLE_BUTTON);
+}
+
+static void set_option (const gchar *label, gboolean state)
+{
+	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (toggle (label)), state);
+}
+
+static void collect_entries (GtkWidget *widget, gpointer entries)
+{
+	if (GTK_IS_ENTRY (widget))
+		g_ptr_array_add (entries, widget);
+	else if (GTK_IS_CONTAINER (widget))
+		gtk_container_foreach (GTK_CONTAINER (widget), collect_entries, entries);
+}
+
+/* Answer the questions about single replacements */
+static const gchar *answers;
+static gboolean answer (gpointer data)
+{
+	CLOSEBGL
+	GtkWidget *label = find_shown (GTK_TYPE_LABEL, "Replace this one ?");
+	if (label != NULL && *answers != '\0')
+	{
+		GtkWidget *question = gtk_widget_get_toplevel (label);
+		CHECK (gtk_window_get_modal (GTK_WINDOW (question)));
+		gchar key = *answers++;
+		gtk_dialog_response (GTK_DIALOG (question), (key == 'y') ? GTK_RESPONSE_YES
+			: (key == 'n') ? GTK_RESPONSE_NO : GTK_RESPONSE_DELETE_EVENT);
+		/* don't answer twice, this is called again before the wait is over */
+		gtk_widget_hide (question);
+	}
+	OPENBGL
+	return TRUE;
+}
+
+/* All occurrences are replaced once */
+static void check_replacing (void)
+{
+	enum { CASE = 1, WORDS = 2, BACK = 4, WRAP = 8 };
+	const struct { const gchar *text; gint cursor; const gchar *find, *replace; guint options; const gchar *answers, *result; } cases[] =
+	{
+		{"a b a b a", 0, "a", "x", 0, NULL, "x b x b x"},
+		{"a b a b a", 0, "a", "aa", WRAP, NULL, "aa b aa b aa"},
+		{"a b a b a", 2, "a", "ba", WRAP, NULL, "ba b ba b ba"},
+		{"a b a b a", 2, "a", "ab", 0, NULL, "a b ab b ab"},
+		{"a b a b a", 0, "a", "", WRAP, NULL, " b  b "},
+		{"a b a b a", 9, "a", "ba", BACK, NULL, "ba b ba b ba"},
+		{"a b a b a", 9, "a", "ba", BACK | WRAP, NULL, "ba b ba b ba"},
+		{"a b a b a", 6, "a", "ba", BACK, NULL, "ba b ba b a"},
+		{"a b a b a", 6, "a", "ab", BACK | WRAP, NULL, "ab b ab b ab"},
+		{"aaaa", 1, "aa", "a", WRAP, NULL, "aaa"},
+		{"aaaa", 3, "aa", "a", WRAP | BACK, NULL, "aaa"},
+		{"A a", 0, "a", "x", 0, NULL, "x x"},
+		{"A a", 0, "a", "x", CASE, NULL, "A x"},
+		{"foo foobar barfoo foo", 0, "foo", "x", WORDS, NULL, "x foobar barfoo x"},
+		{"foo foobar barfoo foo", 0, "foo", "x", WORDS | CASE, NULL, "x foobar barfoo x"},
+		{"foo foobar barfoo foo", 21, "foo", "x", WORDS | BACK, NULL, "x foobar barfoo x"},
+		{"\303\244 a\303\244\n\303\244", 0, "\303\244", "\346\227\245", 0, NULL, "\346\227\245 a\346\227\245\n\346\227\245"},
+		{"a a a a", 0, "a", "aa", WRAP, "yyyy", "aa aa aa aa"},
+		{"a a a a", 0, "a", "x", WRAP, "nyny", "a x a x"},
+		{"a a a a", 0, "a", "x", WRAP, "yc", "x a a a"},
+		{"a a a a", 7, "a", "x", BACK, "ynyn", "a x a x"},
+	};
+	guint i;
+	gchar *path = file ("replace");
+	guint timer = g_timeout_add (100, answer, NULL);
+	for (i = 0; i < G_N_ELEMENTS (cases); i++)
+	{
+		GtkTextIter iter;
+		answers = (cases[i].answers != NULL) ? cases[i].answers : "";
+		write_file ("replace", cases[i].text, -1);
+		CHECK (open_file (path));
+		gtk_text_buffer_get_iter_at_offset (BUFFER, &iter, cases[i].cursor);
+		gtk_text_buffer_place_cursor (BUFFER, &iter);
+		gtk_dialog_response (DIALOG, E2_RESPONSE_USER1);
+		set_option ("all", TRUE);
+		set_option ("confirm", cases[i].answers != NULL);
+		set_option ("match case", (cases[i].options & CASE) != 0);
+		set_option ("whole words", (cases[i].options & WORDS) != 0);
+		set_option ("backward", (cases[i].options & BACK) != 0);
+		set_option ("loop", (cases[i].options & WRAP) != 0);
+		GPtrArray *entries = g_ptr_array_new ();
+		collect_entries (GTK_WIDGET (DIALOG), entries);
+		CHECK (entries->len == 2);
+		gtk_entry_set_text (entries->pdata[0], cases[i].find);
+		gtk_entry_set_text (entries->pdata[1], cases[i].replace);
+		g_ptr_array_free (entries, TRUE);
+		gtk_dialog_response (DIALOG, E2_RESPONSE_FIND);
+		CHECK (gtk_text_buffer_get_has_selection (BUFFER));
+		gtk_dialog_response (DIALOG, E2_RESPONSE_USER1);
+		CHECK (*answers == '\0');
+		gchar *text = get_text ();
+		if (strcmp (text, cases[i].result))
+		{
+			g_printerr ("case %u: \"%s\" instead of \"%s\"\n", i, text, cases[i].result);
+			CHECK (!"replaced correctly");
+		}
+		g_free (text);
+		if (cases[i].answers == NULL)
+		{
+			UNDO;
+			CHECK_TEXT (cases[i].text, FALSE);
+			REDO;
+		}
+		save ();
+		close_editor ();
+	}
+	g_source_remove (timer);
+	g_free (path);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -506,6 +622,7 @@ static const struct
 	{"binary data", check_binary},
 	{"timers", check_timers},
 	{"undone changes", check_undo},
+	{"replacing", check_replacing},
 };
 
 static gboolean tick (gpointer data)

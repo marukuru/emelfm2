@@ -87,8 +87,11 @@ static void _e2_view_dialog_buffer_changed_cb (GtkTextBuffer *textbuffer,
 */
 void e2_view_dialog_init_hilites (E2_ViewDialogRuntime *rt)
 {
-	gtk_text_buffer_create_tag (rt->textbuffer, "matched", "background",
-		e2_option_str_get ("color-highlight"), NULL);
+	//an output tab may have been edited before
+	if (gtk_text_tag_table_lookup (gtk_text_buffer_get_tag_table (rt->textbuffer),
+			"matched") == NULL)
+		gtk_text_buffer_create_tag (rt->textbuffer, "matched", "background",
+			e2_option_str_get ("color-highlight"), NULL);
 	rt->is_lit = FALSE;
 }
 /**
@@ -218,7 +221,7 @@ void e2_view_dialog_update_combo (GtkWidget *combo)
 
 @return
 */
-static void _e2_view_dialog_attach_search_iters (GtkTextBuffer *buffer,
+void e2_view_dialog_attach_search_iters (GtkTextBuffer *buffer,
 	GtkTextIter *start, GtkTextIter *end)
 {
 	GtkTextMark *mark = gtk_text_buffer_get_mark (buffer, "e2-search-start");
@@ -239,7 +242,7 @@ static void _e2_view_dialog_attach_search_iters (GtkTextBuffer *buffer,
 
 @return
 */
-static void _e2_view_dialog_unattach_search_iters (GtkTextBuffer *buffer)
+void e2_view_dialog_unattach_search_iters (GtkTextBuffer *buffer)
 {
 	GtkTextMark *mark = gtk_text_buffer_get_mark (buffer, "e2-search-start");
 	if (mark != NULL)
@@ -260,7 +263,7 @@ static void _e2_view_dialog_unattach_search_iters (GtkTextBuffer *buffer)
 
 @return TRUE if a match was found
 */
-static gboolean _e2_view_dialog_dosearch (GtkTextIter *search_iter,
+gboolean e2_view_dialog_find_match (GtkTextIter *search_iter,
 	GtkTextIter *start, GtkTextIter *end, const gchar *find, gboolean incremental,
 	E2_ViewDialogRuntime *rt)
 {
@@ -269,17 +272,25 @@ static gboolean _e2_view_dialog_dosearch (GtkTextIter *search_iter,
 		flags |= E2_SEARCH_CASE_INSENSITIVE;
 	if (rt->whole_words)
 		flags |= E2_SEARCH_WHOLE_WORD;
-	if (rt->search_backward)
+	GtkTextIter next = *search_iter;
+	//try for incremental match of a current string in same place
+	//FIXME find a more elegant way of doing this
+	if (rt->search_backward && incremental && !gtk_text_iter_forward_line (&next))
+		next = *search_iter;	//revert after failure
+	while ((rt->search_backward) ?
+		e2_iter_backward_search (&next, find, flags, start, end, NULL):
+		e2_iter_forward_search (&next, find, flags, start, end, NULL))
 	{
-		//try for incremental match of a current string in same place
-		//FIXME find a more elegant way of doing this
-		GtkTextIter next = *search_iter;
-		if (incremental && !gtk_text_iter_forward_line (&next))
-			next = *search_iter;	//revert after failure
-		return (e2_iter_backward_search (&next, find, flags, start, end, NULL));
+		//as we only check for word-starts in the search func, ensure end is ok if
+		//relevant, but not while the user is still typing the word
+		if (!rt->whole_words || incremental || gtk_text_iter_ends_word (end))
+			return TRUE;
+		next = (rt->search_backward) ? *end : *start;
+		if (!((rt->search_backward) ? gtk_text_iter_backward_char (&next):
+			gtk_text_iter_forward_char (&next)))
+			break;
 	}
-	else
-		return (e2_iter_forward_search (search_iter, find, flags, start, end, NULL));
+	return FALSE;
 }
 /**
 @brief try to find string and update GUI accordingly
@@ -338,7 +349,7 @@ gboolean e2_view_dialog_search (gboolean first, gboolean incremental,
 	GtkTextMark *mark = NULL;
 	if (first)
 	{	//searching starts from cursor, so move that
-		_e2_view_dialog_unattach_search_iters (buffer);	//(re)start searching
+		e2_view_dialog_unattach_search_iters (buffer);	//(re)start searching
 		if (rt->search_backward)
 			gtk_text_buffer_get_end_iter (buffer, &iter);
 		else
@@ -382,23 +393,23 @@ gboolean e2_view_dialog_search (gboolean first, gboolean incremental,
 
 	// search for the string
 	GtkTextIter start, end;
-	gboolean found = _e2_view_dialog_dosearch (search_iter, &start, &end, find,
+	gboolean found = e2_view_dialog_find_match (search_iter, &start, &end, find,
 		incremental, rt);
 
 	if (!found && rt->search_wrap)
 	{
-		_e2_view_dialog_unattach_search_iters (buffer);
+		e2_view_dialog_unattach_search_iters (buffer);
 		if (rt->search_backward)
 			gtk_text_buffer_get_end_iter (buffer, &iter);
 		else
 			gtk_text_buffer_get_start_iter (buffer, &iter);
-		found = _e2_view_dialog_dosearch (&iter, &start, &end, find, incremental, rt);
+		found = e2_view_dialog_find_match (&iter, &start, &end, find, incremental, rt);
 	}
 	if (found)
 	{
 		gtk_widget_hide (rt->info_label);
 		gtk_text_buffer_select_range (buffer, &start, &end);	//always show where we are now
-		_e2_view_dialog_attach_search_iters (buffer, &start, &end);
+		e2_view_dialog_attach_search_iters (buffer, &start, &end);
 		//scroll found position into window, if not there already
 		GdkRectangle visible_rect;	//, iter_rect;
 		gtk_text_view_get_visible_rect (GTK_TEXT_VIEW (rt->textview), &visible_rect);
@@ -1640,7 +1651,7 @@ static void _e2_view_dialog_refresh (E2_ViewDialogRuntime *rt)
 #ifdef E2_MARK_FINDS
 	e2_view_dialog_clear_hilites (rt);
 #endif
-	_e2_view_dialog_unattach_search_iters (rt->textbuffer);
+	e2_view_dialog_unattach_search_iters (rt->textbuffer);
 	gtk_widget_hide (rt->info_label);
 	if (_e2_view_dialog_opens_at_end (rt))
 		_e2_view_dialog_scroll_to_end (rt);

@@ -734,6 +734,138 @@ static void _e2_edit_dialog_find_cb (GtkWidget *menuitem,
 	NEEDOPENBGL
 }
 /**
+@brief replace text by @a replace, as one change
+
+@param start iter for start of the replaced text
+@param end iter for end of the replaced text
+@param replace the new text
+@param rt runtime struct to work on
+
+@return
+*/
+static void _e2_edit_dialog_replace_text (GtkTextIter *start, GtkTextIter *end,
+	const gchar *replace, E2_ViewDialogRuntime *rt)
+{
+	gtk_text_buffer_begin_user_action (rt->textbuffer);
+	gtk_text_buffer_delete_interactive (rt->textbuffer, start, end, TRUE);
+	if (*replace != '\0')
+		gtk_text_buffer_insert_interactive (rt->textbuffer, start, replace, -1, TRUE);
+	gtk_text_buffer_end_user_action (rt->textbuffer);
+	//go on after the new text, it may contain the replaced one
+	if (rt->search_backward)
+		gtk_text_iter_backward_chars (start, g_utf8_strlen (replace, -1));
+	gtk_text_buffer_place_cursor (rt->textbuffer, start);
+	e2_view_dialog_attach_search_iters (rt->textbuffer, start, start);
+}
+/**
+@brief replace the current match and all others, each of them once
+
+Assumes BGL closed
+@param find the text to search for
+@param replace the new text
+@param rt runtime struct to work on
+
+@return
+*/
+static void _e2_edit_dialog_replace_all (const gchar *find, const gchar *replace,
+	E2_ViewDialogRuntime *rt)
+{
+	GtkTextBuffer *buffer = rt->textbuffer;
+	GtkTextIter next, start, end;
+	GtkWidget *dialog = NULL;
+	gboolean wrapped = FALSE;
+	gboolean backward = rt->search_backward;	//not changeable while this is running
+
+	if (*find == '\0')
+		return;
+	gtk_text_buffer_get_selection_bounds (buffer, &start, &end);
+	next = (backward) ? end : start;
+	//the search ends where it began, new text is always inserted beyond that
+	GtkTextMark *origin = gtk_text_buffer_create_mark (buffer, NULL, &next, !backward);
+	GtkTextMark *mark1 = gtk_text_buffer_create_mark (buffer, NULL, &next, FALSE);
+	GtkTextMark *mark2 = gtk_text_buffer_create_mark (buffer, NULL, &next, FALSE);
+
+#ifdef E2_MARK_FINDS
+	e2_view_dialog_clear_hilites (rt);
+#endif
+	if (confirm_before)
+	{
+		dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, DUMMY_RESPONSE_CB, NULL, _("Replace this one ?"));
+		e2_dialog_add_defined_button (dialog, &E2_BUTTON_CANCEL);
+		e2_dialog_set_negative_response (dialog, E2_BUTTON_CANCEL.response);
+
+		E2_Button local_btn;
+		e2_button_derive (&local_btn, &E2_BUTTON_NO, BTN_NO_KEEP);
+		e2_dialog_add_defined_button (dialog, &local_btn);
+
+		e2_button_derive (&local_btn, &E2_BUTTON_YES, BTN_YES_DELETE);
+		e2_dialog_add_defined_button (dialog, &local_btn);
+
+		e2_dialog_setup (dialog, rt->dialog);
+		//the text and the dialog must exist until all is done
+		gtk_window_set_modal (GTK_WINDOW (dialog), TRUE);
+	}
+	else
+		gtk_text_buffer_begin_user_action (buffer);	//undo all at once
+
+	while (TRUE)
+	{
+		if (!e2_view_dialog_find_match (&next, &start, &end, find, FALSE, rt))
+		{
+			if (wrapped || !rt->search_wrap)
+				break;
+			wrapped = TRUE;
+			if (backward)
+				gtk_text_buffer_get_end_iter (buffer, &next);
+			else
+				gtk_text_buffer_get_start_iter (buffer, &next);
+			continue;
+		}
+		if (wrapped)
+		{
+			gtk_text_buffer_get_iter_at_mark (buffer, &next, origin);
+			if ((backward) ? gtk_text_iter_compare (&start, &next) < 0 :
+				gtk_text_iter_compare (&end, &next) > 0)
+				break;
+		}
+		if (dialog != NULL)
+		{
+			gtk_text_buffer_select_range (buffer, &start, &end);
+			gtk_text_buffer_move_mark (buffer, mark1, &start);
+			gtk_text_buffer_move_mark (buffer, mark2, &end);
+			gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview), mark1,
+				0.05, FALSE, 0, 0);
+			if (!e2_tray_defer_dialog (dialog, TRUE, FALSE))
+				gtk_widget_show (dialog);
+			DialogButtons choice = e2_dialog_wait (dialog, TRUE, TRUE, TRUE, TRUE);
+			gtk_widget_hide (dialog);
+			//an edited output tab may have got more text
+			gtk_text_buffer_get_iter_at_mark (buffer, &start, mark1);
+			gtk_text_buffer_get_iter_at_mark (buffer, &end, mark2);
+			if (choice == CANCEL)	//not this one
+			{
+				next = (backward) ? start : end;
+				continue;
+			}
+			else if (choice != OK)
+				break;
+		}
+		_e2_edit_dialog_replace_text (&start, &end, replace, rt);
+		next = start;
+	}
+
+	if (dialog != NULL)
+		gtk_widget_destroy (dialog);
+	else
+		gtk_text_buffer_end_user_action (buffer);
+	gtk_text_view_scroll_to_mark (GTK_TEXT_VIEW (rt->textview),
+		gtk_text_buffer_get_insert (buffer), 0.05, FALSE, 0, 0);
+	gtk_text_buffer_delete_mark (buffer, origin);
+	gtk_text_buffer_delete_mark (buffer, mark1);
+	gtk_text_buffer_delete_mark (buffer, mark2);
+	e2_view_dialog_unattach_search_iters (buffer);
+}
+/**
 @brief perform replacement
 Assumes BGL closed
 @param menuitem UNUSED the selected widget, or NULL
@@ -775,59 +907,28 @@ static void _e2_edit_dialog_replace_cb (GtkWidget *menuitem,
 #else
  			GTK_BIN (rt->combo2)->child;
 #endif
-		const gchar *replace = gtk_entry_get_text (GTK_ENTRY (entry));
+		//the entry may be changed while a question is shown
+		gchar *replace = g_strdup (gtk_entry_get_text (GTK_ENTRY (entry)));
 		//do replacement(s)
 		if (replace_all)
 		{
-			//ignore compiler warning about unitialized usage
-			GtkWidget *dialog = NULL;	//assignment for complier-warning prevention only
-			DialogButtons choice;
-			if (confirm_before)
-			{
-				dialog = e2_dialog_create (_("confirm"), STOCK_NAME_DIALOG_QUESTION, DUMMY_RESPONSE_CB, NULL, _("Replace this one ?"));
-				e2_dialog_add_defined_button (dialog, &E2_BUTTON_CANCEL);
-
-				E2_Button local_btn;
-				e2_button_derive (&local_btn, &E2_BUTTON_NO, BTN_NO_KEEP);
-				e2_dialog_add_defined_button (dialog, &local_btn);
-
-				e2_button_derive (&local_btn, &E2_BUTTON_YES, BTN_YES_DELETE);
-				e2_dialog_add_defined_button (dialog, &local_btn);
-
-				e2_dialog_setup (dialog, rt->dialog);
-			}
-			choice = NO_TO_ALL;	//default in case of abort
-			while (e2_view_dialog_search (FALSE, FALSE, rt))
-			{
-				if (confirm_before)
-				{
-					if (!e2_tray_defer_dialog (dialog, TRUE, FALSE))
-						gtk_widget_show (dialog);
-					choice = e2_dialog_wait (dialog, TRUE, TRUE, FALSE, TRUE);
-					if (GTK_IS_DIALOG (dialog)) //not explicitly closed by the user
-						gtk_widget_hide (dialog);
-					if (choice == CANCEL)
-						continue;
-					else if (choice == NO_TO_ALL)
-						break;
-				}
-				gtk_text_buffer_delete_selection (rt->textbuffer, TRUE, TRUE);
-				if (*replace != '\0')
-					gtk_text_buffer_insert_interactive_at_cursor (rt->textbuffer,
-						replace, -1, TRUE);
-			}
-			if (confirm_before && GTK_IS_DIALOG (dialog)) //not explicitly closed by the user
-				gtk_widget_destroy (dialog);
+			entry =
+#ifdef USE_GTK2_14
+				gtk_bin_get_child (GTK_BIN (rt->combo));
+#else
+				GTK_BIN (rt->combo)->child;
+#endif
+			gchar *find = g_strdup (gtk_entry_get_text (GTK_ENTRY (entry)));
+			_e2_edit_dialog_replace_all (find, replace, rt);
+			g_free (find);
 		}
-		else if (gtk_text_buffer_get_selection_bounds (rt->textbuffer, &start, &end))
+		else
 		{
-			gtk_text_buffer_delete_selection (rt->textbuffer, TRUE, TRUE);
-			if (*replace != '\0')
-				gtk_text_buffer_insert_interactive_at_cursor (rt->textbuffer,
-					replace, -1, TRUE);
+			_e2_edit_dialog_replace_text (&start, &end, replace, rt);
 			if (do_next)
 				e2_view_dialog_search (FALSE, FALSE, rt);
 		}
+		g_free (replace);
 	}
 	else	//first time, make the search panel visible
 	{
