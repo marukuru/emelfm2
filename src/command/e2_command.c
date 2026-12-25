@@ -3237,39 +3237,20 @@ error:
 	return FALSE;
 }
 
-  /****************/
- /**** public ****/
-/****************/
-
 /**
-@brief run command @a command after interpreting its contents, and with CWD @a workdir
-
-@a command may be a single command or a series joined by ';' (any ';' inside
-single- or double-parentheses is ignored).
-Normally, commands are run with CWD set to curr_view->dir. Here, we borrow that
-string temporarily.
-The change of CWD will probably not persist for the duration of command execution
-if the command is asynchronous.
-Downstream expects BGL closed.
-
-@param command allocated UTF-8 string containing the command(s)
-@param workdir UTF-8 path string, maybe with trailer, to use as (native) CWD
- when running @a command, NULL for curr_view->dir
-@param range flags for the scope of the command (may be over-ridden, for actions)
-@param from pointer to widget where @a command was initiated, used for any action in @a command
-#ifdef E2_COMMANDQ
-? TRUE if ?
-#endif
+@brief run the command(s) in @a command, see e2_command_run_at()
+@param command allocated UTF-8 string containing the command(s), will be modified
+@param workdir UTF-8 path string, or NULL
+@param range flags for the scope of the command
+@param from pointer to widget where @a command was initiated
 
 @return integer return code from last command executed, 0 = success, > 0 on error
 */
-gint e2_command_run_at (gchar *command, const gchar *workdir, E2_CommandRange range,
-	gpointer from)
+static gint _e2_command_run_text (gchar *command, const gchar *workdir,
+	E2_CommandRange range, gpointer from)
 {
 //E2_VFSTMP workdir probably needs to become a VPATH*
 	//CHECKME should these variables be volatilized for threaded usage ?
-	if ((command == NULL) || (*command == '\0'))
-		return 1;
 	g_strchug (command);	//command arg may be a path with intended trailing whitespace
 	if (*command == '\0')
 		return 1;
@@ -3362,6 +3343,43 @@ gint e2_command_run_at (gchar *command, const gchar *workdir, E2_CommandRange ra
 	result = _e2_command_run_single (s, workdir, range, from);
 	if (retval == 0) retval = result;
 	return retval;
+}
+
+  /****************/
+ /**** public ****/
+/****************/
+
+/**
+@brief run command @a command after interpreting its contents, and with CWD @a workdir
+
+@a command may be a single command or a series joined by ';' (any ';' inside
+single- or double-parentheses is ignored).
+Normally, commands are run with CWD set to curr_view->dir. Here, we borrow that
+string temporarily.
+The change of CWD will probably not persist for the duration of command execution
+if the command is asynchronous.
+Downstream expects BGL closed.
+
+@param command UTF-8 string containing the command(s), it is not modified
+@param workdir UTF-8 path string, maybe with trailer, to use as (native) CWD
+ when running @a command, NULL for curr_view->dir
+@param range flags for the scope of the command (may be over-ridden, for actions)
+@param from pointer to widget where @a command was initiated, used for any action in @a command
+#ifdef E2_COMMANDQ
+? TRUE if ?
+#endif
+
+@return integer return code from last command executed, 0 = success, > 0 on error
+*/
+gint e2_command_run_at (const gchar *command, const gchar *workdir, E2_CommandRange range,
+	gpointer from)
+{
+	if (command == NULL)
+		return 1;
+	gchar *text = g_strdup (command);
+	gint result = _e2_command_run_text (text, workdir, range, from);
+	g_free (text);
+	return result;
 }
 /* *
 NOW a #define

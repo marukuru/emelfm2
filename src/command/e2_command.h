@@ -76,7 +76,7 @@ void e2_command_block_childsignal (void);
 void e2_command_unblock_childsignal (void);
 gboolean e2_command_clear_pending (gpointer from, E2_ActionRuntime *art);
 gboolean e2_command_find_process (guint pid);
-gint e2_command_run_at (gchar *command, const gchar *workdir,
+gint e2_command_run_at (const gchar *command, const gchar *workdir,
 	E2_CommandRange range, gpointer from);
 //gint e2_command_run (gchar *command, E2_CommandRange range);
 #define e2_command_run(c,r,f) e2_command_run_at(c,NULL,r,f)

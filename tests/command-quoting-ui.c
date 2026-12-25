@@ -74,6 +74,9 @@ static gboolean tick (gpointer unused)
 	g_free (next);
 	if (!more)
 	{
+		/* The commands aren't modified, they may be used again. */
+		static const gchar joined[] = " output.clear ; !output.clear & ; output.clear &";
+		g_assert_cmpint (e2_command_run ((gchar *) joined, E2_COMMAND_RANGE_DEFAULT, app.main_window), ==, 0);
 		gchar *done = g_build_filename (root, "passed", NULL);
 		g_assert_true (g_file_set_contents (done, "passed", -1, NULL));
 		g_free (done);
