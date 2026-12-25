@@ -32,6 +32,9 @@ def run(case, menu_style='false'):
         '-s', 'command-line-menu-style='+menu_style],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
     log = result.stdout.decode(errors='replace')
+    # GTK 3 complains about menus which aren't opened by an event, as in this test.
+    log = '\n'.join(line for line in log.splitlines()
+        if 'no trigger event for menu popup' not in line)
     assert result.returncode == 0 and 'CRITICAL' not in log and 'WARNING' not in log, log
     assert 'command-line completion and Escape navigation toggle passed' in log, log
     print(case, 'passed')
