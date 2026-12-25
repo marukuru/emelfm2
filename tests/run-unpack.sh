@@ -13,7 +13,7 @@ ${CC:-cc} -shared -fPIC -Wno-deprecated-declarations -fcommon -D_FILE_OFFSET_BIT
 export E2_UNPACK_TEST="$test_dir"
 LC_ALL=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1 GIO_MODULE_DIR="$test_dir" GSETTINGS_BACKEND=memory \
     SHELL=/bin/sh dbus-run-session -- xvfb-run -a python3 - <<'PY'
-import os, pathlib, subprocess
+import os, pathlib, shutil, subprocess
 root = pathlib.Path(os.environ['E2_UNPACK_TEST'])
 name = 'a%d $HOME;touch injected; $(touch injected)'
 work = root/'work'
@@ -37,12 +37,18 @@ for base in (name, 'incomplete'):
     run('tar', '-cf', 'x.tar', 'file.txt')
     run('7za', 'a', archive + '.tar.7z', 'x.tar')
 # A package, with something in it whose name is dangerous for the later steps.
-run('tar', '-czf', '../control.tar.gz', 'control.txt', cwd=work/'control')
+control = 'control.tar.gz'
+run('tar', '-czf', '../' + control, 'control.txt', cwd=work/'control')
+if shutil.which('zstd') is not None:
+    # like in the packages of newer versions of Ubuntu
+    run('tar', '-cf', '../control.tar', 'control.txt', cwd=work/'control')
+    run('zstd', '-q', '--rm', 'control.tar')
+    control = 'control.tar.zst'
 run('tar', '-cJf', '../data.tar.xz', 'data.txt', cwd=work/'data')
 (work/name).write_text('special\n')
 run('gzip', name)
 (work/'debian-binary').write_text('2.0\n')
-run('ar', 'qc', str(one/(name + '.deb')), 'debian-binary', 'control.tar.gz', 'data.tar.xz', name + '.gz')
+run('ar', 'qc', str(one/(name + '.deb')), 'debian-binary', control, 'data.tar.xz', name + '.gz')
 # Overwrite freed memory, to detect use of that also in the libraries.
 env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), G_SLICE='always-malloc', MALLOC_PERTURB_='165',
     HOME=str(root/'home'), TMPDIR=str(root/'tmp'), E2_UNPACK_NAME=name, E2_PLUGINS_DIR=os.path.abspath('objs/plugins'))

@@ -301,6 +301,7 @@ static void _e2p_unpack_decompress (gpointer from, const gchar *workdir)
 	_e2p_unpack_decompress_helper (".bz2", "|bzip2 -d %1$s", from, workdir);
 	_e2p_unpack_decompress_helper (".lzma", "|lzma -d %1$s", from, workdir);
 	_e2p_unpack_decompress_helper (".xz", "|xz -d %1$s", from, workdir);
+	_e2p_unpack_decompress_helper (".zst", "|zstd -dq --rm %1$s", from, workdir);
 	//process all tar's, perhaps created by prior call to helper
 	_e2p_unpack_decompress_helper (".tar", "tar -xpf %1$s && rm -f %1$s", from, workdir);
 }
