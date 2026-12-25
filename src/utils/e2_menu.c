@@ -1525,8 +1525,9 @@ static void _e2_menu_fill_desktop_mime (GtkWidget *menu, GKeyFile *key_file)
 		gchar *sep = strchr (command, '%');
 		if (sep != NULL)
 		{
-			*sep = '\0';
-			while (*--sep == ' ') *sep = '\0';
+			do
+				*sep = '\0';
+			while (sep > command && *--sep == ' ');
 		}
 		gchar *label = g_key_file_get_string (key_file, "Desktop Entry", "Name", NULL);
 		if (label == NULL)
