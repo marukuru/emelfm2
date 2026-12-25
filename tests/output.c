@@ -178,6 +178,47 @@ static void check_lines (void)
 	g_free (text);
 }
 
+/* The item which includes the character at the | in TEXT */
+static void item (const gchar *text, const gchar *expected)
+{
+	GtkTextBuffer *buffer = app.tab.buffer;
+	gchar **parts = g_strsplit (text, "|", 2);
+	gchar *joined = g_strconcat (parts[0], parts[1], NULL);
+	GtkTextIter iter;
+	gtk_text_buffer_set_text (buffer, joined, -1);
+	gtk_text_buffer_get_iter_at_offset (buffer, &iter, g_utf8_strlen (parts[0], -1));
+	gtk_text_buffer_place_cursor (buffer, &iter);
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	gchar *found = e2_output_get_active_text (TRUE);
+	if (g_strcmp0 (found, expected))
+	{
+		g_printerr ("%s: '%s' instead of '%s'\n", text, found, expected);
+		failures++;
+	}
+	g_free (found);
+	g_free (joined);
+	g_strfreev (parts);
+}
+
+static void check_items (void)
+{
+	item ("one tw|o three", "two");
+	item ("|one two", "one");
+	item ("see /tmp/a|-b.c for", "/tmp/a-b.c");
+	item ("cd | /tmp", NULL);
+	item ("cd |/ or others", "/");
+	item ("a |- b", "-");
+	item ("a \342\202\254/\304\261|x\342\202\254b/ b", "\342\202\254/\304\261x\342\202\254b/");
+	item ("say |'...' now", "...");
+	item ("last |/tmp/", "/tmp/");
+	item ("say |\"", NULL);
+	e2_option_set_from_string ("output-select-separators", (gchar *) ":=");
+	item ("file.c|:12: error", "file.c");
+	item ("fil|e.c:12: error", "file.c");
+	item ("name=|value: x", "value");
+}
+
 static const struct
 {
 	const gchar *name;
@@ -188,6 +229,7 @@ static const struct
 	{"sequences", check_sequences},
 	{"returns", check_returns},
 	{"lines", check_lines},
+	{"items", check_items},
 };
 
 static gboolean tick (gpointer data)

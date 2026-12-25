@@ -1227,7 +1227,9 @@ static void _e2_output_populate_filetype_menu (GtkWidget *menu, gchar *item)
 	E2_ERR_DECLARE
 
 	gchar *usepath = e2_utils_translate_relative_path (curr_view->dir, item);
-	*(usepath + strlen(usepath) - sizeof(gchar)) = '\0'; //stat() hates trailing separator
+	gsize len = strlen (usepath);
+	if (len > 1)
+		*(usepath + len - sizeof(gchar)) = '\0'; //stat() hates trailing separator
 	gchar *local = F_FILENAME_TO_LOCALE (usepath);
 #ifdef E2_VFS
 # ifdef E2_VFSTMP
@@ -1341,7 +1343,9 @@ static gboolean _e2_output_open_text (gchar *item, gboolean run)
 	gchar *usepath, *local;
 
 	usepath = e2_utils_translate_relative_path (curr_view->dir, item);
-	*(usepath + strlen(usepath) - sizeof(gchar)) = '\0'; //stat() hates trailing separator
+	gsize len = strlen (usepath);
+	if (len > 1)
+		*(usepath + len - sizeof(gchar)) = '\0'; //stat() hates trailing separator
 	local = F_FILENAME_TO_LOCALE (usepath);
 
 	//make sure the text means something
@@ -1482,30 +1486,21 @@ static gchar *_e2_output_get_item_at_pointer (gint x, gint y,
 		c = gtk_text_iter_get_char (&iter);
 		quoted = (c == (gunichar) '"' || c == (gunichar) '\'');
 		if (quoted)
-		{
-			if (!gtk_text_iter_forward_char (&iter))
-				return NULL;
-		}
+			gtk_text_iter_forward_char (&iter);
 		start = iter;
-		while (gtk_text_iter_forward_word_end (&iter))
+		while (!gtk_text_iter_is_end (&iter))
 		{
-nextchar:
 			d = gtk_text_iter_get_char (&iter);
-			if (quoted && d == c)
+			if ((quoted && d == c)
+				|| g_unichar_isspace (d)
+				|| (sepcount > 0 && _e2_output_unistrchr (bounds, sepcount, d) != NULL))
 				break;
-			else if (g_unichar_isspace (d))
-				break;
-			else if (sepcount > 0 && _e2_output_unistrchr (bounds, sepcount, d) != NULL)
-				break;
-			else if (ispunct ((guchar) d))
-			{
-				if (gtk_text_iter_forward_char (&iter))
-					goto nextchar;
-				break;
-			}
+			gtk_text_iter_forward_char (&iter);
 		}
 		g_free (bounds);
 		end = iter;
+		if (gtk_text_iter_equal (&start, &end))
+			return NULL;
 
 		if (select)
 			gtk_text_buffer_select_range (rt->buffer, &start, &end);
