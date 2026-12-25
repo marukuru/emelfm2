@@ -1144,6 +1144,21 @@ static gchar *_e2p_find_get_content_regex (const gchar *text)
 	return g_string_free (regex, FALSE);
 }
 /**
+@brief get the number of a user or group from its text
+
+@param text the text, without surrounding whitespace
+@param id store for the number
+
+@return TRUE if @a text is such a number
+*/
+static gboolean _e2p_find_get_id (const gchar *text, guint32 *id)
+{
+	gchar *end;
+	guint64 value = g_ascii_strtoull (text, &end, 10);
+	*id = (guint32) value;
+	return (g_ascii_isdigit (*text) && *end == '\0' && value <= G_MAXUINT32);
+}
+/**
 @brief populate find parameters in @a data with settings from dialog represented by @a rt
 
 @param data ptr to search parameters
@@ -1310,90 +1325,63 @@ static void _e2p_find_get_match_data (findtargets *data, E2_FindDialogRuntime *r
 	_e2p_find_get_time_condition (&data->ctim, CTIME_LT_P, &rt->ctime,
 		rt->crel_entry, rt->crel_combo);
 	//USER
-	if (_e2p_find_get_flag (UID_ANY_P))
-	{
-		data->usertarget = 0;
-		data->userop = ISNA;
-	}
-	else if (_e2p_find_get_flag (UID_LOGIN_P))	//, rt))
-	{
-		data->usertarget = getuid ();
-		data->userop = ISEQ;
-	}
+	if (_e2p_find_get_flag (UID_NONE_P))	//, rt))
+		data->userop = ISLT;	//special use of this
 	else if (_e2p_find_get_flag (UID_SPECIFIC_P))	//, rt))
 	{
-		tmp = gtk_entry_get_text (GTK_ENTRY (rt->user_entry));
-		if (*tmp != '\0')
+		if (_e2p_find_get_flag (UID_LOGIN_P))	//, rt))
 		{
-			struct passwd *pwptr;
-			tmp2 = e2_utf8_to_locale (tmp);	//, rt))
-			//errno = 0;
-			pwptr = getpwnam (tmp2);
+			data->usertarget = getuid ();
+			data->userop = ISEQ;
+		}
+		else
+		{
+			tmp = gtk_entry_get_text (GTK_ENTRY (rt->user_entry));
+			tmp2 = g_strstrip (e2_utf8_to_locale (tmp));
+			struct passwd *pwptr = getpwnam (tmp2);
+			guint32 id;
 			if (pwptr != NULL)
 			{
 				data->usertarget = pwptr->pw_uid;
 				data->userop = ISEQ;
 			}
-			else
+			else if (_e2p_find_get_id (tmp2, &id))
 			{
-				//FIXME warn user
-				data->usertarget = 0;
-				data->userop = ISNA;
+				data->usertarget = (uid_t) id;
+				data->userop = ISEQ;
 			}
+			//FIXME else warn user
 			g_free (tmp2);
+		}
+	}
+	//GROUP
+	if (_e2p_find_get_flag (GID_NONE_P))	//, rt))
+		data->groupop = ISLT;	//special use of this
+	else if (_e2p_find_get_flag (GID_SPECIFIC_P))	//, rt))
+	{
+		if (_e2p_find_get_flag (GID_LOGIN_P))	//, rt))
+		{
+			data->grouptarget = getgid ();
+			data->groupop = ISEQ;
 		}
 		else
 		{
-			data->usertarget = 0;
-			data->userop = ISNA;
-		}
-	}
-	else if (_e2p_find_get_flag (UID_NONE_P))	//, rt))
-	{
-		data->usertarget = 0;
-		data->userop = ISLT;	//special use of this
-	}
-	//GROUP
-	if (_e2p_find_get_flag (GID_ANY_P))
-	{
-		data->grouptarget = 0;
-		data->groupop = ISNA;
-	}
-	else if (_e2p_find_get_flag (GID_LOGIN_P))	//, rt))
-	{
-		data->grouptarget = getgid ();
-		data->groupop = ISEQ;
-	}
-	else if (_e2p_find_get_flag (GID_SPECIFIC_P))	//, rt))
-	{
-		tmp = gtk_entry_get_text (GTK_ENTRY (rt->group_entry));
-		if (*tmp != '\0')
-		{
-			struct group *grptr;
-			tmp2 = e2_utf8_to_locale (tmp);	//, rt))
-			grptr = getgrnam (tmp2);
+			tmp = gtk_entry_get_text (GTK_ENTRY (rt->group_entry));
+			tmp2 = g_strstrip (e2_utf8_to_locale (tmp));
+			struct group *grptr = getgrnam (tmp2);
+			guint32 id;
 			if (grptr != NULL)
 			{
 				data->grouptarget = grptr->gr_gid;
 				data->groupop = ISEQ;
 			}
-			else
+			else if (_e2p_find_get_id (tmp2, &id))
 			{
-				data->grouptarget = 0;
-				data->groupop = ISNA;
+				data->grouptarget = (gid_t) id;
+				data->groupop = ISEQ;
 			}
 			g_free (tmp2);
 		}
-		else
-		{
-			data->grouptarget = 0;
-			data->groupop = ISNA;
-		}
-	}
-	else if (_e2p_find_get_flag (GID_NONE_P))	//, rt))
-	{
-		data->grouptarget = 0;
-		data->groupop = ISLT;	//special use of this
 	}
 	//SIZE
 	data->sizes = 0;
@@ -2272,6 +2260,7 @@ static void _e2p_find_toggle_cb (GtkToggleButton *button, gpointer flagnum)
 				gtk_widget_set_sensitive (find_rt->choose_group, TRUE);
 				gtk_widget_set_sensitive (find_rt->group_entry,
 					_e2p_find_get_flag (GID_NOT_LOGIN_P));	//, find_rt));
+				break;
 #ifdef TRACKERFIND
 			case TYPE_IS_P:
 				if (find_rt->service_combo != NULL && _e2p_find_get_flag (REGULAR_P))

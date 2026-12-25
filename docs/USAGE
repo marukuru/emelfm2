@@ -477,7 +477,7 @@ You may enter the size (in bytes, kilobytes or megabytes) of files to be matched
 These options allow you to find files according to their permissions (a.k.a "mode"). You can match against multiple permissions. The ones selected need not be the only ones that apply to matched files.
 
 [find by owner]
-These options allow matching files according to their owner and/or group. You can choose to match against the name/group of the logged-in user and/or another specified user or group, or to ignore the user/group. You can also match files without a known user or group by selecting the "Match unknown users" or "Match unknown groups" toggle buttons.
+These options allow matching files according to their owner and/or group. You can choose to match against the name/group of the logged-in user and/or another specified user or group, or to ignore the user/group. A number can be entered instead of a name. You can also match files without a known user or group by selecting "unregistered user" or "unregistered group".
 
 [find by type]
 These options allow you to find files according to their type. You can match against multiple types, "are" finds items with any of them, "are not" items with none of them. If no type is selected, items of all types including directories are found. When linked subdirectories are included in the search, a link is treated as a symbolic link and also as an item of the type which it points to.

@@ -504,6 +504,52 @@ static void check_sizes (void)
 	expect ("sizes", "1536");
 }
 
+static void check_permissions (void)
+{
+	static const Case cases[] =
+	{
+		{"type/regular|permission/are|permission/owner read|permission/group read", "", "440"},
+		{"type/regular|permission/owner execute", "", "4755|700"},
+		{"type/regular|permission/exclude|permission/group read|permission/owner execute", "", "600"},
+		{"type/regular|permission/setuid", "", "4755"},
+	};
+	run ("mkdir permissions; cd permissions; touch 600 440 700 4755; for i in *; do chmod $i $i; done");
+	RUN ("permissions", "permission", cases);
+}
+
+static void check_owners (void)
+{
+	gchar *id = g_strdup_printf ("%u", (guint) getuid ()), *group = g_strdup_printf ("%u", (guint) getgid ());
+	run ("mkdir owners; touch owners/1");
+	current = "current user";
+	prepare ("owners");
+	set_text ("name", 0, "?");
+	set_options ("owners/specific user id|owners/current user's uid");
+	expect ("owners", "1");
+	current = "unregistered user, after the current user was chosen";
+	set_options ("owners/unregistered user");
+	expect ("owners", "");
+	current = "root";
+	set_options ("owners/specific user id|owners/this user id");
+	set_text ("owners", 0, "root");
+	expect ("owners", (getuid () == 0) ? "1" : "");
+	current = "number of the user";
+	set_text ("owners", 0, id);
+	expect ("owners", "1");
+	current = "current group";
+	set_options ("owners/any user id|owners/specific group id|owners/current user's gid");
+	expect ("owners", "1");
+	current = "unregistered group, after the current group was chosen";
+	set_options ("owners/unregistered group");
+	expect ("owners", "");
+	current = "number of the group";
+	set_options ("owners/specific group id|owners/this group id");
+	set_text ("owners", 1, group);
+	expect ("owners", "1");
+	g_free (id);
+	g_free (group);
+}
+
 static void check_mimetypes (void)
 {
 	static const Case cases[] =
@@ -666,6 +712,8 @@ static const struct
 	{"types", check_types},
 	{"times", check_times},
 	{"sizes", check_sizes},
+	{"permissions", check_permissions},
+	{"owners", check_owners},
 	{"mimetypes", check_mimetypes},
 	{"places", check_places},
 	{"remembered", check_remembered},
