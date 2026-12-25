@@ -56,6 +56,7 @@ tests/run-cache.sh
 tests/run-dialogs.sh
 tests/run-styles.sh
 tests/run-plugins.sh
+tests/run-unpack.sh
 tests/run-config-files.sh
 tests/run-quick-search.sh
 tests/run-viewer-text.sh

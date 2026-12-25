@@ -26,6 +26,7 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 #include <string.h>
 #include <glob.h>
 #include "e2_plugins.h"
+#include "e2_command_quoting.h"
 #include "e2_dialog.h"
 #include "e2_task.h"
 #include "e2_filestore.h"
@@ -242,7 +243,8 @@ static E2_UnPackType _e2p_unpack_match_type (VPATH *localpath)
 Tarballs need to be handled by 2 calls here.
 
 @param ext compressed file extension ".gz" ... ".xz", ".tar" or ""
-@param handler command to be run to process each individual item matching @a ext
+@param handler command to be run to process each individual item matching @a ext,
+ a format with %1$s for the quoted path of the item
 @param from the button, menu item etc which was activated to initiate this action
 @param localpath localised path string of temporary workdir containing
  now-unpacked but still-compressed items (if any) to be processed
@@ -268,7 +270,12 @@ static gint _e2p_unpack_decompress_helper (const gchar *ext, const gchar *handle
 		CLOSEBGL
 		for (i = 0; i < matches.gl_pathc; i++)
 		{
-			gchar *cmd = g_strdup_printf (handler, matches.gl_pathv[i]);
+			//the names come from the archive, there might be anything in them
+			gchar *utf = F_FILENAME_FROM_LOCALE (matches.gl_pathv[i]);
+			gchar *qp = e2_command_quote_name (utf, '\0');
+			gchar *cmd = g_strdup_printf (handler, qp);
+			F_FREE (utf, matches.gl_pathv[i]);
+			g_free (qp);
 			retval = e2_command_run_at (cmd, localpath, E2_COMMAND_RANGE_DEFAULT,
 				from
 #ifdef E2_COMMANDQ
@@ -311,16 +318,16 @@ static gint _e2p_unpack_decompress (gpointer from, const gchar *localpath)
 #endif
 	//cuz decompressions may be in series, the first ones block till done
 	//process all gz's
-	if (_e2p_unpack_decompress_helper (".gz", "|gzip -d %s", from, localpath) == 0)
+	if (_e2p_unpack_decompress_helper (".gz", "|gzip -d %1$s", from, localpath) == 0)
 		retval = 1;
 	//process all bz2's
-	if (_e2p_unpack_decompress_helper (".bz2", "|bzip2 -d %s", from, localpath) == 0)
+	if (_e2p_unpack_decompress_helper (".bz2", "|bzip2 -d %1$s", from, localpath) == 0)
 		retval = 2;
 	//process all lzma's
-	if (_e2p_unpack_decompress_helper (".lzma", "|lzma -d %s", from, localpath) == 0)
+	if (_e2p_unpack_decompress_helper (".lzma", "|lzma -d %1$s", from, localpath) == 0)
 		retval = 3;
 	//process all xz's
-	if (_e2p_unpack_decompress_helper (".xz", "|xz -d %s", from, localpath) == 0)
+	if (_e2p_unpack_decompress_helper (".xz", "|xz -d %1$s", from, localpath) == 0)
 		retval = 4;
 	//prior unpack may be incomplete
 	if (retval != -1)
@@ -328,19 +335,9 @@ static gint _e2p_unpack_decompress (gpointer from, const gchar *localpath)
 		WAIT_FOR_EVENTS_UNLOCKED_SLOWLY
 	}
 	//process all tar's, perhaps created by prior call to helper
-	if (_e2p_unpack_decompress_helper (".tar",
-		"TARFILE=%s;tar -xpf $TARFILE && rm -f $TARFILE", from,	localpath) == 0
-		&& retval == -1)
+	if (_e2p_unpack_decompress_helper (".tar", "tar -xpf %1$s && rm -f %1$s",
+		from, localpath) == 0 && retval == -1)
 			retval = 0;
-
-	//clear assigned internal variable
-	gchar *cmd = g_strdup ("TARFILE=");
-	e2_command_run_at (cmd, localpath, E2_COMMAND_RANGE_DEFAULT, from
-#ifdef E2_COMMANDQ
-		, T/F ?
-#endif
-	);
-	g_free (cmd);
 
 #ifdef E2_FAM
 	e2_filestore_request_refresh (curr_view->dir, FALSE);
@@ -447,7 +444,9 @@ static gboolean _e2p_unpack_delete_dir (E2P_Unpackdata *data)
 		if (data->type == ISO)
 		{
 			//must unmount before dir can be deleted
-			gchar *cmd = e2_utils_strcat ("umount ", data->workdir);
+			gchar *qp = e2_command_quote_name (data->workdir, '\0');
+			gchar *cmd = e2_utils_strcat ("umount ", qp);
+			g_free (qp);
 			e2_command_run_at (cmd, NULL,
 				E2_COMMAND_RANGE_DEFAULT, data->from
 #ifdef E2_COMMANDQ
@@ -464,7 +463,9 @@ static gboolean _e2p_unpack_delete_dir (E2P_Unpackdata *data)
 		if (data->type == ISO)
 		{
 			//must unmount before dir can be deleted
-			gchar *cmd = e2_utils_strcat ("umount ", data->workdir);
+			gchar *qp = e2_command_quote_name (data->workdir, '\0');
+			gchar *cmd = e2_utils_strcat ("umount ", qp);
+			g_free (qp);
 			e2_command_run_at (cmd, NULL,
 				E2_COMMAND_RANGE_DEFAULT, data->from
 #ifdef E2_COMMANDQ
@@ -580,6 +581,7 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 */
 	gint res;
 	gchar *fmt, *qp;
+	gchar *qpdir = e2_command_quote_name (data->workdir, '\0');
 	gchar *package = data->package;
 	gchar *local = F_FILENAME_TO_LOCALE (package);
 
@@ -612,7 +614,7 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 		case TAR:
 			//these types of archive are overwritten
 			fmt = g_strconcat (cmd_str [uptype], " && mv -f %s %s && rm -rfd %s", NULL);
-			qp = e2_utils_quote_string (package);
+			qp = e2_command_quote_name (package, '\0');
 			gchar *tmp = e2_utils_get_tempname
 #ifdef E2_VFSTMP
 				(ddata.path);
@@ -620,11 +622,10 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 				(local);
 #endif
 			gchar *utftmp = F_FILENAME_FROM_LOCALE (tmp);
-//tag E2_BADQUOTES
-			gchar *qpt = e2_utils_quote_string (utftmp);
-			g_free (tmp);
+			gchar *qpt = e2_command_quote_name (utftmp, '\0');
 			F_FREE (utftmp, tmp);
-			data->command = g_strdup_printf (fmt, qpt, qpt, qp, data->workdir);
+			g_free (tmp);
+			data->command = g_strdup_printf (fmt, qpt, qpt, qp, qpdir);
 			g_free (qpt);
 			break;
 		case RAR:
@@ -633,11 +634,11 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 		case ISO:
 			//these types of archive are just updated
 			fmt = g_strconcat (cmd_str [uptype], " && rm -rfd %s", NULL);
-			qp = e2_utils_quote_string (package);
+			qp = e2_command_quote_name (package, '\0');
 			if (uptype != ISO)
-				data->command = g_strdup_printf (fmt, qp, data->workdir, NULL);
+				data->command = g_strdup_printf (fmt, qp, qpdir, NULL);
 			else
-				data->command = g_strdup_printf (fmt, qp, data->workdir, data->workdir, NULL);
+				data->command = g_strdup_printf (fmt, qp, qpdir, qpdir, NULL);
 //			printd (DEBUG, "repack command %s", data->command);
 			break;
 		case DEB:
@@ -648,12 +649,14 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 		default:
 //		case UPNONE:	//should never happen
 			F_FREE (local, package);
+			g_free (qpdir);
 			_e2p_unpack_cleanup (data);
 			return;
 	}
 
 	g_free (fmt);
 	g_free (qp);
+	g_free (qpdir);
 	F_FREE (local, package);
 
 	if (data->command != NULL)
@@ -909,8 +912,7 @@ static gboolean _e2p_unpack (gpointer from, E2_ActionRuntime *art)
 #else
 	data->package = e2_utils_strcat (curr_view->dir, converted);  //dir has trailing /
 	F_FREE (converted, info->filename);
-//tag E2_BADQUOTES
-	gchar *qp = e2_utils_quote_string (data->package);
+	gchar *qp = e2_command_quote_name (data->package, '\0');
 #endif
 	//need no conversion of command encoding
 	data->command = g_strdup_printf (cmd_str [uptype], qp); //CHECKME append 1>/dev/null
