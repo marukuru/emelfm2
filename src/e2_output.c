@@ -3139,8 +3139,6 @@ static gboolean _e2_output_focus_action (gpointer from, E2_ActionRuntime *art)
 		gulong num = strtoul ((gchar *)art->data, &end, 10);
 		if (*end != '\0')
 			return FALSE;
-		if (num == 0 || num > g_list_length (app.tabslist))
-			return FALSE;
 #ifdef USE_GTK2_10
 		//there may be gaps in the tab labels
 		//and for gtk >= 2.10, tabs can be in any order or in any notebook,
@@ -3179,6 +3177,8 @@ static gboolean _e2_output_focus_action (gpointer from, E2_ActionRuntime *art)
 		}
 		return (member != NULL);
 #else
+		if (num == 0 || num > g_list_length (app.tabslist))
+			return FALSE;
 		gtk_notebook_set_current_page (GTK_NOTEBOOK (app.outbook), num -1);
 		E2_OutputTabRuntime *tab = g_list_nth_data (app.tabslist, num - 1);
 		if (tab != curr_tab)
