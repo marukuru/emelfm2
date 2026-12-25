@@ -40,13 +40,6 @@ GtkTargetEntry target_table[] = {
 };
 guint n_targets = sizeof(target_table) / sizeof(GtkTargetEntry);
 
-//mouse pointer height, used for getting the path at the _top_ of the pointer
-static gint pointer_height;
-//default pointer height, used when we can't find the runtime value
-//NOTE: setting the height too small eg 16 causes problems for
-//un-lighting a row when the mouse moves slowly
-#define POINTER_HEIGHT 26
-
 extern gboolean btn2_released;
 
 #ifdef E2_ALTLEFTMOUSE
@@ -63,7 +56,6 @@ static GdkModifierType mask;
 #endif
 //for DnD autoscrolling
 #include <math.h>
-//c.f POINTER_HEIGHT
 #define AUTO_SCROLL_MARGIN 20
 //delay before autoscrolling starts is approximately the sum of
 //AUTO_SCROLL_INITIAL_DELAY plus AUTO_SCROLL_STEP_INTERVAL
@@ -75,9 +67,65 @@ static GdkModifierType mask;
 //guint auto_scroll_timer_id = 0;
 
 /**
+@brief get the row at a position reported by a drag signal
+
+@param treeview the widget for which the signal was emitted
+@param x horizontal position relative to @a treeview
+@param y vertical position relative to @a treeview, i.e. including its header
+@param path store for the path of the row, to be freed if TRUE is returned
+
+@return TRUE if there's a row
+*/
+static gboolean _e2_dnd_get_path (GtkWidget *treeview, gint x, gint y, GtkTreePath **path)
+{
+	gint wx, wy;
+#ifdef USE_GTK2_12
+	gtk_tree_view_convert_widget_to_bin_window_coords (GTK_TREE_VIEW (treeview),
+		x, y, &wx, &wy);
+#else
+	gdk_window_get_position (gtk_tree_view_get_bin_window (GTK_TREE_VIEW (treeview)), &wx, &wy);
+	wx = x - wx;
+	wy = y - wy;
+#endif
+	return (wx >= 0 && wy >= 0 && gtk_tree_view_get_path_at_pos (GTK_TREE_VIEW (treeview),
+		wx, wy, path, NULL, NULL, NULL));
+}
+/**
+@brief check whether the pointer is so near to the top or bottom of the rows that scrolling is wanted
+
+@param treeview the filelist treeview
+@param y vertical position relative to @a treeview, i.e. including its header
+
+@return < 0 for scrolling up, > 0 for scrolling down, 0 otherwise. Bigger values
+ when further into the margin, up to AUTO_SCROLL_MARGIN inside the rows
+*/
+static gint _e2_dnd_get_scroll (GtkWidget *treeview, gint y)
+{
+	gint top, height;
+#ifdef USE_GTK2_12
+	gint x;
+	gtk_tree_view_convert_bin_window_to_widget_coords (GTK_TREE_VIEW (treeview),
+		0, 0, &x, &top);
+#else
+	gdk_window_get_position (gtk_tree_view_get_bin_window (GTK_TREE_VIEW (treeview)), NULL, &top);
+#endif
+#ifdef USE_GTK2_18
+	GtkAllocation alloc;
+	gtk_widget_get_allocation (treeview, &alloc);
+	height = alloc.height;
+#else
+	height = treeview->allocation.height;
+#endif
+	if (y < top + AUTO_SCROLL_MARGIN)
+		return MAX (y - top - AUTO_SCROLL_MARGIN, -2 * AUTO_SCROLL_MARGIN);
+	if (y > height - AUTO_SCROLL_MARGIN)
+		return MIN (y - height + AUTO_SCROLL_MARGIN, 2 * AUTO_SCROLL_MARGIN);
+	return 0;
+}
+/**
 @brief callback for "drag-begin" signal emitted on drag source when drag is started
 
-For normal drag, sets dnd pointer height & multiple-item drag icon
+For normal drag, sets multiple-item drag icon
 For drag-selection, just sets item-counter=1
 
 @param treeview widget where drag started unused
@@ -90,19 +138,6 @@ void e2_dnd_drag_begin_cb (GtkWidget *treeview, GdkDragContext *context,
 	ViewInfo *view)
 {
 	printd (DEBUG, "drag begin");
-#ifndef USE_GTK3_10
-	GtkSettings *s = gtk_settings_get_default ();
-#endif
-	gint pointer_width;
-#ifdef USE_GTK3_10
-	if (!gtk_icon_size_lookup (GTK_ICON_SIZE_DND, &pointer_width, &pointer_height))
-#else
-	if (!gtk_icon_size_lookup_for_settings (s, GTK_ICON_SIZE_DND, //? is too big !
-		&pointer_width, &pointer_height))
-#endif
-			pointer_height = POINTER_HEIGHT;	//can't find useful size, use the default
-	pointer_height--;	//effectively make the 'y hotspot' 1-down from cursor top
-
 	//remember where we began, for later drop-check
 //	dragged_sel = view->selection;
 #ifdef E2_ALTLEFTMOUSE
@@ -158,12 +193,10 @@ The initial timer was initiated in the drag-motion callback.
 */
 static gboolean _e2_dnd_auto_scroll2 (ViewInfo *view)
 {
-	static gdouble prior_scroll = 0.0;	//for matching and timer cancellation
-	//autoscroll "drivers" -AUTO_SCROLL_MARGIN .. -1 for backward scroll, 1 .. AUTO_SCROLL_MARGIN for forward
+	//autoscroll "driver" < 0 for backward scroll, > 0 for forward
 	gint y_scr; //,x_scr;
 	//must check mouse position here, as e2_dnd_drag_motion_cb() may not be called
 	//often enough when auto-scrolling a large treeview
-	//is for bottom-left of pointer FIXME make it work for top-left
 	gint my;
 #ifdef USE_GTK3_0 //CHECKME pointer position
 	GdkDevice *device = (GdkDevice *)g_object_get_data (G_OBJECT (view->treeview),
@@ -172,10 +205,13 @@ static gboolean _e2_dnd_auto_scroll2 (ViewInfo *view)
 	{
 		GdkWindow *win = gtk_widget_get_window (view->treeview);
 		//this func can return NULL, but that's irrelevant, contrary to implication of API doc
-		gdk_window_get_device_position (win, device, &my, NULL, NULL);
+		gdk_window_get_device_position (win, device, NULL, &my, NULL);
 	}
 	else
+	{
+		app.timers[ASCROLL_T] = 0;
 		return FALSE;
+	}
 #else //gtk 2
 	if (gdk_window_get_pointer (
 # ifdef USE_GTK2_14
@@ -184,41 +220,27 @@ static gboolean _e2_dnd_auto_scroll2 (ViewInfo *view)
 			view->treeview->window,
 # endif
 			NULL, &my, NULL) == NULL)
+	{
+		app.timers[ASCROLL_T] = 0;
 		return FALSE;
+	}
 #endif
 
-#ifdef USE_GTK2_18
-	GtkAllocation alloc;
-	gtk_widget_get_allocation (view->treeview, &alloc);
-#endif
-	if (my >= AUTO_SCROLL_MARGIN && my <= (
-#ifdef USE_GTK2_18
-		alloc.height
-#else
-		view->treeview->allocation.height
-#endif
-		- AUTO_SCROLL_MARGIN))
+	y_scr = _e2_dnd_get_scroll (view->treeview, my);
+	if (y_scr == 0)
 	{
 		//mouse out of scroll zones now
 		app.timers[ASCROLL_T] = 0;
 		return FALSE;
 	}
-	else if (my < AUTO_SCROLL_MARGIN)
-		y_scr = my - AUTO_SCROLL_MARGIN;	//-AUTO_SCROLL_MARGIN to -1
-	else
-		y_scr = my + AUTO_SCROLL_MARGIN -
-#ifdef USE_GTK2_18
-		alloc.height;
-#else
-		view->treeview->allocation.height; //1 to AUTO_SCROLL_MARGIN
-#endif
 	GtkAdjustment *vadj;
 #ifdef USE_GTK3_0
 	vadj = gtk_scrollable_get_vadjustment (GTK_SCROLLABLE (view->treeview));
 #else
 	vadj = gtk_tree_view_get_vadjustment (GTK_TREE_VIEW (view->treeview));
 #endif
-	gdouble scrollnow = gtk_adjustment_get_value (vadj);
+	gdouble prior_scroll = gtk_adjustment_get_value (vadj);
+	gdouble scrollnow = prior_scroll;
 	gdouble uppernow =
 #ifdef USE_GTK2_14
 		gtk_adjustment_get_upper (vadj);
@@ -241,10 +263,10 @@ static gboolean _e2_dnd_auto_scroll2 (ViewInfo *view)
 	else
 		scrollnow += scroll_factor;
 	//clamp the new setting within relevant range
+	if (scrollnow > uppernow - sizenow)
+		scrollnow = uppernow - sizenow;
 	if (scrollnow < 0)
 		scrollnow = 0;
-	else if (scrollnow > uppernow - sizenow)
-		scrollnow = uppernow - sizenow - 0.1;
 	//no movement, turn off the scrolling CHECKME more iterations before turnoff ?
 	if (ABS (scrollnow - prior_scroll) < 0.1)	//0.001*vadj->upper)
 	{
@@ -252,13 +274,9 @@ static gboolean _e2_dnd_auto_scroll2 (ViewInfo *view)
 		return FALSE;
 	}
 
-	if (scrollnow >= 0)
-	{
-		CLOSEBGL
-		gtk_adjustment_set_value (vadj, scrollnow);
-		OPENBGL
-		prior_scroll = scrollnow;
-	}
+	CLOSEBGL
+	gtk_adjustment_set_value (vadj, scrollnow);
+	OPENBGL
 	return TRUE;
 }
 /**
@@ -288,7 +306,7 @@ For a drag-selection it selects item if needed and bumps counter.
 @param treeview widget ptr
 @param context drag context
 @param x the left coordinate of the current cursor position
-@param y the BOTTOM coordinate of the current cursor position
+@param y the top coordinate of the current cursor position
 @param time the timestamp of the motion event
 @param view rt data for the view where the drag [started?]
 
@@ -309,9 +327,8 @@ gboolean e2_dnd_drag_motion_cb (GtkWidget *treeview, GdkDragContext *context,
 	
 	NEEDCLOSEBGL
 
-	//get the path of the item under the cursor TOP ie y-pointer_height
-	if (gtk_tree_view_get_path_at_pos (GTK_TREE_VIEW (treeview),
-		x, y-pointer_height, &path, NULL, NULL, NULL))
+	//get the path of the item under the cursor
+	if (_e2_dnd_get_path (treeview, x, y, &path))
 	{
 #ifdef E2_ALTLEFTMOUSE
 		if (drag_sel_now	//a shift-left drag was started
@@ -380,7 +397,7 @@ gboolean e2_dnd_drag_motion_cb (GtkWidget *treeview, GdkDragContext *context,
 		gtk_tree_path_free (path);
 		gtk_tree_path_free (childpath);
 	}
-	else //there is no row under the mouse-top
+	else //there is no row under the mouse
 	{
 //		printd (DEBUG, "No row under mouse now");
 		if (view == last_view)	//still in same pane
@@ -402,21 +419,11 @@ gboolean e2_dnd_drag_motion_cb (GtkWidget *treeview, GdkDragContext *context,
 		}
 	}
 	//arrange auto-scrolling when mouse pointer is near top or bottom of treeview
-#ifdef USE_GTK2_18
-	GtkAllocation alloc;
-	gtk_widget_get_allocation (view->treeview, &alloc);
-#endif
+	gint scroll = _e2_dnd_get_scroll (view->treeview, y);
 
 	NEEDOPENBGL
 
-	if (y < (pointer_height + AUTO_SCROLL_MARGIN)
-	 || y > (
-#ifdef USE_GTK2_18
-			 alloc.height
-#else
-	         view->treeview->allocation.height
-#endif
-			 - AUTO_SCROLL_MARGIN))
+	if (scroll != 0)
 	{
 #ifdef USE_GTK3_0 //CHECKME pointer position
 		//hacky way to send extra data to timer callback
@@ -766,7 +773,7 @@ when dragged data has been received. It initiates action for the dropped items.
 @param treeview widget for pane where the drop is to occur
 @param context the dragcontext
 @param x where the drop happened, mouse-cursor-left
-@param y where the drop happened, mouse-cursor-BOTTOM
+@param y where the drop happened, mouse-cursor-top
 @param data pointer to selected items data struct
 @param drag_info the info that has been registered with the target in the GtkTargetList
 @param time the timestamp at which the data was received
@@ -782,20 +789,69 @@ void e2_dnd_drag_data_received_cb (GtkWidget *treeview, GdkDragContext *context,
 #ifdef E2_ALTLEFTMOUSE
 	left_pressed = FALSE;	//flag must be cleared at end of drag
 #endif
-	gchar *dest_dir;
-	//default is to just drop to the pane dir
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-	dest_dir = view->dir; //utf-8 string with trailing /
-#else
-	dest_dir = view->dir; //utf-8 string with trailing /
-#endif
-	gboolean ask;
+	gboolean result = FALSE;
 #ifdef USE_GTK2_22
 	GdkDragAction action = gdk_drag_context_get_actions (context);
 #else
 	GdkDragAction action = context->actions;
 #endif
+	//default is to just drop to the pane dir
+	//FIXME dir when not mounted local
+	gchar *dest_dir = g_strdup (view->dir); //utf-8 string with trailing /
+	NEEDCLOSEBGL
+	//determine whether to drop the selection other than in view->dir
+	//before asking anything, the rows may change during that
+	GtkTreePath *path;
+	if (_e2_dnd_get_path (treeview, x, y, &path))
+	{
+		GtkTreeIter iter;
+		GtkTreeModelFilter *fmodel = GTK_TREE_MODEL_FILTER (view->model);
+//same as fmodel - gtk_tree_view_get_model (GTK_TREE_VIEW (treeview));
+		GtkTreeModel *model = gtk_tree_model_filter_get_model (fmodel);
+//same as model - GTK_TREE_MODEL (view->store);
+		GtkTreePath *childpath = gtk_tree_model_filter_convert_path_to_child_path
+			(fmodel, path);
+		if (gtk_tree_model_get_iter (model, &iter, childpath))
+		{
+			gchar *infopath, *filename;
+			FileInfo *info;
+			gtk_tree_model_get (model, &iter, FILENAME, &filename, FINFO, &info, -1);
+			//NICE to add check for executable, here, and do a different drop menu
+			//check if dropping onto a dir
+			infopath = F_FILENAME_TO_LOCALE (view->dir);
+#ifdef E2_VFS
+			VPATH sdata = { infopath, view->spacedata };
+			gboolean dir = e2_fs_is_dir (&sdata, info);
+#else
+			gboolean dir = e2_fs_is_dir (infopath, info);
+#endif
+			F_FREE (infopath, view->dir);
+			if (dir)
+			{
+				//now that we're finishing, un-light the row
+				e2_fileview_clear_row_background (view, &iter);
+				//prevent dropping into a dir that's part of the selection
+				if ((treeview == gtk_drag_get_source_widget (context))	//we're in the same selection as we started with
+					&& gtk_tree_selection_path_is_selected (view->selection, path))
+				{
+					g_free (filename);
+					gtk_tree_path_free (path);
+					gtk_tree_path_free (childpath);
+					goto badexit;
+				}
+				//append target dir's name to the pane dir path
+				//both view->dir and filename are UTF-8, with trailing /
+				g_free (dest_dir);
+				dest_dir = e2_utils_dircat (view, filename, FALSE);
+			}
+			g_free (filename);
+		}
+		gtk_tree_path_free (path);
+		gtk_tree_path_free (childpath);
+	}
+	NEEDOPENBGL
+
+	gboolean ask;
 	//get the user's choice on what to do with the dragged items
 	ask = (action & GDK_ACTION_ASK);
 	if (ask)
@@ -902,73 +958,15 @@ void e2_dnd_drag_data_received_cb (GtkWidget *treeview, GdkDragContext *context,
 		goto badexit;
 
 	NEEDCLOSEBGL
-	//determine whether to drop the selection other than in view->dir
-	GtkTreePath *path;
-	if (gtk_tree_view_get_path_at_pos (GTK_TREE_VIEW (treeview),
-		x, y-pointer_height, &path, NULL, NULL, NULL))
-	{
-		GtkTreeIter iter;
-		GtkTreeModelFilter *fmodel = GTK_TREE_MODEL_FILTER (view->model);
-//same as fmodel - gtk_tree_view_get_model (GTK_TREE_VIEW (treeview));
-		GtkTreeModel *model = gtk_tree_model_filter_get_model (fmodel);
-//same as model - GTK_TREE_MODEL (view->store);
-		GtkTreePath *childpath = gtk_tree_model_filter_convert_path_to_child_path
-			(fmodel, path);
-		if (gtk_tree_model_get_iter (model, &iter, childpath))
-		{
-			gchar *infopath, *filename;
-			FileInfo *info;
-			gtk_tree_model_get (model, &iter, FILENAME, &filename, FINFO, &info, -1);
-			//NICE to add check for executable, here, and do a different drop menu
-			//check if dropping onto a dir
-			infopath = F_FILENAME_TO_LOCALE (view->dir);
-#ifdef E2_VFS
-			VPATH sdata = { infopath, view->spacedata };
-			gboolean dir = e2_fs_is_dir (&sdata, info);
-#else
-			gboolean dir = e2_fs_is_dir (infopath, info);
-#endif
-			F_FREE (infopath, view->dir);
-			if (dir)
-			{
-				//now that we're finishing, un-light the row
-				e2_fileview_clear_row_background (view, &iter);
-				//prevent dropping into a dir that's part of the selection
-				if ((treeview == gtk_drag_get_source_widget (context))	//we're in the same selection as we started with
-					&& gtk_tree_selection_path_is_selected (view->selection, path))
-				{
-					g_free (filename);
-					gtk_tree_path_free (path);
-					gtk_tree_path_free (childpath);
-					goto badexit;
-				}
-				//append target dir's name to the pane dir path
-				//both view->dir and filename are UTF-8, with trailing /
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-				dest_dir = e2_utils_dircat (view, filename, FALSE);
-#endif
-			}
-			g_free (filename);
-		}
-		gtk_tree_path_free (path);
-		gtk_tree_path_free (childpath);
-	}
-
-	gboolean result, move;
 	gchar **uris = gtk_selection_data_get_uris (data);
 	if (uris != NULL)
 	{
 		result = e2_task_drop (droptask, dest_dir, uris); //do it
-		move = (result && (droptask == E2_TASK_MOVE));
 		g_strfreev (uris);
 	}
 	else
 	{
 badexit:
-		result = FALSE;
-		move = FALSE;
 		action = 0;
 	}
 
@@ -978,7 +976,8 @@ badexit:
 #else
 	context->action = action;
 #endif
-	gtk_drag_finish (context, result, move, time);
+	//the source mustn't delete anything, that's part of our task for moving
+	gtk_drag_finish (context, result, FALSE, time);
 //CHECKME filtermodel ...
 /* Must override the default 'drag-data-received' handler on GtkTreeView when
 using models that don't support the GtkTreeDragDest interface and enable
@@ -991,10 +990,5 @@ gtktreeview.c to get an idea what your handler should do.
 	g_signal_stop_emission_by_name ((gpointer)view->treeview,
 		"drag-data-received");
 
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-	if (dest_dir != view->dir)
-#endif
-		g_free (dest_dir);
+	g_free (dest_dir);
 }

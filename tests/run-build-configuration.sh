@@ -51,6 +51,7 @@ tests/run-overwrite-choices.sh
 tests/run-task-progress.sh
 tests/run-task-queue.sh
 tests/run-file-tasks.sh
+tests/run-drop.sh
 tests/run-task-backend.sh
 tests/run-pane-tabs.sh
 tests/run-file-lists.sh
