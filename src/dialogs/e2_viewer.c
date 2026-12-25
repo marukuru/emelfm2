@@ -441,10 +441,13 @@ static gboolean link_release (GtkWidget *widget, GdkEventButton *event, E2_Viewe
     gboolean clicked = event->button == 1 && viewer->pressed != NULL && link != NULL
         && !strcmp (viewer->pressed, link->uri) && !viewer->dragged
         && !(event->state & gtk_accelerator_get_default_mod_mask ())
-        && !gtk_drag_check_threshold (widget, viewer->press_x, viewer->press_y, event->x, event->y)
-        && !gtk_text_buffer_get_has_selection (viewer->buffer);
+        && !gtk_drag_check_threshold (widget, viewer->press_x, viewer->press_y, event->x, event->y);
     if (clicked)
     {
+        /* A movement by one pixel can already select a character. */
+        GtkTextIter cursor;
+        gtk_text_buffer_get_iter_at_mark (viewer->buffer, &cursor, gtk_text_buffer_get_insert (viewer->buffer));
+        gtk_text_buffer_place_cursor (viewer->buffer, &cursor);
         gchar *uri = g_uri_escape_string (link->uri, ":/?#[]@!$&'()*+,;=%", FALSE);
         GError *error = NULL;
         gboolean opened;

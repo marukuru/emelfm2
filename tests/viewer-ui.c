@@ -569,6 +569,24 @@ static void check_link_box (void)
     for (gint y = text.y + 4; y < text.y + text.height; y++) g_assert_false (over_link (text.x + 1, y));
     close_viewer ();
 }
+/* The pointer hardly ever stands completely still during a click. */
+static void check_link_movement (void)
+{
+    open_viewer ("links.txt");
+    GdkRectangle link = cell_at (find_text ("first.test/", NULL));
+    gint y = link.y + link.height / 2;
+    for (gint x = link.x; x < link.x + link.width; x++) for (gint move = -2; move <= 2; move += 4)
+    {
+        move_pointer (x, y);
+        event (GDK_BUTTON_PRESS, x, y, 0);
+        move_pointer (x + move, y);
+        event (GDK_MOTION_NOTIFY, x + move, y, GDK_BUTTON1_MASK);
+        event (GDK_BUTTON_RELEASE, x + move, y, GDK_BUTTON1_MASK);
+        expect_opened ("https://first.test/");
+        g_assert_false (gtk_text_buffer_get_has_selection (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view))));
+    }
+    close_viewer ();
+}
 static void check_find_tip (const gchar *text)
 {
     GtkWidget *button = gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog), E2_RESPONSE_FIND);
@@ -604,6 +622,7 @@ static gboolean tick (gpointer data)
             check_syntax ();
             check_link_release ();
             check_link_box ();
+            check_link_movement ();
             check_size_warning ();
             open_viewer ("plain.txt");
             gtk_window_resize (GTK_WINDOW (dialog), 1000, 500);
