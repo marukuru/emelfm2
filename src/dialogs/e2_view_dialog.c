@@ -2114,11 +2114,13 @@ static gboolean _e2_view_dialog_reviewQ (E2_ActionTaskData *qed)
 		{
 			gchar *utf = F_FILENAME_FROM_LOCALE (localpath);
 			gchar *command = e2_utils_get_item_command (viewer, utf);
+			CLOSEBGL
 			gint res = e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, curr_view->treeview
 #ifdef E2_COMMANDQ
 			, TRUE
 #endif
 			);
+			OPENBGL
 			F_FREE (utf, localpath);
 			g_free (command);
 			retval = (res == 0);
