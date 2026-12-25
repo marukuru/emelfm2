@@ -38,6 +38,29 @@ static void _e2_mkdirdlg_changed_cb (GtkEditable *editable, E2_MkdirDialogRuntim
 /*****************/
 
 /**
+@brief check whether there's an item which has the path entered for a directory
+
+@param parent_dir absolute path of the directory for relative paths, UTF-8 string
+@param dir absolute or relative path, UTF-8 string
+
+@return TRUE if the item exists
+*/
+static gboolean _e2_mkdirdlg_item_exists (const gchar *parent_dir, const gchar *dir)
+{
+	gchar *path = (g_path_is_absolute (dir)) ?
+		g_strdup (dir) : g_build_filename (parent_dir, dir, NULL);
+	gchar *local = F_FILENAME_TO_LOCALE (path);
+#ifdef E2_VFS
+	VPATH ddata = { local, curr_view->spacedata };
+	gboolean exists = !e2_fs_access (&ddata, F_OK E2_ERR_NONE());	//through links
+#else
+	gboolean exists = !e2_fs_access (local, F_OK E2_ERR_NONE());	//through links
+#endif
+	F_FREE (local, path);
+	g_free (path);
+	return exists;
+}
+/**
 @brief determine a suggested directory name, by appending or incrementing a number
 
 @param dir last combo box entry, ie UTF-8, maybe NULL if no entry
@@ -54,145 +77,41 @@ static gchar *_e2_mkdirdlg_find_dir (const gchar *dir, const gchar *parent_dir)
 #ifdef E2_VFSTMP
 	//FIXME path for non-mounted dirs
 #endif
-	//the absolute directory name consists of 4 parts:
-	//parent directory if the combobox string is not an absolute path
-	gchar *part1 = (g_path_is_absolute (dir)) ? "" : (gchar *)parent_dir;
-	//part of the combobox string that's a relative path like "bar/" from "bar/foo"
-	gchar *part2 = g_path_get_dirname (dir);
-	if (!strcmp (part2, "."))
-	{	//no path entered
-		g_free (part2);
-		part2 = g_strdup ("");
-	}
-//WARNING(ignore compiler warning about unitialized usage of digit_end)
-//WARNING(ignore compiler warning about unitialized usage of part4)
-	//the base name of the dir
-	gchar *part3 = g_path_get_basename (dir);
-	//last part to hold the rest of part 3 after we find a number, if any
-	//ignore warning about uninitialized usage
-	gchar *part4 = NULL;	//assignment for complier-warning prevention only
-	//index (chars, not bytes) of the start of a number in part3
-	glong digit_start = -1;
-	glong digit_end = 0;	//assignment for complier-warning prevention only
-	glong digit_len = 1;
-	//digit to increment or add to the directory name
-	guint i = 0;
-	//complete path (all utf8)
-	gchar *path = g_build_filename (part1, part2, part3, NULL);
+	gchar *path = g_strdup (dir);
+	gsize len = strlen (path);
+	while (len > 1 && path[len - 1] == G_DIR_SEPARATOR)
+		path[--len] = '\0';
+	if (!_e2_mkdirdlg_item_exists (parent_dir, path))
+		return path;
 
-	gchar *local = F_FILENAME_TO_LOCALE (path);
-#ifdef E2_VFS
-	VPATH ddata = { local, curr_view->spacedata };
-	if (!e2_fs_access (&ddata, F_OK E2_ERR_NONE()))	//through links
-#else
-	if (!e2_fs_access (local, F_OK E2_ERR_NONE()))	//through links
-#endif
+	//find the last number in the name of the directory itself, but not in
+	//those of its ancestors. ASCII digits aren't a part of other characters
+	gchar *name = strrchr (path, G_DIR_SEPARATOR);
+	name = (name == NULL) ? path : name + 1;
+	gchar *end = path + len;
+	while (end > name && !g_ascii_isdigit (end[-1]))
+		end--;
+	gchar *start = end;
+	while (start > name && g_ascii_isdigit (start[-1]))
+		start--;
+	if (start == end)	//no number, so add one at the end
+		start = end = path + len;
+
+	gint width = end - start;	//keep any leading zeros
+	guint64 number = g_ascii_strtoull (start, NULL, 10);
+	gchar *tail = g_strdup (end);
+	gchar *suggestion = NULL;
+	*start = '\0';
+	do
 	{
-		//the directory in the combo entry already exists,
-		//check (backwards through the name) whether the name includes a number
-		glong j = g_utf8_strlen (part3, -1) - 1;
-		gboolean last_was_digit = FALSE;
-		gchar *p;
-		gunichar c;
-		while (j >= 0)
-		{
-			p = g_utf8_offset_to_pointer (part3, j);
-			c = g_utf8_get_char (p);
-			if (g_unichar_isdigit (c))
-			{
-				if (!last_was_digit)
-				{
-					last_was_digit = TRUE;
-					digit_end = j;
-				}
-//				digit_start = j;
-				if (j == 0)	//no chance of a preceding non-digit
-					digit_start = 0;
-			}
-			else if (last_was_digit)
-			{
-				digit_start = j + 1;
-				break;
-			}
-			j--;
-		}
-		if (digit_start != -1)
-		{
-			//there is a number, grab it and otherwise carve up the entered name
-			digit_len = digit_end - digit_start + 1;
-			p = g_utf8_offset_to_pointer (part3, digit_end + 1);
-			part4 = g_strdup (p);
-			*p ='\0';
-			p = g_utf8_offset_to_pointer (part3, digit_start);
-			i = (guint) atoi (p);
-			*p = '\0';
-		}
+		g_free (suggestion);
+		suggestion = g_strdup_printf ("%s%0*" G_GUINT64_FORMAT "%s",
+			path, width, ++number, tail);
+	} while (_e2_mkdirdlg_item_exists (parent_dir, suggestion));
+	g_free (tail);
+	g_free (path);
 
-		gchar numfmt[20];
-		numfmt[0] = '%';
-		if (digit_len > 1)
-			g_snprintf (numfmt+1, sizeof(numfmt)-1, "0%luu", digit_len);
-		else
-			g_strlcpy (numfmt+1, "u", sizeof(numfmt)-1);
-		//if there is no number in the directory string, we simply add it
-		//to the end
-		gchar *freeme;
-		gchar *format = g_strconcat (
-				"%s", //(*part1 == '\0') ? "" : G_DIR_SEPARATOR_S,
-				"%s", (*part2 == '\0') ? "" : G_DIR_SEPARATOR_S,
-				"%s",	//part3 always has something useful
-				 numfmt, NULL);
-		//otherwise, add a trailing token for part4
-		if (digit_start != -1)
-		{
-			freeme = format;
-			format = g_strconcat (freeme, "%s", NULL);
-			g_free (freeme);
-		}
-		//now check for a non-existent item with an incremented number
-#ifdef E2_VFS
-		while (!e2_fs_access (&ddata, F_OK E2_ERR_NONE()))
-#else
-		while (!e2_fs_access (local, F_OK E2_ERR_NONE()))
-#endif
-		{
-			g_free (path);
-			F_FREE (local, path);
-			i++;
-			if (digit_start != -1)
-				path = g_strdup_printf (format, part1, part2, part3, i, part4);
-			else
-				path = g_strdup_printf (format, part1, part2, part3, i);
-			local = F_FILENAME_TO_LOCALE (path);
-		}
-		g_free (format);
-		g_free (path);
-		F_FREE (local, path);
-
-		//now build the string for the entry
-		//from the the string the user really entered
-		if (digit_start != -1)
-		{
-			format = g_strconcat ("%s%s", numfmt, "%s", NULL);
-			path = g_strdup_printf (format, part2, part3, i, part4);
-		}
-		else
-		{
-			format = g_strconcat ("%s%s", numfmt, NULL);
-			path = g_strdup_printf (format, part2, part3, i);
-		}
-		g_free (format);
-	}
-	else
-	{
-		g_free (path);
-		path = g_strdup (dir);
-	}
-	//cleanup
-	g_free (part2);
-	g_free (part3);
-
-	return path;
+	return suggestion;
 }
 /**
 @brief walk up the path of @a parent until an existing directory is found
