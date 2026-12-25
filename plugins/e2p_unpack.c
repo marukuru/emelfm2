@@ -550,23 +550,39 @@ static void _e2p_unpack_repack (E2P_Unpackdata *data, gpointer from)
 		//they are all designed to be executed from the unpack temp dir, and
 		//on all its contents (recursive if appropriate)
 		//CHECKME "." always remains correct during repack execution ?
-		">tar cf - . | gzip - > %s",
-		">tar cf - . | bzip2 - > %s",	//default block size -9 is not significantly better, maybe use -3 instead ?
-		">tar cf - . | xz - > %s",		//default compresssion -6, maybe use -3 instead ?
-		">zip -r - . > %s",
-		">tar cf - . | 7za a -si %s 1>/dev/null", //default compresssion type 7z
-		">7za a %s . 1>/dev/null",
-		">tar cf - . | lzma - > %s",
-		"tar cf %s .",
+		//%1$s is replaced by the quoted path of the archive to be written, %2$s
+		//by the temp dir
+		//the original archive and the temp dir are lost after a successful
+		//command, so failure of any part of it must be detected, that's not
+		//possible for the 1st command in a pipe
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(darwin)
+		//tar compression options are GNU extensions
+		">tar -cf %1$s.tar . && gzip -c %1$s.tar > %1$s",
+		">tar -cf %1$s.tar . && bzip2 -c %1$s.tar > %1$s",	//default block size -9 is not significantly better, maybe use -3 instead ?
+		">tar -cf %1$s.tar . && xz -c %1$s.tar > %1$s",		//default compresssion -6, maybe use -3 instead ?
+#else
+		">tar -czf %1$s .",
+		">tar -cjf %1$s .",
+		">tar -cJf %1$s .",
+#endif
+		">zip -r - . > %1$s",
+		">tar -cf %1$s.tar . && 7za a -si %1$s < %1$s.tar 1>/dev/null", //default compresssion type 7z
+		">7za a %1$s . 1>/dev/null",
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(darwin)
+		">tar -cf %1$s.tar . && lzma -c %1$s.tar > %1$s",
+#else
+		">tar --lzma -cf %1$s .",
+#endif
+		">tar -cf %1$s .",
 //		"echo \".deb package re-packing is not supported\"",	//deb 'pack' process N/A here
 		NULL,	//.deb pack command involves custom treatment - see below
 //		"echo \".rpm package re-packing is not supported\"",	//rpm 'pack' process does not exist, in general
 		NULL,	//.rpm pack command involves custom treatment - see below
 		//updates of archives probably don't capture renames,deletes
-		"rar u -as -ol -tl -r %s .", //OK
-		"arj a -u -r -s -a -2s %s .", //CHECKME
-		"zoo unP %s .",	//CHECKME replace, not update ? deletions ?
-		"mkisofs -o %s . && umount -lf %s" //NOTE extra %s, special handling needed
+		"rar u -as -ol -tl -r %1$s .", //OK
+		"arj a -u -r -s -a -2s %1$s .", //CHECKME
+		"zoo unP %1$s .",	//CHECKME replace, not update ? deletions ?
+		NULL	//a mounted image is read-only, and can't be replaced while it's used
 	};
 /*
 a deb top-level package contains "debian-binary", a small file with a version
@@ -612,8 +628,9 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 		case Z7Z:
 		case TAR_LZMA:
 		case TAR:
-			//these types of archive are overwritten
-			fmt = g_strconcat (cmd_str [uptype], " && mv -f %s %s && rm -rfd %s", NULL);
+			//these types of archive are overwritten, if there's a complete new one
+			fmt = g_strconcat (cmd_str [uptype], " && mv -f %1$s %3$s && rm -rfd %2$s %1$s.tar"
+				" || (rm -f %1$s %1$s.tar && false)", NULL);
 			qp = e2_command_quote_name (package, '\0');
 			gchar *tmp = e2_utils_get_tempname
 #ifdef E2_VFSTMP
@@ -625,24 +642,21 @@ ar -rD %s debian-binary control.tar.gz data.tar.gz
 			gchar *qpt = e2_command_quote_name (utftmp, '\0');
 			F_FREE (utftmp, tmp);
 			g_free (tmp);
-			data->command = g_strdup_printf (fmt, qpt, qpt, qp, qpdir);
+			data->command = g_strdup_printf (fmt, qpt, qpdir, qp);
 			g_free (qpt);
 			break;
 		case RAR:
 		case ARJ:
 		case ZOO:
-		case ISO:
 			//these types of archive are just updated
-			fmt = g_strconcat (cmd_str [uptype], " && rm -rfd %s", NULL);
+			fmt = g_strconcat (cmd_str [uptype], " && rm -rfd %2$s", NULL);
 			qp = e2_command_quote_name (package, '\0');
-			if (uptype != ISO)
-				data->command = g_strdup_printf (fmt, qp, qpdir, NULL);
-			else
-				data->command = g_strdup_printf (fmt, qp, qpdir, qpdir, NULL);
+			data->command = g_strdup_printf (fmt, qp, qpdir);
 //			printd (DEBUG, "repack command %s", data->command);
 			break;
 		case DEB:
 		case RPM:
+		case ISO:
 			fmt = qp = NULL;	//warning prevention
 			data->command = NULL;
 			break;
@@ -769,7 +783,7 @@ static gboolean _e2p_unpack_change_dir_hook (gchar *path, E2P_Unpackdata *data)
 	//re-pack button for types that allow it
 	//we haven't yet decoded which re-pack commands are un-available, so need
 	//to hard-code the un-recoverable ones
-	if (!(data->type == DEB || data->type == RPM))
+	if (!(data->type == DEB || data->type == RPM || data->type == ISO))
 		e2_dialog_add_simple_button (dialog, STOCK_NAME_CLEAR,
 			_("Re_pack"), E2_RESPONSE_USER1);
 

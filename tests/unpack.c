@@ -180,6 +180,38 @@ static void check_archives (const gchar *start)
 	}
 }
 
+/* An archive isn't replaced if a part of it can't be packed again */
+static void check_incomplete (const gchar *start)
+{
+	guint i;
+	for (i = 0; i < 8 && geteuid () != 0; i++)
+	{
+		gchar *before, *after;
+		gsize length_before, length_after;
+		gchar *name = g_strconcat ("incomplete", archives[i], NULL);
+		gchar *archive = g_build_filename (start, name, NULL);
+		gchar *directory = unpack (start, name, "file.txt");
+		gchar *file = g_build_filename (directory, "file.txt", NULL);
+		guint count;
+		g_assert_true (g_file_get_contents (archive, &before, &length_before, NULL));
+		g_assert_cmpint (g_chmod (file, 0), ==, 0);
+		change_dir (curr_pane, start);
+		answer ("Repack");
+		for (count = 0; count < 100; count++)
+			pump ();
+		g_assert_true (g_file_get_contents (archive, &after, &length_after, NULL));
+		if (length_before != length_after || memcmp (before, after, length_before)
+			|| !g_file_test (file, G_FILE_TEST_EXISTS))
+			g_error ("%s was replaced though a file could not be read", name);
+		g_free (before);
+		g_free (after);
+		g_free (file);
+		g_free (directory);
+		g_free (archive);
+		g_free (name);
+	}
+}
+
 static gboolean tick (gpointer data)
 {
 	/* the start directories are cleared at the end of the deferred start tasks */
@@ -190,7 +222,7 @@ static gboolean tick (gpointer data)
 	{
 		const gchar *name;
 		void (*run) (const gchar *);
-	} checks[] = {{"archives", check_archives}};
+	} checks[] = {{"archives", check_archives}, {"incomplete", check_incomplete}};
 	const gchar *wanted = g_getenv ("E2_UNPACK_CHECK");
 	guint i;
 	CLOSEBGL
