@@ -154,10 +154,10 @@ static void _e2_cd1_response_cb (GtkDialog *dialog, gint response,
 			break;
 		case E2_RESPONSE_MORE:
 			(*rt->apply_function) ();
-/*			//clear old backup data
+			//clear old backup data
 			e2_option_tree_unbackup (rt->set, FALSE);
 			//renew backup data, in case we cancel later
-			e2_option_tree_backup (rt->set); */
+			e2_option_tree_backup (rt->set);
 			break;
 		default:
 			_e2_cd1_cancel (rt, TRUE);
@@ -170,17 +170,24 @@ static void _e2_cd1_response_cb (GtkDialog *dialog, gint response,
 
 This creates and optionally shows a dialog similar to a page in the overall config
 dialog. It applies only to tree-type option sets.
+There's only one config dialog of any kind at a time, any existing one is presented.
 Clicking 'apply' or 'ok' performs a caller-specified fn (if any) and updates the config file
 
 @param set_name string, non-translated 'internal' name of the tree optionset to be worked on
 @param apply_function ptr to caller's 'apply changes' function, or NULL if nothing to be done
 @param showit boolean TRUE to show the dialog immediately, FALSE if not
 
-@return E2_SpecificConfDialogRuntime created, with dialog data, or NULL if error occurred
+@return E2_SpecificConfDialogRuntime created, with dialog data, or NULL if there's
+ another dialog or an error occurred
 */
 E2_SpecificConfDialogRuntime *e2_config_dialog_single (gchar *set_name,
 	void (*apply_function)(void), gboolean showit)
 {
+	if (config_dialog != NULL)
+	{
+		gtk_window_present (GTK_WINDOW (config_dialog));
+		return NULL;
+	}
 	E2_SpecificConfDialogRuntime *rt = ALLOCATE (E2_SpecificConfDialogRuntime);
 	CHECKALLOCATEDWARN (rt, return NULL;)
 	rt->set = e2_option_get_simple (set_name);

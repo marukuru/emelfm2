@@ -783,6 +783,41 @@ static void check_plugins (void)
 	}
 }
 
+/* There's only one at a time, and discarding concerns only what isn't applied */
+static void check_configuration (void)
+{
+	const gchar *actions[] = {"configure.bookmarks", "configure.plugins", "configure.application"};
+	E2_OptionSet *set = e2_option_get_simple ("bookmarks");
+	GtkTreeIter iter;
+	guint i, j, count = count_dialogs ();
+	gint rows = gtk_tree_model_iter_n_children (set->ex.tree.model, NULL);
+	for (i = 0; i < G_N_ELEMENTS (actions); i++)
+	{
+		GtkWidget *dialog = open_dialog (actions[i]);
+		for (j = 0; j < G_N_ELEMENTS (actions); j++)
+		{
+			OPENBGL
+			e2_action_run_simple_from (actions[j], NULL, app.main_window);
+			CLOSEBGL
+			pump ();
+			g_assert_cmpuint (count_dialogs (), ==, count + 1);
+		}
+		for (j = 0; j < 2; j++)
+		{
+			gtk_tree_store_insert_with_values (GTK_TREE_STORE (set->ex.tree.model), &iter, NULL, -1,
+				0, "new", 1, "", 2, "", 3, "/", -1);
+			if (j == 0)
+				press (dialog, "Apply");
+		}
+		press (dialog, "Discard");
+		while (count_dialogs () > count)
+			pump ();
+		/* the second one is for plugins only */
+		rows += (i == 1) ? 2 : 1;
+		g_assert_cmpint (gtk_tree_model_iter_n_children (set->ex.tree.model, NULL), ==, rows);
+	}
+}
+
 static const struct
 {
 	const gchar *name;
@@ -801,6 +836,7 @@ static const struct
 	{"prompts in commands", check_prompts},
 	{"labels from the user", check_labels},
 	{"dialogs of plugins", check_plugins},
+	{"configuration dialogs", check_configuration},
 };
 
 static gboolean tick (gpointer data)
