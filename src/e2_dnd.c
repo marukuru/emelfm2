@@ -516,7 +516,7 @@ This is the emitted on the drag source when the drop site requests the data
 which has been dragged.
 For a drag-selection it just cleans up some related flags.
 For a normal drag it builds a URI list of the selected filenames to set as
-the drag data.
+the drag data, or a list of their paths if plain text is wanted.
 Any directory item will not have a trailing separator, as the names are
 freshly converted from the relevant FileInfo field
 
@@ -588,6 +588,12 @@ NOTE some apps omit the leading "//" from the first example, resulting in file:/
 		{
 			local_path = e2_utils_strcat (local_dir,
 				((FileInfo *)tmp->data)->filename);
+			if (info_arg == TARGET_STRING)
+			{
+				g_ptr_array_add (uri_array, D_FILENAME_FROM_LOCALE (local_path));
+				g_free (local_path);
+				continue;
+			}
 //see above uri = g_filename_to_uri (local_path, host, NULL);	//&error);
 			uri = g_filename_to_uri (local_path, NULL, NULL);	//&error);
 			g_free (local_path);
@@ -601,7 +607,14 @@ NOTE some apps omit the leading "//" from the first example, resulting in file:/
 */
 		}
 		g_ptr_array_add (uri_array, NULL);	//NULL-terminate the array
-		gtk_selection_data_set_uris (data, (gchar **)uri_array->pdata);
+		if (info_arg == TARGET_STRING)
+		{
+			gchar *text = g_strjoinv ("\n", (gchar **)uri_array->pdata);
+			gtk_selection_data_set_text (data, text, -1);
+			g_free (text);
+		}
+		else
+			gtk_selection_data_set_uris (data, (gchar **)uri_array->pdata);
 //#ifndef USE_GLIB2_22
 		g_ptr_array_foreach (uri_array, (GFunc)g_free, NULL);
 //#endif
