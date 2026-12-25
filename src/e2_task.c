@@ -4089,45 +4089,42 @@ static gboolean _e2_task_open_withQ (E2_ActionTaskData *qed)
 
 		//this sad hack is to avoid lots of code duplication and
 		//to exactly replicate what the user would see in a context menu
-		localpath = NULL;
-		GtkWidget *dummy = e2_menu_get ();
 		e2_filestore_disable_refresh ();  //downstream may provoke a refresh
-		if (qed->initiator == (gpointer) curr_view->treeview)
-		{
-			e2_menu_add_filetype_items (dummy, curr_view);
-			localpath = g_build_filename (qed->currdir, (gchar*)qed->names->pdata[0], NULL);
-		}
-		else if (qed->initiator == (gpointer) other_view->treeview)
+		CLOSEBGL
+		GtkWidget *dummy = e2_menu_get ();
+		//a key binding might belong to something else than a filelist
+		if (qed->initiator == (gpointer) other_view->treeview)
 		{
 			e2_menu_add_filetype_items (dummy, other_view);
 			localpath = g_build_filename (qed->othrdir, (gchar*)qed->names->pdata[0], NULL);
 		}
-/* if we'll allow the supplied 'index' to also cover system commands ...
-		if (localpath != NULL)
+		else
 		{
-			e2_menu_add_filehandlers (dummy, localpath);
-			g_free (localpath);
+			e2_menu_add_filetype_items (dummy, curr_view);
+			localpath = g_build_filename (qed->currdir, (gchar*)qed->names->pdata[0], NULL);
 		}
+/* if we'll allow the supplied 'index' to also cover system commands ...
+		e2_menu_add_filehandlers (dummy, localpath);
 */
-		e2_filestore_enable_refresh ();
 		GList *items = gtk_container_get_children (GTK_CONTAINER (dummy));
-		if (g_list_length (items) >= (guint)which)
+		GtkWidget *menu_item = (GtkWidget *)g_list_nth_data (items, which - 1);
+		command = (menu_item == NULL) ? NULL :
+			(gchar *)g_object_get_data (G_OBJECT (menu_item), "action-cmd-key");
+		if (command != NULL)
 		{
-			GtkWidget *menu_item = (GtkWidget *)g_list_nth_data (items, which - 1);
-			command = (gchar *)g_object_get_data (G_OBJECT (menu_item), "action-cmd-key");
-			if (command != NULL)
-			{
-				gchar *sys = e2_task_system_command (command, localpath);
-				if (sys != NULL)
-					command = sys;
-				else
-					command = g_strdup (command);
-				result = OK;	//run if there's a valid argument selected
-				ask = FALSE;
-			}
+			gchar *sys = e2_task_system_command (command, localpath);
+			if (sys != NULL)
+				command = sys;
+			else
+				command = g_strdup (command);
+			result = OK;	//run if there's a valid argument selected
+			ask = FALSE;
 		}
 		g_list_free (items);
 		gtk_widget_destroy (dummy);
+		OPENBGL
+		e2_filestore_enable_refresh ();
+		g_free (localpath);
 	}
 
 	if (ask)

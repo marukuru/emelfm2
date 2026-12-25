@@ -132,6 +132,11 @@ static void check_files (const gchar *start)
 			g_assert_true (select_name (name));
 			run_action ("file.open");
 			expect_argument (extensions[j], path);
+			/* the first command of the context menu */
+			OPENBGL
+			e2_action_run_simple_from ("file.open_with1", NULL, (i % 2) ? curr_view->treeview : app.main_window);
+			CLOSEBGL
+			expect_argument ("open with", (j == 1) ? name : path);
 			if (j == 0)
 			{
 				run_command (command);
