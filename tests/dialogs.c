@@ -778,9 +778,7 @@ static void check_plugins (void)
 	for (i = 0; i < 3 * G_N_ELEMENTS (actions); i++)
 	{
 		set_deadline ();
-		GtkWidget *dialog = open_dialog (actions[i / 3]);
-		pump ();	/* until it's complete */
-		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+		gtk_dialog_response (GTK_DIALOG (open_dialog (actions[i / 3])), GTK_RESPONSE_CLOSE);
 		await_end ();
 	}
 }

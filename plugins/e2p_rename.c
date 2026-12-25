@@ -1372,27 +1372,31 @@ static void _e2p_ren_choose_directory_cb (GtkFileChooser *chooser, E2_RenDialogR
 /**
 @brief idle callback to add file-chooser button to dialog
 This allows adding button in main-thread, which is needed to avoid crash
-@param rt pointer to dialog data struct
+@param dialog the rename dialog, with a reference for this callback. If it has
+ been closed already, it doesn't have any runtime data
 @return FALSE to cancel idle
 */
-static gboolean _e2p_ren_add_chooser (E2_RenDialogRuntime *rt)
+static gboolean _e2p_ren_add_chooser (GtkWidget *dialog)
 {
-	const gchar *message = _("Choose directory");
 	CLOSEBGL
-	rt->chooser_button =
-	gtk_file_chooser_button_new (message, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER);
-	gtk_file_chooser_set_show_hidden (GTK_FILE_CHOOSER (rt->chooser_button), TRUE);
-	gtk_file_chooser_set_current_folder (GTK_FILE_CHOOSER (rt->chooser_button), rt->chooser_startdir);
-	g_free (rt->chooser_startdir);
-	rt->chooser_startdir = NULL;
-	e2_widget_set_safetip (rt->chooser_button, message);
-	g_signal_connect (G_OBJECT (rt->chooser_button), "current-folder-changed",
-		G_CALLBACK (_e2p_ren_choose_directory_cb), rt);
+	E2_RenDialogRuntime *rt = g_object_get_data (G_OBJECT (dialog), "e2-runtime");
+	if (rt != NULL)
+	{
+		const gchar *message = _("Choose directory");
+		rt->chooser_button =
+		gtk_file_chooser_button_new (message, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER);
+		gtk_file_chooser_set_show_hidden (GTK_FILE_CHOOSER (rt->chooser_button), TRUE);
+		gtk_file_chooser_set_current_folder (GTK_FILE_CHOOSER (rt->chooser_button), rt->chooser_startdir);
+		e2_widget_set_safetip (rt->chooser_button, message);
+		g_signal_connect (G_OBJECT (rt->chooser_button), "current-folder-changed",
+			G_CALLBACK (_e2p_ren_choose_directory_cb), rt);
 
-	gtk_box_pack_end (GTK_BOX (rt->chooser_box), rt->chooser_button, FALSE, FALSE, 0);
-	gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
-	gtk_widget_set_sensitive (rt->chooser_button, state);
-	gtk_widget_show (rt->chooser_button);
+		gtk_box_pack_end (GTK_BOX (rt->chooser_box), rt->chooser_button, FALSE, FALSE, 0);
+		gboolean state = _e2p_ren_get_flag (SEARCH_THIS_P);
+		gtk_widget_set_sensitive (rt->chooser_button, state);
+		gtk_widget_show (rt->chooser_button);
+	}
+	g_object_unref (G_OBJECT (dialog));
 	OPENBGL
 	return FALSE;
 }
@@ -1852,7 +1856,9 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 	gchar *s = rt.chooser_startdir + strlen (rt.chooser_startdir) - sizeof(gchar);
 	if (s > rt.chooser_startdir && *s == G_DIR_SEPARATOR)
 		*s = '\0';
-	g_idle_add_full (G_PRIORITY_HIGH_IDLE, (GSourceFunc)_e2p_ren_add_chooser, &rt, NULL);
+	g_object_set_data (G_OBJECT (rt.dialog), "e2-runtime", &rt);
+	g_idle_add_full (G_PRIORITY_HIGH_IDLE, (GSourceFunc)_e2p_ren_add_chooser,
+		g_object_ref (G_OBJECT (rt.dialog)), NULL);
 #endif
 
 	rt.recurse_button =
@@ -1947,10 +1953,19 @@ static gboolean _e2p_renameQ (E2_ActionTaskData *qed)
 		);
 
 	e2_dialog_setup (rt.dialog, app.main_window);
+#ifdef E2_RENCHOOSER
+	g_object_ref (G_OBJECT (rt.dialog));	//still needed after it's destroyed
+#endif
 	//block actions Q until user closes
 	e2_dialog_run (rt.dialog, NULL,	E2_DIALOG_BLOCKED | E2_DIALOG_FREE);
 
 //	gtk_widget_grab_focus (curr_view->treeview);
+#ifdef E2_RENCHOOSER
+	//the chooser may not have been created yet, prevent that from now on
+	g_object_set_data (G_OBJECT (rt.dialog), "e2-runtime", NULL);
+	g_object_unref (G_OBJECT (rt.dialog));
+	g_free (rt.chooser_startdir);
+#endif
 	OPENBGL
 
 	g_ptr_array_free (rt.nchunks, TRUE);
