@@ -2283,8 +2283,10 @@ static gboolean _e2_output_button_press_cb (GtkWidget *textview,
 #endif
 		)
 	{
-		static gboolean valid_selection = FALSE;
-		static GtkTextIter start, end;
+		//logged as positions, iters don't survive a change of the text between the clicks
+		static GtkTextBuffer *select_buffer = NULL;	//NULL if nothing was selected
+		static gint select_start, select_end;
+		GtkTextIter start, end;
 		extern guint click_interval;
 		static guint32 last_event_time = 0;
 		guint32 interval;
@@ -2312,8 +2314,14 @@ static gboolean _e2_output_button_press_cb (GtkWidget *textview,
 //			output_activated = FALSE;	//reinstate normal release handling
 			//because a selection will be cleared by thge normal release
 			//callback, note what is selected in case it's a double-click
-			valid_selection = gtk_text_buffer_get_selection_bounds (rrt->buffer,
-				&start, &end);
+			if (gtk_text_buffer_get_selection_bounds (rrt->buffer, &start, &end))
+			{
+				select_buffer = rrt->buffer;
+				select_start = gtk_text_iter_get_offset (&start);
+				select_end = gtk_text_iter_get_offset (&end);
+			}
+			else
+				select_buffer = NULL;
 /*			//CHECKME is this sensible ?? it does not focus the commandline
 			gchar *action_name = g_strconcat (_A(1),".",_A(50),NULL);  //_("command.focus")
 			OPENBGL
@@ -2333,11 +2341,13 @@ static gboolean _e2_output_button_press_cb (GtkWidget *textview,
 		{
 			//reselect what was de-selected by the intervening release callback,
 			//ready for the next press callback (type GDK_2BUTTON_PRESS etc)
-			if (valid_selection)
+			if (select_buffer == rrt->buffer)
 			{
-				gtk_text_buffer_select_range (rrt->buffer, &start, &end);
-				valid_selection = FALSE;
+				gtk_text_buffer_get_iter_at_offset (select_buffer, &start, select_start);
+				gtk_text_buffer_get_iter_at_offset (select_buffer, &end, select_end);
+				gtk_text_buffer_select_range (select_buffer, &start, &end);
 			}
+			select_buffer = NULL;
 		}
 	}
 #ifndef E2_MOUSECUSTOM

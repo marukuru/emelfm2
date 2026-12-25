@@ -219,6 +219,121 @@ static void check_items (void)
 	item ("name=|value: x", "value");
 }
 
+static void click (GdkEventType type, guint32 time)
+{
+	gboolean handled;
+	GdkEvent *event = gdk_event_new (type);
+	event->button.window = g_object_ref (gtk_text_view_get_window (app.tab.text, GTK_TEXT_WINDOW_TEXT));
+	event->button.button = 1;
+	event->button.x = event->button.y = 5;
+	event->button.time = time;
+#if GTK_CHECK_VERSION(3,0,0)
+	gdk_event_set_device (event, gdk_seat_get_pointer (gdk_display_get_default_seat (gdk_display_get_default ())));
+#else
+	event->button.device = gdk_device_get_core_pointer ();
+#endif
+	/* only the program's handler */
+	guint id = g_signal_lookup ("button-press-event", GTK_TYPE_TEXT_VIEW);
+	g_signal_handlers_block_matched (app.tab.text, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA,
+		id, 0, NULL, NULL, NULL);
+	g_signal_emit_by_name (app.tab.text, "button-press-event", event, &handled);
+	g_signal_handlers_unblock_matched (app.tab.text, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA,
+		id, 0, NULL, NULL, NULL);
+	gdk_event_free (event);
+}
+
+/* The selection is restored by the second click. The text may change between the clicks */
+static void check_clicks (void)
+{
+	guint i;
+	GtkTextIter start, end;
+	for (i = 0; i < 3; i++)
+	{
+		gtk_text_buffer_set_text (app.tab.buffer, "some text to select", -1);
+		gtk_text_buffer_get_iter_at_offset (app.tab.buffer, &start, 5);
+		gtk_text_buffer_get_iter_at_offset (app.tab.buffer, &end, 9);
+		gtk_text_buffer_select_range (app.tab.buffer, &start, &end);
+		click (GDK_BUTTON_PRESS, 100000 * (i + 1));
+		gtk_text_buffer_get_start_iter (app.tab.buffer, &start);
+		gtk_text_buffer_place_cursor (app.tab.buffer, &start);
+		if (i == 1)
+			e2_output_print (&app.tab, (gchar *) "more\n", NULL, TRUE, NULL);
+		else if (i == 2)
+		{
+			OPENBGL
+			e2_action_run_simple_from ("output.clear", NULL, app.main_window);
+			CLOSEBGL
+		}
+		click (GDK_BUTTON_PRESS, 100000 * (i + 1) + 1);
+		gchar *text = gtk_text_buffer_get_selection_bounds (app.tab.buffer, &start, &end) ?
+			gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE) : NULL;
+		if (g_strcmp0 (text, (i == 2) ? NULL : "text"))
+		{
+			g_printerr ("click %u selects '%s'\n", i, text);
+			failures++;
+		}
+		g_free (text);
+	}
+}
+
+#ifndef E2_VTE
+static gboolean output_action (const gchar *name, const gchar *arg)
+{
+	OPENBGL
+	gboolean done = e2_action_run_simple_from ((gchar *) name, (gpointer) arg, app.main_window);
+	CLOSEBGL
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	return done;
+}
+
+static void check_tabs (void)
+{
+	output_action ("output.add", NULL);
+	output_action ("output.add", NULL);
+	g_assert_cmpuint (app.tab.labelnum, ==, 3);
+	/* the numbers aren't changed when a tab is closed */
+	g_assert (output_action ("output.focus", "2"));
+	g_assert_cmpuint (app.tab.labelnum, ==, 2);
+	output_action ("output.delete", NULL);
+	g_assert_cmpuint (app.tab.labelnum, ==, 1);
+	g_assert (!output_action ("output.focus", "2"));
+	g_assert (output_action ("output.focus", "3"));
+	g_assert_cmpuint (app.tab.labelnum, ==, 3);
+
+	/* drag the tab out, as done by GTK */
+	GtkWidget *book = app.outbook, *child = app.tab.scroll;
+	GtkNotebook *other = NULL;
+	g_signal_emit_by_name (book, "create-window", child, 50, 50, &other);
+	g_assert (other != NULL);
+	g_object_ref (child);
+	GtkWidget *label = g_object_ref (gtk_notebook_get_tab_label (GTK_NOTEBOOK (book), child));
+	gtk_container_remove (GTK_CONTAINER (book), child);
+	gtk_notebook_append_page (other, child, label);
+	while (gtk_events_pending ())
+		gtk_main_iteration ();
+	e2_output_print (&app.tab, (gchar *) "in window", NULL, TRUE, NULL);
+	/* and close its window */
+	GtkWidget *window = gtk_widget_get_toplevel (GTK_WIDGET (other));
+	gboolean handled;
+	GdkEvent *event = gdk_event_new (GDK_DELETE);
+	event->any.window = g_object_ref (gtk_widget_get_window (window));
+	g_signal_emit_by_name (window, "delete-event", event, &handled);
+	gdk_event_free (event);
+	g_assert (!handled);
+	gtk_widget_destroy (window);
+	g_assert (gtk_widget_get_parent (child) == book);
+	g_assert (gtk_notebook_get_tab_detachable (GTK_NOTEBOOK (book), child));
+	g_assert (gtk_notebook_get_tab_reorderable (GTK_NOTEBOOK (book), child));
+	g_object_unref (label);
+	g_object_unref (child);
+	output_action ("output.focus", "1");
+	output_action ("output.focus", "3");
+	output_action ("output.delete", NULL);
+	e2_output_print (&app.tab, (gchar *) "in first", NULL, TRUE, NULL);
+}
+#endif
+
 static const struct
 {
 	const gchar *name;
@@ -230,6 +345,10 @@ static const struct
 	{"returns", check_returns},
 	{"lines", check_lines},
 	{"items", check_items},
+	{"clicks", check_clicks},
+#ifndef E2_VTE
+	{"tabs", check_tabs},
+#endif
 };
 
 static gboolean tick (gpointer data)
