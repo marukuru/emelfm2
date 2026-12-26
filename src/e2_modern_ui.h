@@ -9,7 +9,7 @@
 #ifdef E2_MODERN_UI
 void e2_modern_ui_init (void);
 gboolean e2_modern_ui_enabled (void);
-/* Borrowed pixbuf, like e2_icons_get_puxbuf(); NULL means use the usual icon. */
+/* Borrowed pixbuf, unlike e2_icons_get_puxbuf(); NULL means use the usual icon. */
 GdkPixbuf *e2_modern_ui_icon (const gchar *name, gint width, gint height);
 void e2_modern_ui_clear_icons (void);
 #else

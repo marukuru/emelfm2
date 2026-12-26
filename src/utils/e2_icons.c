@@ -128,6 +128,8 @@ GList *e2_icons_get_application()
 		guint indx, count = allidata->len;
 		for (indx=0, dp=(E2_Image*)allidata->data; indx<count; indx++, dp++)
 		{
+			if (dp->fullpath == NULL)
+				continue; //scaled version of another one
 			GdkPixbuf *pxb = gdk_pixbuf_new_from_file (dp->fullpath, NULL);
 			if (pxb != NULL)
 				pixbufs = g_list_append (pixbufs, pxb);
@@ -496,7 +498,7 @@ If not already cached, the relevant image will be created and added to the cache
 @param name gtk-stock-item name, or NULL for missing image icon, or localised custom-icon filename with or without path
 @param isize icon size, enumerator or (if > GTK_ICON_SIZE_DIALOG) pixels
 @param missing TRUE to return missing-image icon if no pixbuf available for @a name
-@return pointer to cached GdkPixbuf (no extra refcount) for the image, or NULL if problem occurred
+@return the GdkPixbuf with a reference for the caller, or NULL if problem occurred
 */
 static GdkPixbuf *_e2_icons_get_legacy_pixbuf (const gchar *name, gint isize, gboolean missing)
 {
@@ -594,7 +596,7 @@ static GdkPixbuf *_e2_icons_get_legacy_pixbuf (const gchar *name, gint isize, gb
 					GArray *allidata2 = g_array_append_vals (allidata, &idata, 1);
 					if (allidata2 != allidata) //unlikely at least, or maybe never
 						g_hash_table_replace (cached_icons, (gchar*)name, allidata2);
-					return pxb;
+					return g_object_ref (pxb);
 				}
 				else
 				{
@@ -609,7 +611,7 @@ static GdkPixbuf *_e2_icons_get_legacy_pixbuf (const gchar *name, gint isize, gb
 //				dp->fullpath = NULL;
 			}
 		}
-		return dp->pixbuf;
+		return (dp->pixbuf != NULL) ? g_object_ref (dp->pixbuf) : NULL;
 	}
 	else
 	{
@@ -695,6 +697,14 @@ static GdkPixbuf *_e2_icons_get_legacy_pixbuf (const gchar *name, gint isize, gb
 	return NULL;
 }
 
+/**
+@brief get image for icon named @a name with size @a size
+Custom and modern images are cached. Others are created each time.
+@param name gtk-stock-item name, or NULL for missing image icon, or localised custom-icon filename with or without path
+@param isize icon size, enumerator or (if > GTK_ICON_SIZE_DIALOG) pixels
+@param missing TRUE to return missing-image icon if no pixbuf available for @a name
+@return the GdkPixbuf, to be unref'd by the caller, or NULL if problem occurred
+*/
 GdkPixbuf *e2_icons_get_puxbuf (const gchar *name, gint isize, gboolean missing)
 {
 	GdkPixbuf *original = _e2_icons_get_legacy_pixbuf (name, isize, missing);
@@ -703,7 +713,11 @@ GdkPixbuf *e2_icons_get_puxbuf (const gchar *name, gint isize, gboolean missing)
 	{
 		GdkPixbuf *modern = e2_modern_ui_icon (name,
 			gdk_pixbuf_get_width (original), gdk_pixbuf_get_height (original));
-		if (modern != NULL) return modern;
+		if (modern != NULL)
+		{
+			g_object_unref (original);
+			return g_object_ref (modern);
+		}
 	}
 	else if (name != NULL && g_str_has_prefix (name, "gtk-"))
 	{
@@ -711,7 +725,7 @@ GdkPixbuf *e2_icons_get_puxbuf (const gchar *name, gint isize, gboolean missing)
 		gint psize = (isize >= 0 && isize <= GTK_ICON_SIZE_DIALOG) ?
 			e2_icons_get_pixsize (isize) : isize;
 		GdkPixbuf *modern = e2_modern_ui_icon (name, psize, psize);
-		if (modern != NULL) return modern;
+		if (modern != NULL) return g_object_ref (modern);
 	}
 	return original;
 }

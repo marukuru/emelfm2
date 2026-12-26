@@ -58,6 +58,7 @@ static void check_inventory (const gchar *filename)
                 if (loaded == NULL) g_error ("Stock cannot be loaded: %s", names[i]);
                 equal_pixels (loaded, e2_modern_ui_icon (names[i],
                     gdk_pixbuf_get_width (loaded), gdk_pixbuf_get_height (loaded)));
+                g_object_unref (loaded);
             }
         }
     g_strfreev (names);
@@ -153,7 +154,9 @@ static void select_icon (gboolean stock, const gchar *name, const gchar *saved)
     gtk_tree_path_free (path);
     gtk_dialog_response (GTK_DIALOG (dialog), E2_RESPONSE_MORE);
     g_assert_cmpstr (g_object_get_data (G_OBJECT (dialog), "image"), ==, saved);
-    g_assert_nonnull (e2_icons_get_puxbuf (saved, GTK_ICON_SIZE_LARGE_TOOLBAR, FALSE));
+    GdkPixbuf *loaded = e2_icons_get_puxbuf (saved, GTK_ICON_SIZE_LARGE_TOOLBAR, FALSE);
+    g_assert_nonnull (loaded);
+    g_object_unref (loaded);
 }
 
 static gboolean tick (gpointer unused)
@@ -211,6 +214,9 @@ static gboolean tick (gpointer unused)
                 gdk_pixbuf_get_width (rendered), gdk_pixbuf_get_height (rendered), TRUE, NULL);
             equal_pixels (rendered, expected);
             g_object_unref (expected);
+            /* nothing else keeps an icon which isn't cached */
+            g_assert_cmpuint (G_OBJECT (rendered)->ref_count, ==, 1);
+            g_object_unref (rendered);
             g_free (selected);
             gtk_widget_destroy (dialog);
             e2_option_set_from_string ("icon-dir", (gchar *)g_getenv ("E2_ICON_CUSTOM_DIR"));

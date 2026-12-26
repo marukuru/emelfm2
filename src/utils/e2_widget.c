@@ -254,7 +254,11 @@ GtkWidget *e2_widget_get_icon (const gchar *icon, GtkIconSize size)
 #ifdef E2_ICONCACHE
 	GdkPixbuf *pxb = e2_icons_get_puxbuf (icon, size, TRUE);
 	if (pxb != NULL)
-		return (gtk_image_new_from_pixbuf (pxb));
+	{
+		GtkWidget *image = gtk_image_new_from_pixbuf (pxb);
+		g_object_unref (pxb);
+		return image;
+	}
 	return NULL;
 #else
 	GtkWidget *image;

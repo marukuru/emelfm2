@@ -285,6 +285,8 @@ void e2_option_tree_cell_pixbuf_data_func (GtkTreeViewColumn *tree_column,
 		pxb = NULL;
 
 	g_object_set (G_OBJECT (cell), "pixbuf", pxb, NULL);
+	if (pxb != NULL)
+		g_object_unref (pxb);
 #else
 	{
 		g_object_set (G_OBJECT (cell), "stock-id", NULL, NULL);

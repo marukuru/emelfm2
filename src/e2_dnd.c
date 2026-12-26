@@ -159,7 +159,10 @@ void e2_dnd_drag_begin_cb (GtkWidget *treeview, GdkDragContext *context,
 
 		GdkPixbuf *pxb = e2_icons_get_puxbuf (localpath, GTK_ICON_SIZE_LARGE_TOOLBAR, FALSE);
 		if (pxb != NULL)
+		{
 			gtk_drag_set_icon_pixbuf (context, pxb, 10, 0);	//x offset is ineffective ...
+			g_object_unref (pxb);
+		}
 
 		g_free (iconsdir);
 		g_free (localpath);
