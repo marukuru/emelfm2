@@ -1414,12 +1414,13 @@ void e2_window_show_status_message (const gchar *message
 	message_id++;
 	//kill the current label FIXME make this a more-friendly Q
 	GList *children = gtk_container_get_children (GTK_CONTAINER (app.status_bar_box3));
-	if (children != NULL)
-	{
-		if (GTK_IS_LABEL (children->data))
-			gtk_widget_destroy (children->data);
-		g_list_free (children);
+	GList *member;
+	for (member = children; member != NULL; member = member->next)
+	{	//the spinner, if any, may be before or after the label
+		if (GTK_IS_LABEL (member->data))
+			gtk_widget_destroy (member->data);
 	}
+	g_list_free (children);
 //	OPENBGL
 	GtkWidget *label = gtk_label_new (NULL);
 	gchar *public = g_markup_escape_text (message, -1);
