@@ -9,6 +9,23 @@ static guint step;
 static gint initial_mode;
 static GString *message;
 
+/* Resizing and measuring the text is finished in the background */
+static gboolean logs_ready (gint mode)
+{
+    static guint waits;
+    for (GList *link = app.tabslist; link != NULL; link = link->next)
+    {
+        GtkWidget *scroll = ((E2_OutputTabRuntime *) link->data)->scroll;
+        if (!gtk_widget_get_mapped (scroll)) continue;
+        GtkAdjustment *horizontal = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (scroll));
+        gdouble excess = gtk_adjustment_get_upper (horizontal) - gtk_adjustment_get_page_size (horizontal);
+        if ((mode == 0) ? (excess <= 1000) : (excess > 1))
+            return ++waits > 25;  /* the check reports what's wrong */
+    }
+    waits = 0;
+    return TRUE;
+}
+
 static void check_logs (gint mode)
 {
     guint visible = 0;
@@ -65,7 +82,13 @@ static gboolean tick (gpointer unused)
 {
     if (curr_view == NULL || curr_view->dir[0] == 0
         || g_atomic_int_get (&curr_view->listcontrols.cd_working)) return TRUE;
+    static const gint modes[] = {-1, -1, 0, 1, 1, 2, 2, 2};
     CLOSEBGL
+    if (step > 0 && !logs_ready ((step == 1) ? initial_mode : modes[step]))
+    {
+        OPENBGL
+        return TRUE;
+    }
     switch (step)
     {
         case 0:

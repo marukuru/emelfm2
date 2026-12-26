@@ -929,10 +929,15 @@ static gboolean tick (gpointer data)
                     GtkTextIter cursor;
                     GdkRectangle location;
                     gtk_text_buffer_get_iter_at_line (buffer, &cursor, 50);
-                    gtk_text_buffer_place_cursor (buffer, &cursor);
                     gtk_text_view_get_iter_location (GTK_TEXT_VIEW (view), &cursor, &location);
                     GtkWidget *scroll = gtk_widget_get_ancestor (view, GTK_TYPE_SCROLLED_WINDOW);
-                    gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scroll)), location.y);
+                    GtkAdjustment *vertical = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scroll));
+                    /* GTK measures the text in the background, the line can't
+                     * be reached before that's done. */
+                    if (gtk_adjustment_get_upper (vertical) - gtk_adjustment_get_page_size (vertical) < location.y)
+                    { g_assert_cmpint (g_get_monotonic_time (), <, wait_until); goto wait; }
+                    gtk_text_buffer_place_cursor (buffer, &cursor);
+                    gtk_adjustment_set_value (vertical, location.y);
                     positioned = TRUE;
                     wait_until = g_get_monotonic_time () + 5000000;
                     goto wait;
