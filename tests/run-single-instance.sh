@@ -49,9 +49,10 @@ try:
     # A crash must not leave a stale lock preventing the next startup.
     primary.kill()
     primary.communicate(timeout=10)
-    primary = launch()
-    time.sleep(1)
-    assert primary.poll() is None
+    (root/'ready').unlink()
+    primary = launch(preload=True)
+    # Nothing is saved below if it's terminated before the start is finished.
+    wait_file('ready')
     p = launch()
     _, stderr = p.communicate(timeout=10)
     assert p.returncode == 0 and not stderr, stderr.decode()

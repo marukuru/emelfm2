@@ -122,7 +122,8 @@ static guint answer (const gchar *name)
 	GList *windows = gtk_window_list_toplevels (), *item;
 	GtkWidget *dialog = NULL;
 	for (item = windows; item != NULL; item = item->next)
-		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data))
+		if (GTK_IS_DIALOG (item->data) && gtk_widget_get_visible (item->data)
+			&& g_object_get_data (item->data, "answered") == NULL)
 			dialog = item->data;
 	g_list_free (windows);
 	if (dialog == NULL)
@@ -130,6 +131,8 @@ static guint answer (const gchar *name)
 	GtkWidget *entry = find_child (dialog, GTK_TYPE_ENTRY);
 	if (entry != NULL)
 		gtk_entry_set_text (GTK_ENTRY (entry), name);
+	/* it's closed later by the thread of the task */
+	g_object_set_data (G_OBJECT (dialog), "answered", dialog);
 	gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_YES);
 	pump ();
 	return 1;
