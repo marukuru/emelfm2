@@ -431,6 +431,8 @@ Each processed file can be retained as is after processing, if so desired. This 
 
 There is an option to include validation data in the encrypted file. That data allows some extra checks when decrypting, before overwriting anything at that stage, and as such may provide an extra safety-factor for normal usage. However it also provides a mechanism to automate a brute-force attack on the file, so if highest security is important, do not use validation.
 
+The encryption depends only on the password. So do not use the same password for several files if somebody else might know the unencrypted contents of any of them. That is enough to decrypt the corresponding part of the others. For really confidential files, it is better to use a program which is dedicated to that purpose.
+
 [disk usage plugin]
 
 Calculates the 'apparent' disk usage of selected item(s). 'Apparent' in the sense that any 'holes' in the file data which are artefacts of the filesystem are not counted in the size, even though they're not avaiable for other purposes.
