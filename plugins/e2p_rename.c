@@ -1288,6 +1288,8 @@ static void _e2p_ren_response_cb (GtkDialog *dialog, gint response,
 			{
 				g_atomic_int_set (&rt->abort, FALSE);
 				rt->requested = TRUE;
+				//the task's thread needs a moment to begin
+				gtk_widget_set_sensitive (rt->start_button, FALSE);
 			}
 			break;
 		case E2_RESPONSE_USER2:	//help
