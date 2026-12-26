@@ -41,6 +41,7 @@ else
 fi
 sh tests/run-command-wildcards.sh
 tests/run-command-progress.sh
+tests/run-commands.sh
 TEST_VTE="$vte" tests/run-application-smoke.sh
 tests/run-content-drag.sh
 tests/run-directory-context.sh
