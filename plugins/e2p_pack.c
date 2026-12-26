@@ -44,6 +44,7 @@ typedef struct _E2_PackDlgRunTime
 	GtkWidget *filename_entry;
 	GtkWidget *pkgtype_combo;
 	gchar *curr_dir;	//utf8 form of qed->currdir (with trailer)
+	gchar *names;	//quoted utf8 names of the items to pack
 } E2_PackDlgRunTime;
 
 static PluginIface iface;
@@ -70,6 +71,22 @@ static gchar *ext_str [MAXTYPES] =
 static gboolean _e2p_packQ (E2_ActionTaskData *qed);
 
 /**
+@brief quote @a name for use in a command
+@param name utf-8 name of an item, or path
+
+@return newly-allocated string
+*/
+static gchar *_e2p_pack_quote (const gchar *name)
+{
+	if (*name != '-' && *name != '@')
+		return e2_command_quote_name (name, '\0');
+	//prevent interpretation as an option, or as a file with a list of names
+	gchar *path = g_strconcat ("." G_DIR_SEPARATOR_S, name, NULL);
+	gchar *quoted = e2_command_quote_name (path, '\0');
+	g_free (path);
+	return quoted;
+}
+/**
 @brief implement user's choice to pack the archive
 BGL on
 */
@@ -77,26 +94,26 @@ static void _e2p_pack_yes (E2_PackDlgRunTime *rt)
 {
 	static gchar *cmd_str [MAXTYPES] =
 	{	//these command strings are in same order as enum
-		//NOTE: %%f is converted to %f when the command is constructed with g_strdup_printf ()
-		">tar cvf - %%f | gzip - > %s",	//run in separate shell
-		">tar cvf - %%f | bzip2 - > %s",//ditto default block size -9 is not significantly better, maybe use -3 instead ?
-		">tar cvf - %%f | lzma - > %s", //ditto default compresssion -7, maybe use -2 instead ?
-		">tar cvf - %%f | xz - > %s",
-		"tar cvf %s %%f",
+		//arguments are 1 the name of the archive, and 2 the names of the items
+		">tar cvf - %2$s | gzip - > %1$s",	//run in separate shell
+		">tar cvf - %2$s | bzip2 - > %1$s",//ditto default block size -9 is not significantly better, maybe use -3 instead ?
+		">tar cvf - %2$s | lzma - > %1$s", //ditto default compresssion -7, maybe use -2 instead ?
+		">tar cvf - %2$s | xz - > %1$s",
+		"tar cvf %1$s %2$s",
 //		FIXME deb pack command
 //		FIXME rpm "pack" command does not exist. rpmbuild ?
-//		"zip -r %s %%f", adds to any existing archive
-		">zip -r - %%f > %s",
+//		"zip -r %1$s %2$s", adds to any existing archive
+		">zip -r - %2$s > %1$s",
 
-		"7za a -t7z %s %%f", //adds to any existing archive
-//		">7za a -t7z %%f > %s", BAD
+		"7za a -t7z %1$s %2$s", //adds to any existing archive
+//		">7za a -t7z %2$s > %1$s", BAD
 
-		"rar a -r -ol -tl %s %%f",
+		"rar a -r -ol -tl %1$s %2$s",
 
-//		"arj a -a1 -r %s %%f",
-		"arj a -a -r -s -2s %s %%f", //CHECKME
+//		"arj a -a1 -r %1$s %2$s",
+		"arj a -a -r -s -2s %1$s %2$s", //CHECKME
 
-		"zoo ahP %s %%f"
+		"zoo ahP %1$s %2$s"
 	};
 /*
 compress ANSI files: 7za a -tzip archive.zip file1 file2 ... fileN
@@ -121,7 +138,8 @@ decompress UNICODE: 7za x archive.7z -odirname -aoa
 #ifdef E2_VFSTMP
 				//FIXME dir when not mounted local
 #else
-				gchar *utf = g_strconcat (rt->curr_dir, full_name, NULL);  //separator comes with dir
+				gchar *utf = (g_path_is_absolute (full_name)) ? g_strdup (full_name) :
+					g_strconcat (rt->curr_dir, full_name, NULL);  //separator comes with dir
 #endif
 				gchar *dlocal = F_FILENAME_TO_LOCALE (utf);
 #ifdef E2_VFS
@@ -154,12 +172,13 @@ decompress UNICODE: 7za x archive.7z -odirname -aoa
 
 		if (flag)
 		{
-			gchar *qp = e2_command_quote_name (full_name, '\0');
-			gchar *command = g_strdup_printf (cmd_str [pkg_type], qp);
+			gchar *qp = _e2p_pack_quote (full_name);
+			gchar *command = g_strdup_printf (cmd_str [pkg_type], qp, rt->names);
 			g_free (qp);
 //			e2_filestore_disable_one_refresh (PANEACTIVE);	//prevent changes to selected item data
 //			gint res =
-			e2_command_run (command, E2_COMMAND_RANGE_DEFAULT, rt->dialog
+			//the active directory may be another one now
+			e2_command_run_at (command, rt->curr_dir, E2_COMMAND_RANGE_DEFAULT, rt->dialog
 #ifdef E2_COMMANDQ
 			, FALSE
 #endif
@@ -198,6 +217,7 @@ static void _e2p_pack_response_cb (GtkDialog *dialog, gint response,
 	gtk_widget_destroy (rt->dialog);
 	NEEDOPENBGL
 	g_free (rt->curr_dir);
+	g_free (rt->names);
 	DEALLOCATE (E2_PackDlgRunTime, rt);
 }
 /**
@@ -257,6 +277,20 @@ static gboolean _e2p_packQ (E2_ActionTaskData *qed)
 	gtk_combo_box_set_active (GTK_COMBO_BOX (rt->pkgtype_combo), pkg_type);
 
 	rt->curr_dir = D_FILENAME_FROM_LOCALE (qed->currdir);
+	//get the names now, another item might be selected when the dialog is closed
+	GString *quoted_names = g_string_new (NULL);
+	guint i;
+	for (i = 0; i < names->len; i++, iterator++)
+	{
+		gchar *utf = F_FILENAME_FROM_LOCALE ((*iterator)->filename);
+		gchar *qp = _e2p_pack_quote (utf);
+		if (i > 0)
+			g_string_append_c (quoted_names, ' ');
+		g_string_append (quoted_names, qp);
+		g_free (qp);
+		F_FREE (utf, (*iterator)->filename);
+	}
+	rt->names = g_string_free (quoted_names, FALSE);
 
 	E2_Button local_btn;
 	e2_button_derive (&local_btn, &E2_BUTTON_APPLY, BTN_YES_CONTINUE);

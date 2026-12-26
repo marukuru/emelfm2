@@ -62,6 +62,7 @@ tests/run-cache.sh
 tests/run-dialogs.sh
 tests/run-styles.sh
 tests/run-plugins.sh
+tests/run-pack.sh
 tests/run-unpack.sh
 tests/run-rename.sh
 tests/run-find.sh
