@@ -68,6 +68,7 @@ typedef struct _E2_CommandTaskData
 #else
 	VOLATILE GIOChannel *to_child;	//channel used for messages to an async child (= child's stdin)
 	guint open_channels;	//stdout and stderr must both drain before completion
+	gchar partial[2][4];	//bytes of an incomplete character at the end of the output so far
 #endif
 	VOLATILE gint exit;	//command exit code, 0 = success
 } E2_CommandTaskData;

@@ -1296,6 +1296,23 @@ static gboolean _e2_command_finish_output (gpointer data)
 	return FALSE;
 }
 /**
+@brief remove 0-bytes from output, like a terminal does it
+@param buffer the text
+@param len no. of bytes in @a buffer
+
+@return the no. of remaining bytes
+*/
+static gsize _e2_command_remove_nuls (gchar *buffer, gsize len)
+{
+	gchar *from, *to = memchr (buffer, '\0', len);
+	if (to == NULL)
+		return len;
+	for (from = to; from < buffer + len; from++)
+		if (*from != '\0')
+			*to++ = *from;
+	return to - buffer;
+}
+/**
 @brief process iochannel data
 
 Data are grabbed in parcels up to 4096 bytes, which are then separated
@@ -1313,18 +1330,41 @@ static gboolean _e2_command_watch (GIOChannel *ioc, GIOCondition cond,
 {
 	if (cond & (G_IO_IN | G_IO_PRI | G_IO_HUP | G_IO_ERR))
 	{
-		gchar buf[4097];
+		gchar buf[4096 + 4];
 		gsize len;
-		GIOStatus status = g_io_channel_read_chars (ioc, buf, sizeof (buf) - 1, &len, NULL);
+		//an incomplete character from the last time
+		gchar *partial = rt->ex.command.partial[(error) ? 1 : 0];
+		gsize before = strlen (partial);
+		memcpy (buf, partial, before);
+		GIOStatus status = g_io_channel_read_chars (ioc, buf + before, 4096, &len, NULL);
 		if (status == G_IO_STATUS_NORMAL && len > 0)
 		{
+			len = _e2_command_remove_nuls (buf, before + len);
 			buf[len] = '\0';
+			//keep the start of a character until the rest of it arrives, the
+			//text can be converted only when all characters are complete
+			gsize start = len;
+			while (start > 0 && len - start < 3 && (buf[start - 1] & 0xC0) == 0x80)
+				start--;
+			if (start > 0 && (buf[start - 1] & 0xC0) == 0xC0
+				&& g_utf8_get_char_validated (buf + start - 1, len - start + 1) == (gunichar)-2)
+				start--;
+			else
+				start = len;
+			memcpy (partial, buf + start, len - start + 1);
+			buf[start] = '\0';
 			_e2_command_display (buf, error, rt);
 			//Keep draining even when HUP arrives with the last buffered output.
 			return TRUE;
 		}
 		if (status == G_IO_STATUS_AGAIN) return TRUE;
 		//EOF or EIO (PTY hangup): retire the channel without changing exit status.
+		if (before > 0)
+		{
+			buf[before] = '\0';
+			*partial = '\0';
+			_e2_command_display (buf, error, rt);
+		}
 		cond |= G_IO_HUP;
 	}
 	if (cond & (G_IO_ERR | G_IO_HUP | G_IO_NVAL))
