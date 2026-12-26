@@ -905,7 +905,7 @@ static gboolean _e2pcr_check_lib (csize_t flags, csize_t *lastlib,
 								sizeof(gint),
 								sizeof(glong),
 								sizeof(guint32),
-								sizeof(guint),
+								sizeof(gulong),	//lzo_uint
 								sizeof(guchar *), //dict_t
 								sizeof(gchar *),
 								sizeof(gpointer),
@@ -1608,12 +1608,7 @@ bad_open:
 		);
 		if (compressedbuffersize == 0)
 		{
-#ifdef E2_VFS
-			e2_fs_set_error_from_errno (&E2_ERR_NAME);
-#endif
-			e2_fs_error_local (_("Compression failed for file %s"),
-				localpath E2_ERR_MSGL());
-			E2_ERR_CLEAR
+			e2_fs_error_simple (_("Compression failed for file %s"), localpath);
 			_e2pcr_clear_buffer (filebuffer, filebuffersize);
 			g_free (filebuffer);
 			return NO;	//or CANCEL ?
@@ -2492,8 +2487,8 @@ static csize_t _e2pcr_compress_buffer (gpointer filebuffer, /*size_t*/ gulong fi
 		CHECKALLOCATEDWARNT (workmem, )
 		if (workmem != NULL)
 		{
-			guint compressedlen;
-			gint res = compress_buf (filebuffer, (guint) filebuffersize, *compressedbuffer,
+			gulong compressedlen = 0;	//the library's sizes have this type
+			gint res = compress_buf (filebuffer, filebuffersize, *compressedbuffer,
 				&compressedlen, workmem);
 			g_free (workmem);
 			if (res == 0)
@@ -2522,7 +2517,8 @@ static csize_t _e2pcr_compress_buffer (gpointer filebuffer, /*size_t*/ gulong fi
 	{
 		printd (DEBUG, "compress using BZ2");
 		guint compressedlen = (guint) compressedbuffersize;
-		if (compress_buf (*compressedbuffer, &compressedlen, filebuffer,
+		if (compressedbuffersize <= G_MAXUINT	//the library can't do more
+			&& compress_buf (*compressedbuffer, &compressedlen, filebuffer,
 			(guint) filebuffersize, 2, 0, 30) == 0)
 		{
 			gpointer workmem = realloc (*compressedbuffer, compressedlen);
@@ -2676,8 +2672,8 @@ static csize_t _e2pcr_decompress_buffer (gpointer filebuffer,
 	if (modeflags & E2_CFLAGLZO)	//(E2_CFLAGLZO | E2_CFLAGINTLZ));
 	{
 		printd (DEBUG, "de-compressing using LZO lib");
-		guint decompressedlen = (guint) originalfilesize;
-		if (decompress_buf (filebuffer, (guint) filebuffersize,
+		gulong decompressedlen = (gulong) originalfilesize;
+		if (decompress_buf (filebuffer, filebuffersize,
 			*decompressedbuffer, &decompressedlen, NULL //gpointer wrkmem NOT USED
 			) == 0 &&
 			((csize_t) decompressedlen == originalfilesize
@@ -2710,7 +2706,8 @@ static csize_t _e2pcr_decompress_buffer (gpointer filebuffer,
 	{
 		printd (DEBUG, "de-compressing using BZ2 lib");
 		guint decompressedlen = (guint) originalfilesize;
-		if (decompress_buf (*decompressedbuffer, &decompressedlen, filebuffer,
+		if (originalfilesize <= G_MAXUINT && filebuffersize <= G_MAXUINT
+			&& decompress_buf (*decompressedbuffer, &decompressedlen, filebuffer,
 			(guint) filebuffersize, 0, 0) == 0 &&
 			((csize_t) decompressedlen == originalfilesize
 #ifdef E2_NEWCRYPT
@@ -4346,7 +4343,7 @@ Plugin *init_plugin (E2PInit mode)
 						sizeof(gint),
 						sizeof(glong),
 						sizeof(guint32),
-						sizeof(guint),
+						sizeof(gulong),	//lzo_uint
 						sizeof(guchar *), //dict_t
 						sizeof(gchar *),
 						sizeof(gpointer),
