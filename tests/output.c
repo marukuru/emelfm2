@@ -4,6 +4,7 @@
 #include "e2_cl_option.h"
 #include "e2_fileview.h"
 #include "e2_output.h"
+#include <locale.h>
 #include <stdarg.h>
 #include <string.h>
 #include <unistd.h>
@@ -334,6 +335,111 @@ static void check_tabs (void)
 }
 #endif
 
+static void settle (void)
+{
+	guint i;
+	for (i = 0; i < 40; i++)
+	{
+		while (gtk_events_pending ())
+			gtk_main_iteration ();
+		OPENBGL
+		g_usleep (5000);
+		CLOSEBGL
+	}
+}
+
+/* The height of the pane, and the message in the status line */
+static void check_window (void)
+{
+	E2_WindowRuntime *rt = &app.window;
+	guint i;
+#ifndef E2_VTE
+	GtkAdjustment *adjustments[3];
+	gdouble before[3];
+	output_action ("output.adjust_ratio", "0.5");
+	for (i = 0; i < 3; i++)
+	{
+		guint line;
+		if (i > 0)
+			output_action ("output.add", NULL);
+		for (line = 0; line < 300; line++)
+			e2_output_print (&app.tab, (gchar *) "text", NULL, TRUE, NULL);
+		adjustments[i] = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (app.tab.scroll));
+		settle ();
+		gtk_adjustment_set_value (adjustments[i], 1000 * (i + 1));
+		settle ();
+	}
+	for (i = 0; i < 3; i++)
+		before[i] = gtk_adjustment_get_value (adjustments[i]);
+	GtkAllocation old, new;
+	gtk_widget_get_allocation (app.outbook, &old);
+	output_action ("output.adjust_ratio", "0.4");
+	settle ();
+	gtk_widget_get_allocation (app.outbook, &new);
+	/* the text moves the same way in all tabs */
+	gdouble moved = gtk_adjustment_get_value (adjustments[2]) - before[2];
+	g_assert_cmpint (old.height, >, new.height + 10);
+	g_assert_cmpfloat (moved, ==, old.height - new.height);
+	for (i = 0; i < 2; i++)
+		g_assert_cmpfloat (gtk_adjustment_get_value (adjustments[i]) - before[i], ==, moved);
+	/* the end remains visible */
+	for (i = 0; i < 4; i++)
+	{
+		gdouble end = gtk_adjustment_get_upper (adjustments[2]) - gtk_adjustment_get_page_size (adjustments[2]);
+		if (i == 0)
+			gtk_adjustment_set_value (adjustments[2], end);
+		else
+			g_assert_cmpfloat (gtk_adjustment_get_value (adjustments[2]), ==, end);
+		output_action ("output.adjust_ratio", (i & 1) ? "0.5" : "0.3");
+		settle ();
+	}
+#endif
+
+	/* a decimal point is needed also if the locale has a comma */
+	gchar *locale = g_strdup (setlocale (LC_NUMERIC, NULL));
+	if (setlocale (LC_NUMERIC, "de_DE.UTF-8") == NULL)
+		g_print ("without another locale\n");
+	g_assert (output_action ("output.adjust_ratio", "0.25"));
+	settle ();
+	g_assert_cmpfloat (ABS (rt->output_paned_ratio - 0.75), <, 0.02);
+	g_assert (output_action ("panes.adjust_ratio", "0.25,0.75"));
+	settle ();
+	g_assert_cmpfloat (ABS (rt->panes_paned_ratio - 0.25), <, 0.02);
+	g_assert (!output_action ("panes.adjust_ratio", "nan"));
+	g_assert (!output_action ("panes.adjust_ratio", "2"));
+	setlocale (LC_NUMERIC, locale);
+	g_free (locale);
+
+	/* only the last message is shown */
+	const gchar *messages[] = { "one", "two", "three" };
+	for (i = 0; i < 3; i++)
+	{
+		GList *children, *item;
+		guint labels = 0;
+		OPENBGL
+		e2_window_show_status_message (messages[i]
+#ifdef USE_GTK2_20
+			, i < 2
+#endif
+			);
+		CLOSEBGL
+		children = gtk_container_get_children (GTK_CONTAINER (app.status_bar_box3));
+		for (item = children; item != NULL; item = item->next)
+			if (GTK_IS_LABEL (item->data))
+			{
+				labels++;
+				g_assert_cmpstr (gtk_label_get_text (item->data), ==, messages[i]);
+			}
+		g_list_free (children);
+		g_assert_cmpuint (labels, ==, 1);
+	}
+	OPENBGL
+	e2_window_clear_status_message ();
+	CLOSEBGL
+	settle ();
+	g_assert (!gtk_widget_get_visible (app.status_bar_box3));
+}
+
 static const struct
 {
 	const gchar *name;
@@ -349,6 +455,7 @@ static const struct
 #ifndef E2_VTE
 	{"tabs", check_tabs},
 #endif
+	{"window", check_window},
 };
 
 static gboolean tick (gpointer data)
