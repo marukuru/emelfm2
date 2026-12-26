@@ -2867,7 +2867,7 @@ static DialogButtons _e2pcr_crypt1 (VPATH *localpath, E2P_CryptOpts *options)
 				}
 				else
 				{
-					if (*newname != '\0' && !options->ignore_suffix)
+					if (*newname != '\0' && strcmp (oldname, newname) && !options->ignore_suffix)
 					{
 						//ask user what to do
 						gchar *utf = F_FILENAME_FROM_LOCALE (VPSTR (localpath));
@@ -3143,6 +3143,9 @@ static E2_TwResult _e2pcr_task_twcb_crypt (VPATH *localpath,
 					if (!e2_fs_stat (target, &sb E2_ERR_NONE()))
 #endif
 					{
+						if (!S_ISREG (sb.st_mode))
+							cryptresult = CANCEL;	//nothing to do for a device etc
+						else
 #ifdef E2_VFS
 						cryptresult = _e2pcr_crypt_with_stat (&ddata, &sb, user_data);
 #else
@@ -3150,10 +3153,10 @@ static E2_TwResult _e2pcr_task_twcb_crypt (VPATH *localpath,
 #endif
 					}
 					else
-						cryptresult = NO;
+						cryptresult = CANCEL;	//maybe it was processed before
 				}
 				else
-					cryptresult = NO;
+					cryptresult = CANCEL;
 				g_free (target);
 				if (cryptresult == NO_TO_ALL || cryptresult == NO) //NO == error
 					retval = E2TW_STOP;
@@ -3223,6 +3226,8 @@ static DialogButtons _e2pcr_apply (E2P_CryptOpts *options)
 				DEALLOCATE (E2_DirEnt, dirfix);
 			}
 		}
+		g_list_free (options->dirdata);
+		options->dirdata = NULL;
 
 		//handle errors
 		if (!retval
@@ -3245,9 +3250,9 @@ static DialogButtons _e2pcr_apply (E2P_CryptOpts *options)
 		if (S_ISLNK (options->statptr->st_mode))
 	{	//handle links separately, to manage 'look-through'
 		if (!options->walklinks)
-			return FALSE;
+			return CANCEL;
 		//get ultimate target and remove any relativity
-		DialogButtons cryptresult;
+		DialogButtons cryptresult = NO;
 		gchar *target = g_strdup (options->localpath);
 		if (e2_fs_walk_link (&target E2_ERR_NONE()))
 		{
@@ -3259,20 +3264,18 @@ static DialogButtons _e2pcr_apply (E2P_CryptOpts *options)
 			if (!e2_fs_stat (target, &sb E2_ERR_NONE()))
 #endif
 			{
-#ifdef E2_VFS
-				cryptresult = _e2pcr_crypt_with_stat (&ddata, &sb, options);
-#else
-				cryptresult = _e2pcr_crypt_with_stat (target, &sb, options);
-#endif
+				//process that instead, it may be a directory
+				const gchar *saved_path = options->localpath;
+				struct stat *saved_stat = options->statptr;
+				options->localpath = target;
+				options->statptr = &sb;
+				cryptresult = _e2pcr_apply (options);
+				options->localpath = saved_path;
+				options->statptr = saved_stat;
 			}
-			else
-				cryptresult = NO;
 		}
-		else
-			cryptresult = NO;
 		g_free (target);
 		return cryptresult;
-//		return (_e2pcr_crypt1 (target, options) == OK);
 	}
 	else	//not dir or link
 #ifdef E2_VFS
@@ -3296,13 +3299,13 @@ static gboolean _e2pcr_check_permission (E2P_CryptDlgRuntime *rt)
 	gchar target[PATH_MAX];
 	gchar *newpath, *localname, *dir;
 	const gchar *utfname, *localpath;
-	struct stat *sp;
+	struct stat *sp, sb;
 #ifdef E2_VFS
 	VPATH ddata;
 	ddata.spacedata = rt->opts->spacedata;
 #endif
 	localpath = rt->opts->localpath;
-	sp = rt->opts->statptr;
+	sp = rt->opts->statptr;	//for the item itself, not for the target of a link
 restart:
 #ifdef E2_VFS
 	ddata.path = localpath;
@@ -3334,6 +3337,7 @@ restart:
 		g_strlcpy (target, checktarget, sizeof (target));
 		g_free (checktarget);
 		localpath = target;
+		sp = &sb;
 		goto restart;
 	}
 	if (S_ISDIR (sp->st_mode))
@@ -3722,6 +3726,7 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 	}
 
 	crt.opts = options;
+	crt.dlgopen = FALSE;
 
 	crt.dialog = e2_dialog_create (_("en/decrypt file"), NULL, (ResponseFunc)_e2pcr_response_cb, &crt, NULL);
 
