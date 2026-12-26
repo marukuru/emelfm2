@@ -1642,7 +1642,7 @@ static gint _e2_command_run_sync (gchar *command, gchar **args, const gchar *cwd
 		cwd = curr_view->dir;
 //	GError *error;
 	gboolean success;
-	gint exit;
+	gint exit = 0;
 	gchar *sout = NULL, *serr = NULL;
 	gchar *local;
 #ifdef E2_SU_ACTIONS
@@ -1714,6 +1714,10 @@ static gint _e2_command_run_sync (gchar *command, gchar **args, const gchar *cwd
 	usleep (100000);	//allow initial output to arrive
 	e2_command_unblock_childsignal ();
 
+	if (!success)	//nothing was run
+		exit = 127;
+	else	//as for shells
+		exit = (WIFEXITED (exit)) ? WEXITSTATUS (exit) : 128 + WTERMSIG (exit);
 	rt->ex.command.exit = exit;
 
 #ifdef E2_SU_ACTIONS
@@ -1752,10 +1756,10 @@ static gint _e2_command_run_sync (gchar *command, gchar **args, const gchar *cwd
 		gchar *shorter = e2_utils_str_shorten (command, 60, E2_DOTS_MIDDLE);
 		message = g_strdup_printf ("%s%s (%s) %s '%d'\n",
 			(flags & E2_RUN_EXT) ? "sh>" : ">", shorter, rt->pidstr,
-			_("returned"), WEXITSTATUS (exit));
+			_("returned"), exit);
 		g_free (shorter);
 		e2_output_print (rt->current_tab, message, rt->pidstr, TRUE, "small",
-			(WEXITSTATUS (exit) == 0) ? "posit" : "negat", NULL);
+			(exit == 0) ? "posit" : "negat", NULL);
 		g_free (message);
 	}
 	if (!success)
@@ -1766,7 +1770,7 @@ static gint _e2_command_run_sync (gchar *command, gchar **args, const gchar *cwd
 #ifdef E2_OUTPUTSTYLES
 	e2_output_clear_styles (rt->current_tab, rt->pidstr);
 #endif
-	return WEXITSTATUS (exit);
+	return exit;
 }
 /**
 @brief prevent the current thread from being killed by writing to a process which
