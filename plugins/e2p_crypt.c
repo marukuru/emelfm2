@@ -712,44 +712,51 @@ static void _e2pcr_getkey256 (const guchar *pw, guint8 keybuffer [32])
 #endif //def E2_NEWCRYPT
 
 /**
-@brief construct a temporary itemname by adding a suffix to @a localpath
-
+@brief construct an unused itemname by adding a suffix to @a localpath
+The name is shortened if it would be too long with the suffix
 @param localpath absolute path of item to be processed, localised string
 @param custom string to append to @a localpath, localised string
 
-@return newly-allocated, localised, path string comprising the temp name
+@return newly-allocated, localised, path string comprising the new name
 */
-static gchar *_e2pcr_get_tempname (VPATH *localpath, gchar *custom)
+static gchar *_e2pcr_get_tempname (VPATH *localpath, const gchar *custom)
 {
-	gchar *temppath, *s;
+	gchar *temppath, *base = g_strdup (VPSTR (localpath));
+	gchar *name = strrchr (base, G_DIR_SEPARATOR);
+	name = (name == NULL) ? base : name + 1;
 	guint i = 0;
-	E2_ERR_DECLARE
 #ifdef E2_VFS
 	VPATH tdata;
 	tdata.spacedata = localpath->spacedata;
 #endif
 	while (TRUE)
 	{
-		temppath = g_strdup_printf ("%s%s~%d", VPSTR(localpath), custom, i);
-		if (i == 0)
-		{	//first try without any "~N" suffix
-			s = strrchr (temppath, '~');
-			*s = '\0';
-		}
+		E2_ERR_DECLARE
+		//first try without any "~N" suffix
+		temppath = (i == 0) ? g_strconcat (base, custom, NULL) :
+			g_strdup_printf ("%s%s~%u", base, custom, i);
 #ifdef E2_VFS
 		tdata.path = temppath;
-		if (e2_fs_access2 (&tdata E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		if (e2_fs_access2 (&tdata E2_ERR_PTR()))
 #else
-		if (e2_fs_access2 (temppath E2_ERR_PTR()) && E2_ERR_IS (ENOENT))
+		if (e2_fs_access2 (temppath E2_ERR_PTR()))
 #endif
 		{
+			gboolean shorten = E2_ERR_IS (ENAMETOOLONG) && *name != '\0';
 			E2_ERR_CLEAR
-			break;
+			if (!shorten)
+				break;	//any other problem will be reported when the name is used
+			//omit another character, all of its bytes if it's a UTF-8 one
+			gchar *end = name + strlen (name) - 1;
+			while (end > name && (*end & 0xC0) == 0x80)
+				end--;
+			*end = '\0';
 		}
-		E2_ERR_CLEAR
+		else
+			i++;
 		g_free (temppath);
-		i++;
 	}
+	g_free (base);
 	return temppath;
 }
 /**
@@ -1423,109 +1430,132 @@ static void _e2pcr_crypt_buffer (guint8 hashes[256],
 }
 /**
 @brief finalise naming of en/de-crypted file
-This is same for en- and de-cryption
+This is same for en- and de-cryption. If it fails, all existing items have
+their former names, and the interim file is deleted.
+Any error message expects BGL open
 
 @param localpath localised path of the item that's been processed
 @param temppath localised path of interim temp file holding the processed results
 @param newpath localised path of final name that's different from @a localpath
 @param same_name TRUE when the processed file ends up as @a localpath
 @param options pointer to operation data struct
+@param original store for the path where the processed item is afterwards,
+	newly-allocated localised string, not set after a failure
 
 @return TRUE if all was done as required
 */
 static gboolean _e2pcr_finalise_item (VPATH *localpath, VPATH *temppath, VPATH *newpath,
-	gboolean same_name, E2P_CryptOpts *options)
+	gboolean same_name, E2P_CryptOpts *options, gchar **original)
 {
+	VPATH *dest = (same_name) ? localpath : newpath;
+	gchar *aside = NULL;	//new path of the item which is at dest now
+	struct stat sb;
+	E2_ERR_DECLARE
+#ifdef E2_VFS
+	VPATH adata = { NULL, localpath->spacedata };
+#endif
 	//A different-name operation must have a destination before any rename/delete.
-	if (!same_name && (newpath == NULL || VPCSTR (newpath) == NULL))
-		return FALSE;
-#ifdef E2_VFS
-	VPATH otherpath;
-	otherpath.spacedata = localpath->spacedata;
-#endif
-	gboolean success;
-	gchar *tmp;
+	if (dest == NULL || VPCSTR (dest) == NULL)
+		goto failed;
+
 	if (same_name)
+		//the processed file is always put aside, so that it can be deleted,
+		//or kept, without any effect on the new one
+		aside = _e2pcr_get_tempname (dest, "-original");	//ascii, & don't bother with translation
+	else if (!e2_fs_lstat (dest, &sb E2_ERR_NONE()))
 	{
+		if (S_ISDIR (sb.st_mode))
+		{	//its contents have nothing to do with the processed file
+			e2_fs_error_simple (_("'%s' is a directory"), dest);
+			goto failed;
+		}
+		//whether to replace the item was asked before
 		if (options->backup)
-		{
-			//no need to check for permission - that's done in the dialog
-			tmp = _e2pcr_get_tempname (localpath, "-original");	//ascii, & don't bother with translation
-#ifdef E2_VFS
-			otherpath.path = tmp;
-			success = e2_task_backend_rename (localpath, &otherpath);
-#else
-			success = e2_task_backend_rename (localpath, tmp);
-#endif
-			g_free (tmp);
-			if (!success)
-				return FALSE;
-		}
-
-		if (!e2_task_backend_rename (temppath, localpath))
-			return FALSE;
+			aside = _e2pcr_get_tempname (dest, "-original");
 	}
-	else	//final name != original name
+
+	if (aside != NULL)
 	{
-		if (!e2_fs_access (newpath, F_OK E2_ERR_NONE()))
-		{
-			if (options->backup)
-			{
-				if (!e2_fs_access (newpath, W_OK E2_ERR_NONE()))
-				{
-					tmp = _e2pcr_get_tempname (newpath, "-original");	//ascii, & don't bother to translate
 #ifdef E2_VFS
-					otherpath.path = tmp;
-					success = e2_task_backend_rename (newpath, &otherpath);
+		adata.path = aside;
+		if (!e2_task_backend_rename (dest, &adata))
 #else
-					success = e2_task_backend_rename (newpath, tmp);
+		if (!e2_task_backend_rename (dest, aside))
 #endif
-					g_free (tmp);
-					if (!success)
-					{
-						//can't change original file
-						//CHECKME get & use a tempname for localpath?
-						return FALSE;
-					}
-				}
-			}
-			else
-			{
-				if (e2_option_bool_get ("confirm-overwrite"))
-				{
-					DialogButtons choice = _e2pcr_ow_check (newpath, FALSE);
-					if (choice != OK)
-						return FALSE;
-				}
-				e2_task_backend_delete (newpath);
-			}
-		}
-
-		if (!e2_task_backend_rename (temppath, newpath))
-			return FALSE;
+			goto failed;
 	}
 
+	if (!e2_task_backend_rename (temppath, dest))
+	{
+		if (aside != NULL)
+#ifdef E2_VFS
+			e2_task_backend_rename (&adata, dest);
+#else
+			e2_task_backend_rename (aside, dest);
+#endif
+		goto failed;
+	}
+
+	if (same_name)
+		*original = aside;
+	else
+	{
+		g_free (aside);
+		*original = g_strdup (VPCSTR (localpath));
+	}
 	return TRUE;
+
+failed:
+	g_free (aside);
+	e2_fs_unlink (temppath E2_ERR_PTR());
+	E2_ERR_CLEAR
+	return FALSE;
+}
+/**
+@brief delete the file which was en/de-crypted
+Nothing is done if there's another item now, which may happen if the user
+specifies an unusual path for the new file
+Any error message expects BGL open
+
+@param localpath localised path of the file
+@param statptr data about the file, from before it was processed
+@param wipe TRUE to overwrite the contents before that
+
+@return TRUE if the file is gone
+*/
+static gboolean _e2pcr_delete_original (VPATH *localpath, const struct stat *statptr,
+	gboolean wipe)
+{
+	struct stat sb;
+	E2_ERR_DECLARE
+	if (e2_fs_lstat (localpath, &sb E2_ERR_NONE())
+		|| sb.st_ino != statptr->st_ino || sb.st_dev != statptr->st_dev)
+		return TRUE;
+	if (!wipe)
+		return e2_task_backend_delete (localpath);
+	if (e2_task_backend_wipe (localpath, sb.st_mode E2_ERR_PTR()))
+		return TRUE;
+	e2_fs_error_local (_("Cannot delete %s"), localpath E2_ERR_MSGL());
+	E2_ERR_CLEAR
+	return FALSE;
 }
 /**
 @brief encrypt file @a localpath
 Because a glib function is used for allocating buffer memory, its size is limited
 to G_MAXUINT32 on a 32-bit platform
 Any error message expects BGL open
-@a newname is freed, if non-NULL
 @param localpath localised path of item being processed, also reflected in @a dir and @a oldname
 @param dir directory in which the item is located, absolute localised path
 @param oldname name of item being processed, localised string
 @param newname new name of item after processing, NULL if @a use_same_name is TRUE
 @param use_same_name TRUE to give encrypted file same name as original
-@param check whether to confirm overwrites when renaming
 @param options pointer to crypt options data
 
 @return code indicating choice or success
 */
 static DialogButtons _e2pcr_encrypt1 (VPATH *localpath,
-	const gchar *dir, const gchar *oldname, gchar *newname,
-	gboolean use_same_name, gboolean check, E2P_CryptOpts *options)
+	const gchar *dir, const gchar *oldname, const gchar *newname,
+	gboolean use_same_name, E2P_CryptOpts *options)
 {
 	gint fdesc;
 	gsize filebuffersize, compressedbuffersize;	//limited to 2^32 on 32-bit platform
@@ -1796,10 +1826,20 @@ bad_open:
 
 	//fs rename operation may be not reliably atomic (ext4)
 	if (onwards && e2_fs_writeflush (fdesc) != 0)
+	{
+#ifdef E2_VFS
+		e2_fs_set_error_from_errno (&E2_ERR_NAME);
+		e2_fs_error_local (_("Error writing file %s"), &tdata E2_ERR_MSGL());
+#else
+		e2_fs_error_local (_("Error writing file %s"), temppath E2_ERR_MSGL());
+#endif
+		E2_ERR_CLEAR
 		onwards = FALSE;
+	}
 
 	e2_fs_safeclose (fdesc);
 
+	gchar *original = NULL;
 	if (onwards)
 	{
 		gchar *newpath = (newname == NULL) ? NULL : g_build_filename (dir, newname, NULL);
@@ -1812,10 +1852,15 @@ bad_open:
 #else
 		temppath, newpath,
 #endif
-			use_same_name, options);
-		if (newpath != NULL)
-			g_free (newpath);
+			use_same_name, options, &original);
+		g_free (newpath);
 	}
+	else
+#ifdef E2_VFS
+		e2_fs_unlink (&tdata E2_ERR_NONE());
+#else
+		e2_fs_unlink (temppath);
+#endif
 
 	_e2pcr_clear_buffer (filebuffer, filebuffersize);
 	g_free (filebuffer);
@@ -1825,19 +1870,18 @@ bad_open:
 		free (compressedbuffer);	//not g_free
 	}
 	g_free (temppath);
-	if (newname != NULL)
-		g_free (newname);
 
 	if (onwards && !options->preserve)
 	{
 		//wipe & delete unencrypted original file
-		if (!e2_task_backend_wipe (localpath, sb.st_mode E2_ERR_PTR()))
-		{
-			e2_fs_error_local (_("Cannot delete %s"), localpath E2_ERR_MSGL());
-			E2_ERR_CLEAR
-			onwards = FALSE;
-		}
+#ifdef E2_VFS
+		VPATH odata = { original, localpath->spacedata };
+		onwards = _e2pcr_delete_original (&odata, &sb, TRUE);
+#else
+		onwards = _e2pcr_delete_original (original, &sb, TRUE);
+#endif
 	}
+	g_free (original);
 
 	return ((onwards) ? OK : NO);
 }
@@ -1851,13 +1895,13 @@ Any error message expects BGL open
 @param oldname name of item being processed, localised string
 @param newname new name of item after processing, NULL if @a use_same_name is TRUE
 @param use_same_name TRUE to give decrypted file same name as original
-@param check whether to confirm overwrites when renaming
+@param check whether to confirm overwriting a file whose name is stored in @a localpath
 @param options pointer to crypt options data
 
 @return code indicating choice or NO for error
 */
 static DialogButtons _e2pcr_decrypt1 (VPATH *localpath,
-	const gchar *dir, const gchar *oldname, gchar *newname,
+	const gchar *dir, const gchar *oldname, const gchar *newname,
 	gboolean use_same_name, gboolean check, E2P_CryptOpts *options)
 {
 	gboolean onwards;
@@ -2037,67 +2081,37 @@ othermode:
 	//originalFileLength and real header size are known now
 
 	//determine whether decrypted file name should change
-	gboolean free_new_name;
+	gchar *freename = NULL;
 	if (options->de_name_stored)
 	{	//user wants to use a stored name, if any
-		if (stored_name == NULL)
-		{	//but there isn't one
-			if (newname == NULL)
-			{	//nor is this available
-				gchar *s = strstr (oldname, ".enc");
-				if (s != NULL && *(s+4) == '\0')
-					s = g_strndup (oldname, s-oldname);
-				else
-					s = g_strconcat (oldname, "-decrypted", NULL);
-				free_new_name = strcmp (oldname, s);
-				if (free_new_name)
-					newname = s;
-				else
-				{
-					g_free (s);
-					newname = (gchar *)oldname;
-				}
-			}
-			else
-				free_new_name = FALSE;	//just use provided newname instead
-		}
-		else //there is a stored name
+		if (stored_name != NULL)
+			freename = g_strdup (stored_name);
+		else if (g_str_has_suffix (oldname, ".enc") && strlen (oldname) > 4)
+			freename = g_strndup (oldname, strlen (oldname) - 4);
+		else
+			freename = g_strconcat (oldname, "-decrypted", NULL);
+		newname = freename;
+		use_same_name = !strcmp (oldname, newname);
+		//overwrite check if relevant, no point in warning about re-use of same name
+		if (check && !use_same_name)
 		{
-			free_new_name = strcmp (oldname, stored_name);
-			if (free_new_name)
-				newname = g_strdup (stored_name);
-		}
-	}
-	else
-		free_new_name = FALSE;
-	if (!use_same_name && newname == NULL)
-	{
-		//Do not pass a missing destination to strcmp/access or write partial output.
-		e2_output_print_error (_("Cannot determine the decrypted file name"), FALSE);
-		g_free (filebuffer);
-		return NO;
-	}
-	//overwrite check if relevant
-	if (check &&
-		!(use_same_name //no point in warning about re-use of same name
-		 || !strcmp (oldname, newname)))
-	{
-		gchar *checkpath = g_build_filename (dir, newname, NULL);
+			gchar *checkpath = g_build_filename (dir, newname, NULL);
 #ifdef E2_VFS
-		ddata.path = checkpath;
-		DialogButtons choice = _e2pcr_ow_check (&ddata, options->multisrc);
+			ddata.path = checkpath;
+			DialogButtons choice = _e2pcr_ow_check (&ddata, options->multisrc);
 #else
-		DialogButtons choice = _e2pcr_ow_check (checkpath, options->multisrc);
+			DialogButtons choice = _e2pcr_ow_check (checkpath, options->multisrc);
 #endif
-		g_free (checkpath);
-		if (choice == YES_TO_ALL)
-			options->owrite = FALSE;
-		else if (choice == CANCEL || choice == NO_TO_ALL)
-		{
-			g_free (filebuffer);
-			if (free_new_name)
-				g_free (newname);
-			return choice;
+			g_free (checkpath);
+			if (choice == YES_TO_ALL)
+				options->owrite = TRUE;
+			else if (choice != OK)
+			{
+				_e2pcr_clear_buffer (filebuffer, filebuffersize);
+				g_free (filebuffer);
+				g_free (freename);
+				return choice;
+			}
 		}
 	}
 
@@ -2128,10 +2142,8 @@ othermode:
 		{
 			printd (DEBUG, "decompression failed");
 			e2_fs_error_simple (_("Error decompressing file %s"), localpath);
-			if (free_new_name)
-				g_free (newname);
+			g_free (freename);
 			g_free (filebuffer);
-			//CHECKME other cleanups
 			return CANCEL;
 		}
 	}
@@ -2165,6 +2177,7 @@ othermode:
 			S_IWUSR | S_IRUSR E2_ERR_PTR());
 	}
 
+	gchar *original = NULL;
 	gchar *newpath = (newname == NULL) ? NULL : g_build_filename (dir, newname, NULL);
 	if (onwards)
 	{
@@ -2177,7 +2190,19 @@ othermode:
 #else
 		temppath, newpath,
 #endif
-			use_same_name, options);
+			use_same_name, options, &original);
+	}
+	else
+	{
+		//don't leave a part of the unencrypted data
+#ifdef E2_VFS
+		e2_fs_error_local (_("Error writing file %s"), &tdata E2_ERR_MSGL());
+		e2_fs_unlink (&tdata E2_ERR_NONE());
+#else
+		e2_fs_error_local (_("Error writing file %s"), temppath E2_ERR_MSGL());
+		e2_fs_unlink (temppath);
+#endif
+		E2_ERR_CLEAR
 	}
 
 	if (onwards && use_stored_props)
@@ -2228,18 +2253,23 @@ othermode:
 		}
 	}
 
-	g_free (filebuffer); //no need for cleanup of crypted stuff
+	_e2pcr_clear_buffer (filebuffer, filebuffersize);
+	g_free (filebuffer);
 	g_free (temppath);
-	if (newpath != NULL)
-		g_free (newpath);
-	if (newname != NULL)
-		g_free (newname);	//CAREFUL maybe in caller too
+	g_free (newpath);
+	g_free (freename);
 
 	if (onwards && !options->preserve)
 	{
 		//delete encrypted original file
-		onwards = e2_task_backend_delete (localpath);
+#ifdef E2_VFS
+		ddata.path = original;
+		onwards = _e2pcr_delete_original (&ddata, &sb, FALSE);
+#else
+		onwards = _e2pcr_delete_original (original, &sb, FALSE);
+#endif
 	}
+	g_free (original);
 
 	return ((onwards) ? OK : NO);
 }
@@ -2808,7 +2838,8 @@ static DialogButtons _e2pcr_crypt1 (VPATH *localpath, E2P_CryptOpts *options)
 			if (options->de_name_suffix)
 			{
 				newname = F_FILENAME_TO_LOCALE (options->de_suffix);
-				if (*newname != '\0' && g_str_has_suffix (oldname, newname))
+				if (*newname != '\0' && g_str_has_suffix (oldname, newname)
+					&& strcmp (oldname, newname))	//something must remain
 				{
 					use_same_name = FALSE;
 					gint len = strlen (newname);
@@ -2885,13 +2916,12 @@ static DialogButtons _e2pcr_crypt1 (VPATH *localpath, E2P_CryptOpts *options)
 #endif
 			g_free (s);
 			if (retval == YES_TO_ALL)
-				options->owrite = FALSE;
-			else if (retval == CANCEL || retval == NO_TO_ALL)
+				options->owrite = TRUE;
+			else if (retval != OK)
 			{
 				g_free (dir);
 				g_free (oldname);
-//				if (!use_same_name)
-					g_free (newname);
+				g_free (newname);
 				return retval;
 			}
 		}
@@ -2949,26 +2979,24 @@ static DialogButtons _e2pcr_crypt1 (VPATH *localpath, E2P_CryptOpts *options)
 #endif
 			g_free (s);
 			if (retval == YES_TO_ALL)
-				options->owrite = FALSE;
-			else if (retval == CANCEL || retval == NO_TO_ALL)
+				options->owrite = TRUE;
+			else if (retval != OK)
 			{
 				g_free (dir);
 				g_free (oldname);
-//				if (!use_same_name)
-					g_free (newname);
+				g_free (newname);
 				return retval;
 			}
 		}
 
 		retval = _e2pcr_encrypt1 (localpath, dir, oldname, newname,
-			use_same_name, check, options);
+			use_same_name, options);
 
 	}	//end of encryption-specific section
 
 	g_free (dir);
 	g_free (oldname);
-//	if (!use_same_name) cleared downstream
-//		g_free (newname);
+	g_free (newname);
 
 	return retval;
 }

@@ -427,7 +427,7 @@ The contents of password entry(ies) may be rendered visible (by pressing <Ctrl>p
 
 Several file naming options are provided, anything more complex will need to be done in the rename plugin afterwards. Existing properties of an encrypted file can optionally be stored in the file, and then optionally re-applied after de-cryption.
 
-Each processed file can be retained as is after processing, if so desired. This is probably wise, until you are comfortable with the way the plugin is operating. Any unencrypted file that's not retained will be thoroughly wiped, not just deleted.
+Each processed file can be retained as is after processing, if so desired. This is probably wise, until you are comfortable with the way the plugin is operating. If the new file gets the same name as the processed one, the latter is retained with "-original" appended to its name. With the backup option, the same happens to any other existing file which has the name of the new one. Any unencrypted file that's not retained will be thoroughly wiped, not just deleted.
 
 There is an option to include validation data in the encrypted file. That data allows some extra checks when decrypting, before overwriting anything at that stage, and as such may provide an extra safety-factor for normal usage. However it also provides a mechanism to automate a brute-force attack on the file, so if highest security is important, do not use validation.
 
