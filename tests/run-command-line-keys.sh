@@ -22,6 +22,11 @@ probe.chmod(0o755)
 for name in ('unique-file.txt', 'spaced file.txt'):
     (root/'source'/name).touch()
     (root/'destination'/name).touch()
+for name in ('folder-name/inner/deep', 'mountpoint-name/my dir/sub', 'd&r'):
+    (root/'source'/name).mkdir(parents=True)
+for name in ('umla\u00e4\u00f61', 'umla\u00e4\u00f62', 'semi;touch injected', 'percent%f$HOME', "apos's",
+             'star[1]*', 'star1x', 'd&r/inside'):
+    (root/'source'/name).touch()
 
 def run(case, menu_style='false'):
     env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), E2_COMMAND_KEYS_CASE=case,

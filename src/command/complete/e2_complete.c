@@ -28,6 +28,7 @@ registry when completing strings.
 */
 
 #include "e2_complete.h"
+#include "e2_command_quoting.h"
 #include <string.h>
 #include <glob.h>
 
@@ -50,58 +51,66 @@ static GList *checks = NULL;
 }*/
 /**
 @brief find the word in @a line that should be completed
-this scans @a line backward from cursor position, looking for
-the most recent non-escaped ' ' character
-*word is set to a copy of @a line after that ' ', up to the cursor position.
-(if cursor is at the beginning of @a line, *word is set to a copy of "")
+In a command, that's the text between the last space or tab which isn't quoted or
+escaped, and the cursor. So the word is empty if the cursor is after a space.
+Otherwise it's all of the text before the cursor.
 @param line utf8 string containing the line to be checked
 @param pos the current cursor position (characters) in @a line
-@param word pointer set to the word
-@return a copy of the part of @a line before *word, copy of "" if cursor is at start of @a line or no space before cursor
+@param flags bit-flags, E2_COMPLETE_FLAG_DONT_ESCAPE if @a line isn't a command
+@param word store for the newly-allocated word, without quotes and escapes
+
+@return newly-allocated copy of the part of @a line before the word, maybe ""
 */
-static gchar *_e2_complete_find_word (const gchar *line, gint pos, gchar **word)
+static gchar *_e2_complete_find_word (const gchar *line, gint pos,
+	E2_CompleteFlags flags, gchar **word)
 {
-	//ignore leading whitespace
-	gchar *str = e2_utils_pass_whitespace ((gchar *)line);
-	if (str != NULL)
-		pos -= (str-line);
-	//quick exit if cursor is at the beginning
-	if (pos == 0)
+	gchar *str = g_strndup (line, g_utf8_offset_to_pointer (line, pos) - line);
+	if (flags & E2_COMPLETE_FLAG_DONT_ESCAPE)
 	{
-		*word = g_strdup ("");
+		*word = e2_utf8_unescape (str, ' ');
+		g_free (str);
 		return g_strdup ("");
 	}
-	//copy the part of the string to the cursor position
-	str = e2_utf8_ndup (str, pos);
-	//clear any trailing whitespace too (eg in a mount command)
-	gchar *tail = (str + strlen (str) - 1);
-	while (*tail == ' ' || *tail == '\t')	//don't bother with utf8 get, whitespace is always ascii
+	gchar *start = str, *next;
+	while (TRUE)
 	{
-		*tail-- = '\0';
-		pos--;
-	}
-
-	//get the character offset index in str (line) where the word starts
-	gint i;
-	//search backwards from the current cursor position for the beginning of
-	//the word
-	for (i = pos; i > 0; i--)
-	{
-		gunichar cur = g_utf8_get_char (g_utf8_offset_to_pointer (str, i));
-		gunichar before = g_utf8_get_char (g_utf8_offset_to_pointer (str, i - 1));
-		//a non-escaped space character indicates the gap before the word
-		if ((cur == ' ') && (before != '\\'))
-		{
-			i++;
+		next = e2_utils_bare_strchr (start, ' ');
+		gchar *tab = e2_utils_bare_strchr (start, '\t');
+		if (next == NULL || (tab != NULL && tab < next))
+			next = tab;
+		if (next == NULL)
 			break;
-		}
+		start = next + 1;
 	}
+	*word = e2_command_unquote_word (start);
+	*start = '\0';
+	return str;
+}
+/**
+@brief get the form of @a text which is one word of a command
+@param text utf8 string, a completed name or a part of that
 
-	gchar *tmp = g_utf8_offset_to_pointer (str, i);
-	*word = e2_utf8_unescape (tmp, ' ');
-	gchar *retval = e2_utf8_ndup (str, i);
-	g_free (str);
-	return retval;
+@return newly-allocated string
+*/
+static gchar *_e2_complete_quote (const gchar *text)
+{
+	const gchar *p;
+	for (p = text; *p != '\0'; p++)
+	{
+		if (strchr ("'\"\\$`;&|<>()*?[]{}%", *p) != NULL || g_ascii_iscntrl (*p))
+			break;
+	}
+	if (*p != '\0' || (*text != '\0' && strchr ("~#!", *text) != NULL))
+		return e2_command_quote_name (text, '\0');
+	return e2_utf8_escape (text, ' ');
+}
+/**
+@brief compare function for sorting found items, with equal ones side by side
+*/
+static gint _e2_complete_compare (const gchar *a, const gchar *b)
+{
+	gint result = g_utf8_collate (a, b);
+	return (result != 0) ? result : strcmp (a, b);
 }
 
 /**
@@ -155,7 +164,7 @@ guint _e2_complete_files (gchar *line, gchar *word, gint pos, GList **found,
 {
 	printd (DEBUG, "_e2_complete_files (line:%s,word:%s,pos:%d,found:_,flags:%d,data:_)",
 		line, word, pos, *flags);
-	gchar *path, *pattern, *pattern_local;
+	gchar *path, *pattern_local;
 #ifdef E2_VFS
 	PlaceInfo *spacedata;
 	switch (pane)
@@ -202,10 +211,28 @@ guint _e2_complete_files (gchar *line, gchar *word, gint pos, GList **found,
 	//FIXME use dir foreach func with callback to g_pattern_match*
 #endif
 	guint count = 0;
-	pattern = g_strconcat (word, "*", NULL);
-	pattern_local = F_FILENAME_TO_LOCALE (pattern);
+	//look for items whose name really starts with the word, and only if there are
+	//none, take any wildcards in the word as such
+	GString *pattern = g_string_new (NULL);
+	pattern_local = F_FILENAME_TO_LOCALE (word);
+	const gchar *p;
+	for (p = pattern_local; *p != '\0'; p++)
+	{
+		if (strchr ("*?[\\", *p) != NULL)
+			g_string_append_c (pattern, '\\');
+		g_string_append_c (pattern, *p);
+	}
+	g_string_append_c (pattern, '*');
 	glob_t matches;
-	if (glob (pattern_local, GLOB_MARK, NULL, &matches) == 0)	//this doesn not support vfs matching
+	gint result = glob (pattern->str, GLOB_MARK, NULL, &matches);	//this does not support vfs matching
+	if (result == GLOB_NOMATCH && strpbrk (pattern_local, "*?[") != NULL)
+	{
+		globfree (&matches);
+		g_string_assign (pattern, pattern_local);
+		g_string_append_c (pattern, '*');
+		result = glob (pattern->str, GLOB_MARK, NULL, &matches);
+	}
+	if (result == 0)
 	{
 		guint i;
 		gboolean dirs = (*flags & E2_COMPLETE_FLAG_DIRS) && (!(*flags & E2_COMPLETE_FLAG_FILES));
@@ -233,8 +260,8 @@ guint _e2_complete_files (gchar *line, gchar *word, gint pos, GList **found,
 //	if (spacedata == NULL)
 //#endif
 		e2_fs_chdir (curr_view->dir E2_ERR_NONE());
-	g_free (pattern);
-	F_FREE (pattern_local, pattern);
+	g_string_free (pattern, TRUE);
+	F_FREE (pattern_local, word);
 
 	return count;
 }
@@ -324,20 +351,7 @@ guint e2_complete_str (gchar **complete, gint *pos, GList **found,
 	E2_CompleteFlags flags, guint pane)
 {
 	gchar *word;
-	gchar *part1 = _e2_complete_find_word (*complete, *pos, &word);
-	//part1 will be empty when no word-break is before the cursor or when cursor
-	//is after whitespace at end of *complete
-
-	//this is a hack to get around killing a (u)mount command string with no arg
-	gint pos_hack;
-	if (strstr (word, E2_MOUNTCOMMAND) != NULL && *part1 == '\0') //_I(
-	{
-		g_free (part1);
-		part1 = g_strconcat (word, " ", NULL);
-		pos_hack = strlen (part1);
-	}
-	else
-		pos_hack = 0;
+	gchar *part1 = _e2_complete_find_word (*complete, *pos, flags, &word);
 
 	*found = NULL;
 	guint (*func) (gchar*,gchar*,gint,GList**,E2_CompleteFlags*,gpointer,guint);
@@ -358,58 +372,51 @@ guint e2_complete_str (gchar **complete, gint *pos, GList **found,
 		}
 	}
 
-	if (*found != NULL)
+	if (count > 1)
 	{
-		gchar *repl = NULL;
-		gchar *part2 = g_utf8_offset_to_pointer (*complete, *pos);
-		gint common = 0;
-		if ((*found)->next != NULL)
+		*found = g_list_sort (*found, (GCompareFunc) _e2_complete_compare);
+		//an item may have been found in more than one way
+		for (member = *found; member->next != NULL; )
 		{
-			repl = g_strdup ((*found)->data);
-			gint len1 = g_utf8_strlen ((*found)->data, -1);
-			gint common = len1;
-			for (member = (*found)->next; member != NULL; member = member->next)
+			if (strcmp (member->data, member->next->data) == 0)
 			{
-				gint len2 = g_utf8_strlen (member->data, -1);
-				gint min = MIN (len1, len2);
-				if (common > min)
-					common = min;
-				gint i;
-				for (i = 0; i < min; i++)
-				{
-					if ((((gchar *) (*found)->data)[i]) != (((gchar *) member->data)[i]))
-						break;
-				}
-				if (common > i)
-					common = i;
-			}
-			if (common == 0)
-			{
-				g_free (repl);
-				repl = NULL;
+				g_free (member->next->data);
+				*found = g_list_delete_link (*found, member->next);
+				count--;
 			}
 			else
-				repl[common] = '\0';
-		} else
-		{
-			repl = g_strdup ((*found)->data);
-		}
-		if (repl != NULL)
-		{
-			gchar *tmp = e2_utf8_escape (repl, ' ');
-			gchar *comp_new = g_strconcat (part1, tmp, part2, NULL);
-			*pos += g_utf8_strlen (tmp, -1) - g_utf8_strlen (word, -1) + pos_hack; //for [u]mount command
-			g_free (tmp);
-			g_free (*complete);
-			*complete = comp_new;
-			if (common != 0)
-				repl[common] = ' ';
-			g_free (repl);
+				member = member->next;
 		}
 	}
 
-	if (count > 1)
-		*found = g_list_sort (*found, (GCompareFunc) g_utf8_collate);
+	if (*found != NULL)
+	{
+		//get what all items have in common
+		gchar *repl = g_strdup ((*found)->data);
+		for (member = (*found)->next; member != NULL; member = member->next)
+		{
+			const gchar *other = member->data;
+			gchar *s = repl;
+			while (*s != '\0' && g_utf8_get_char (s) == g_utf8_get_char (other))
+			{
+				s = g_utf8_next_char (s);
+				other = g_utf8_next_char (other);
+			}
+			*s = '\0';
+		}
+		if (*repl != '\0')
+		{
+			gchar *part2 = g_utf8_offset_to_pointer (*complete, *pos);
+			gchar *tmp = (flags & E2_COMPLETE_FLAG_DONT_ESCAPE) ?
+				g_strdup (repl) : _e2_complete_quote (repl);
+			gchar *comp_new = g_strconcat (part1, tmp, part2, NULL);
+			*pos = g_utf8_strlen (part1, -1) + g_utf8_strlen (tmp, -1);
+			g_free (tmp);
+			g_free (*complete);
+			*complete = comp_new;
+		}
+		g_free (repl);
+	}
 
 	g_free (part1);
 	g_free (word);

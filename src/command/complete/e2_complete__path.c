@@ -36,6 +36,10 @@ static gboolean _e2_complete_path_drcb_check_dir (VPATH *parent,
 	gchar *utf, *localpath, *temp;
 	gboolean is_exec, is_dir;
 
+	//as for wildcards, hidden items are matched only if the word starts with a "."
+	if (*itemname == '.' && (*(gchar *)user_data->a != '.'
+		|| itemname[1] == '\0' || strcmp (itemname, "..") == 0))
+		return TRUE;
 	utf = F_FILENAME_FROM_LOCALE (itemname);	//not DISPLAY
 	if (g_str_has_prefix (utf, user_data->a))	//word
 	{

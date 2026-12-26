@@ -257,6 +257,26 @@ gchar *e2_command_quote_name (const gchar *name, gchar context)
 	return g_string_free (out, FALSE);
 }
 
+gchar *e2_command_unquote_word (const gchar *word)
+{
+	gchar open = e2_command_open_quote (word);
+	gchar *closed = g_strconcat (word, open == '\0' ? "" : open == '"' ? "\"" : "'", NULL);
+	E2_CommandQuotes *quotes = NULL;
+	gchar *protected = e2_command_quotes_protect (closed, &quotes, NULL);
+	gchar *content = (protected == NULL) ? NULL : g_shell_unquote (protected, NULL);
+	if (content != NULL && quotes != NULL)
+	{
+		gchar *native = e2_command_quotes_restore (quotes, content, E2_COMMAND_QUOTE_ARGUMENT);
+		g_free (content);
+		content = D_FILENAME_FROM_LOCALE (native);
+		g_free (native);
+	}
+	g_free (protected);
+	g_free (closed);
+	e2_command_quotes_free (quotes);
+	return (content != NULL) ? content : g_strdup (word);
+}
+
 gchar *e2_command_get_shell_text (const gchar *command)
 {
 	E2_CommandQuotes *quotes = NULL;

@@ -1063,7 +1063,8 @@ static gboolean _e2_fs_complete_dir (GtkWidget *entry, gchar *pressed_char, guin
 	if (e2_fs_dir_is_native (utfdir, FALSE))	//CHECKME parent-checking too?
 	{
 		GList *found = NULL;
-		retval = (e2_complete_str (&text, &pos, &found, E2_COMPLETE_FLAG_DIRS, pane) > 0);
+		retval = (e2_complete_str (&text, &pos, &found,
+			E2_COMPLETE_FLAG_DIRS | E2_COMPLETE_FLAG_DONT_ESCAPE, pane) > 0);
 		if (retval)
 		{
 			g_free (entrytext);

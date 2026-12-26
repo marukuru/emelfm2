@@ -94,6 +94,41 @@ static gboolean tick (gpointer data)
 	complete ("cat spaced", "cat spaced\\ file.txt ");
 	complete ("cat no-such-completion", "cat no-such-completion");
 	complete ("", "");
+	/* spaces only, and the cursor in leading spaces */
+	complete ("  ", "  ");
+	set_text ("   cat unique-fi");
+	gtk_editable_set_position (GTK_EDITABLE (entry), 1);
+	key (GDK_Tab, 0);
+	assert_entry ("   cat unique-fi");
+	/* the cursor is behind the completed text also if that's escaped or indented */
+	set_text ("  cat spaced\\ fi >out");
+	gtk_editable_set_position (GTK_EDITABLE (entry), 16);
+	key (GDK_Tab, 0);
+	assert_entry ("  cat spaced\\ file.txt  >out");
+	g_assert_cmpint (gtk_editable_get_position (GTK_EDITABLE (entry)), ==, 23);
+	/* a space before the cursor means that a new word starts */
+	complete ("cat folder-name/ unique-file.txt unique-fi", "cat folder-name/ unique-file.txt unique-file.txt ");
+	complete ("e2-completion-probe folder-name/", "e2-completion-probe folder-name/inner/");
+	/* items which are found in several ways */
+	complete ("cat folder-name/inner/d", "cat folder-name/inner/deep/");
+	/* the common part doesn't end within a character */
+	complete ("cat umla", "cat umla\303\244\303\266");
+	/* names with characters which have a meaning in commands */
+	complete ("cat semi", "cat \"semi;touch injected\" ");
+	complete ("cat \"semi;to", "cat \"semi;touch injected\" ");
+	complete ("cat perc", "cat $'percent%f$HOME' ");
+	complete ("cat $'percent%f$H", "cat $'percent%f$HOME' ");
+	complete ("cat apos", "cat \"apos's\" ");
+	complete ("cat apos\\'", "cat \"apos's\" ");
+	complete ("cat star[1", "cat \"star[1]*\" ");
+	complete ("cat \"star[1]", "cat \"star[1]*\" ");
+	complete ("cat 'd&r", "cat \"d&r/\"");
+	complete ("cat \"d&r/\"in", "cat \"d&r/inside\" ");
+	/* without a mount command, "mount" isn't special */
+	complete ("cat mountpoint-na", "cat mountpoint-name/");
+	/* nothing is mounted there */
+	complete ("umount ./", "umount ./");
+	complete ("umount ./mountpoint-na", "umount ./mountpoint-na");
 	set_text ("cat unique-fi --flag");
 	gtk_editable_set_position (GTK_EDITABLE (entry), 13);
 	key (GDK_Tab, GDK_LOCK_MASK);
@@ -133,6 +168,18 @@ static gboolean tick (gpointer data)
 		gchar *prefix = g_build_filename (g_getenv ("E2_COMMAND_KEYS_TEST"), "source", "folder-na", NULL);
 		gchar *expected = g_strconcat (prefix, "me/", NULL);
 		complete (prefix, expected);
+		/* spaces don't separate words here, and "mount" isn't a command */
+		const gchar *source = g_getenv ("E2_COMMAND_KEYS_TEST");
+		gchar *spaced = g_build_filename (source, "source", "mountpoint-name", "my d", NULL);
+		gchar *completed = g_strconcat (spaced, "ir/", NULL);
+		complete (spaced, completed);
+		g_free (spaced);
+		spaced = g_strconcat (completed, "su", NULL);
+		gchar *deeper = g_strconcat (completed, "sub/", NULL);
+		complete (spaced, deeper);
+		g_free (spaced);
+		g_free (completed);
+		g_free (deeper);
 		g_free (prefix);
 		g_free (expected);
 		entry = command_entry;

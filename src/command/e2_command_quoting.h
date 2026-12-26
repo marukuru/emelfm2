@@ -27,6 +27,9 @@ gchar e2_command_open_quote (const gchar *text);
  * argument in which nothing is taken as a macro, a variable or shell syntax.
  * context is the quote character which is open where the result will be put. */
 gchar *e2_command_quote_name (const gchar *name, gchar context);
+/* Get the UTF-8 content of a possibly quoted word of a command. A quote which is
+ * open at the end is accepted. */
+gchar *e2_command_unquote_word (const gchar *word);
 /* Get the UTF-8 command, with any names quoted by the function above, as native
  * text for a shell which may not know $'...' literals. Or NULL if one is invalid. */
 gchar *e2_command_get_shell_text (const gchar *command);

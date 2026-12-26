@@ -990,22 +990,34 @@ static gboolean _e2_command_line_complete_action
 	//do macros/variables replacement CHECKME worth it ?
 	printd (DEBUG, "_e2_command_line_complete_action, macro/var interpretation");
 	gchar *tmp = text;
-	gchar *freeme = e2_utils_expand_macros (text, NULL); //note %% changes to %
-	if (freeme == NULL || freeme == GINT_TO_POINTER (0x1))
-		freeme = tmp;
-	text = e2_utils_replace_vars (freeme, FALSE);
-	if (freeme != tmp)
-		g_free (freeme);
-	if (strcmp (tmp, text))
-		pos = g_utf8_strlen (text, -1);
-	g_free (tmp);
+	//quoted names can contain things which look like macros or variables
+	E2_CommandQuotes *quotes = NULL;
+	gchar *protected = (rt->original) ?
+		e2_command_quotes_protect (text, &quotes, NULL) : g_strdup (text);
+	if (protected != NULL)
+	{
+		gchar *freeme = e2_utils_expand_macros (protected, NULL); //note %% changes to %
+		if (freeme == NULL || freeme == GINT_TO_POINTER (0x1))
+			freeme = protected;
+		gchar *replaced = e2_utils_replace_vars (freeme, FALSE);
+		text = e2_command_quotes_restore (quotes, replaced, E2_COMMAND_QUOTE_ORIGINAL);
+		g_free (replaced);
+		if (freeme != protected)
+			g_free (freeme);
+		g_free (protected);
+		if (strcmp (tmp, text))
+			pos = g_utf8_strlen (text, -1);
+		g_free (tmp);
+	}
+	e2_command_quotes_free (quotes);
 
-	gchar *arg = (gchar *)art->data;
+	gchar noarg[] = "";
+	gchar *arg = (art->data != NULL) ? (gchar *)art->data : noarg;
 	printd (DEBUG, "complete_action (rt:_,arg:%s,entry:_", arg);
 	//find out what type of completion is wanted and relevant
 	E2_CompleteFlags flags;
 	if (!rt->original)
-		flags = E2_COMPLETE_FLAG_DIRS;	//dir-lines just find dirs
+		flags = E2_COMPLETE_FLAG_DIRS | E2_COMPLETE_FLAG_DONT_ESCAPE;	//dir-lines just find dirs
 	else
 	{
 		flags = E2_COMPLETE_FLAG_PATH;	//command-lines default to finding executables
@@ -1033,7 +1045,10 @@ static gboolean _e2_command_line_complete_action
 						if (strstr (arg, _("mounts")) != NULL	//_I("mounts")
 							//even if arg isn't 'mounts', add mountpoints completion
 							//in case of entered [u]mount command
-							|| g_strstr_len (s, sizeof(E2_MOUNTCOMMAND) + 3, E2_MOUNTCOMMAND) != NULL)
+							|| (p - s == sizeof (E2_MOUNTCOMMAND) - 1
+								&& strncmp (s, E2_MOUNTCOMMAND, p - s) == 0)
+							|| (p - s == sizeof (E2_UNMOUNTCOMMAND) - 1
+								&& strncmp (s, E2_UNMOUNTCOMMAND, p - s) == 0))
 							flags |= E2_COMPLETE_FLAG_MOUNT;
 /*NOT WORKING			if (strstr (arg, _("shell")) != NULL)
 							flags |= E2_COMPLETE_FLAG_SHELL;
@@ -1056,7 +1071,7 @@ static gboolean _e2_command_line_complete_action
 	{
 		// if it isn't a dir: append a <space>
 		if ((e2_option_bool_get ("command-line-complete-append-space")) &&
-			(num == 1) && (g_utf8_get_char (g_utf8_offset_to_pointer (text, pos - 1)) != G_DIR_SEPARATOR))
+			(num == 1) && !g_str_has_suffix (found->data, G_DIR_SEPARATOR_S))
 		{
 			gchar *part1 = e2_utf8_ndup (text, pos);
 			gchar *part2 = g_utf8_offset_to_pointer (text, pos);

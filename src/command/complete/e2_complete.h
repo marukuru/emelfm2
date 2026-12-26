@@ -31,7 +31,7 @@ This is the header file for the string auto completion functions.
 
 typedef enum
 {
-	E2_COMPLETE_FLAG_DONT_ESCAPE = 1,	//unused
+	E2_COMPLETE_FLAG_DONT_ESCAPE = 1,	//the string is a path, not a command
 	E2_COMPLETE_FLAG_STOP    = 1<<1,
 	E2_COMPLETE_FLAG_ALL     = 1<<2,
 	E2_COMPLETE_FLAG_FILES   = 1<<3,
