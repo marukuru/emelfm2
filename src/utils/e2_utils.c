@@ -2967,46 +2967,50 @@ gboolean e2_utils_get_variable (gchar **variable)
 	}
 	return retval;
 }
-//no. of single-quote characters found in the replacement string,
-//up to the end of the current segment
-static gint p_count;
-//and correspondingly for double-quotes
-static gint p2_count;
 static gchar *dollar = "$";
+/**
+@brief update quotation state
+@param string the next part of some text
+@param quote store for the quote-character which is open at the start and at the
+ end of @a string, or 0
+
+@return pointer to the end of @a string
+*/
+static const gchar *_e2_utils_scan_quotes (const gchar *string, gchar *quote)
+{
+	while (*string != '\0')
+	{
+		if (*string == '\\' && *quote != '\'' && string[1] != '\0')
+			string++;	//the next one is escaped
+		else if (*quote == *string)
+			*quote = '\0';
+		else if (*quote == '\0' && (*string == '\'' || *string == '"'))
+			*quote = *string;
+		string++;
+	}
+	return string;
+}
 /**
 @brief add segment to the replacement string
 
 Empty strings are ignored. The index for the next segment
-is updated.
-The count of single-parentheses is updated. This uses
-single-byte ascii scanning.
+is updated, and the quotation state also.
 
 @param string string to record
 @param join pointer to the array of segments of the replacement string
 @param join_count pointer to index of the next segment
+@param quote store for the quote-character which is open, or 0
 
 @return
 */
-static void _e2_utils_replace_vars_add (gchar *string, const gchar *join[], gint *join_count)
+static void _e2_utils_replace_vars_add (const gchar *string, const gchar *join[],
+	gint *join_count, gchar *quote)
 {
 	if (*string != '\0') //no point in adding empty strings
 	{
 		join[*join_count] = string;
 		(*join_count)++;
-		//update count of ' characters sofar detected
-		gchar *p = string;
-		while (*p != '\0')
-		{
-			if (*p != '\\')
-			{
-				if (*p++ == '\'')
-					p_count++;
-				if (*p == '"')
-					p2_count++;
-			}
-			else
-				p++;
-		}
+		_e2_utils_scan_quotes (string, quote);
 	}
 }
 /**
@@ -3015,20 +3019,21 @@ static void _e2_utils_replace_vars_add (gchar *string, const gchar *join[], gint
 To avoid leaks, this adds 2 segments - one with just the
 separator "$" and the second with the ignored segment
 of the original string.
-The count of single-parentheses is updated. This uses
-single-byte ascii scanning.
+The quotation state is updated.
 
 @param string string to record
 @param join pointer to the array of segments of the replacement string
 @param join_count pointer to index of the next segment
+@param quote store for the quote-character which is open, or 0
 
 @return
 */
-static void _e2_utils_replace_vars_ignore (gchar *string, const gchar *join[], gint *join_count)
+static void _e2_utils_replace_vars_ignore (const gchar *string, const gchar *join[],
+	gint *join_count, gchar *quote)
 {
 	join[*join_count] = dollar;
 	(*join_count)++;
-	_e2_utils_replace_vars_add (string, join, join_count);
+	_e2_utils_replace_vars_add (string, join, join_count, quote);
 }
 /**
 @brief replace variables in a string
@@ -3060,23 +3065,18 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 {
 //	printd (DEBUG, "e2_utils_replace_vars (raw:%s)", raw);
 	gchar *s = g_strdup (raw), *p = s, *freeme;
-	gint cnt1 = 0; //counter for ' chars
-	gint cnt2 = 0; //counter for " chars
+	gchar quote = '\0';	//the open quote-character, if any
 	while (*p != '\0')
 	{
-		if (*p == '\'')
-		{
-			if (p == s || *(p-1) != '\\')
-				cnt1++;
-		}
-		else if (*p == '"')
-		{
-			if (p == s || *(p-1) != '\\')
-				cnt2++;
-		}
+		if (*p == '\\' && quote != '\'' && p[1] != '\0')
+			p++;	//the next one is escaped
+		else if (*p == quote)
+			quote = '\0';
+		else if (quote == '\0' && (*p == '\'' || *p == '"'))
+			quote = *p;
 		else if (*p == '~')	//always ASCII ~, don't need UTF-8 handler
-		{	//check if tilde seems to be outside parentheses
-			if (cnt1 % 2 == 0 && cnt2 % 2 == 0)
+		{	//check if tilde is outside quotes
+			if (quote == '\0')
 			{ //found a candidate for replacement
 				if (p == s || *(p-1) == ' ' || *(p-1) == '\t' ) //preceeded by nothing or whitespace
 				{
@@ -3125,11 +3125,10 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 		//join[] members are shared with split[] or otherwise const, so don't clean
 		const gchar *join[split_count * 2 + 1];
 		gint join_count = 0;
-		//init the counts of quote-chars
-		p_count = p2_count = 0;
+		quote = '\0';
 		gchar *rest;
 
-		_e2_utils_replace_vars_add (split[0], join, &join_count);	//save any segment before the 1st '$'
+		_e2_utils_replace_vars_add (split[0], join, &join_count, &quote);	//save any segment before the 1st '$'
 
 		gint i;
 		//scan from after 1st '$'
@@ -3153,16 +3152,16 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 					gint len = strlen (cwd);
 					if (len > 1)
 						*(cwd + len - 1) = '\0';
-					_e2_utils_replace_vars_add (cwd, join, &join_count);
+					_e2_utils_replace_vars_add (cwd, join, &join_count, &quote);
 				}
 				else	//trailing '$'
 					if (*split[i-1] != '\0' //not a trailing "$$"
 						|| i == 1)	//just a single "$"
-						_e2_utils_replace_vars_add ("$", join, &join_count);
+						_e2_utils_replace_vars_add ("$", join, &join_count, &quote);
 			}
 			else if (g_str_has_suffix (split[i-1], "\\")	//escaped '$'
 					  || *split[i] == '(')	//shell command
-				_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+				_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 
 			else if (*split[i] == '[')	//option to replace
 			{
@@ -3175,23 +3174,23 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 					if (set != NULL)
 					{
 						join[join_count++] = e2_option_str_get_direct (set);
-						_e2_utils_replace_vars_add (rest, join, &join_count);
+						_e2_utils_replace_vars_add (rest, join, &join_count, &quote);
 					}
 					else
 					{
 						*(--rest) = ']';
-						_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+						_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 					}
 				}
 				else
-					_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+					_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 			}
 
 			else if (*split[i] == '{')	//variable to replace
 			{
 				//make sure separator was outside ' '
-				if (p_count % 2 == 1)
-					_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+				if (quote == '\'')
+					_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 				else
 				{
 					rest = strchr (split[i], '}');	//if always ascii }, don't need g_utf8_strchr()
@@ -3204,23 +3203,23 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 						if (env != NULL)
 						{
 							join[join_count++] = (gchar *) env;
-							_e2_utils_replace_vars_add (rest, join, &join_count);
+							_e2_utils_replace_vars_add (rest, join, &join_count, &quote);
 						}
 						else
 						{
 							*(--rest) = '}';
-							_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+							_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 						}
 					}
 					else
-						_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+						_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 				}
 			}
 			else	//something else (maybe a variable)
 			{
 				//make sure separator was outside ' '
-				if (p_count % 2 == 1)
-					_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+				if (quote == '\'')
+					_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 				else
 				{
 					gchar c = 0;
@@ -3229,7 +3228,7 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 					//e.g. in a string like cd [<path>]$VAR[<path2>]
 					//but this does help focus a bit
 					rest = e2_utils_find_whitespace (split[i]);
-					if (p2_count % 2 == 1)
+					if (quote == '"')
 					{	//inside double-quote
 						st = strchr (split[i], '"');
 						if (st != NULL && (rest == NULL || st < rest))
@@ -3251,6 +3250,8 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 						st = F_FILENAME_TO_LOCALE (split[i]);
 						value = g_getenv (st);
 						F_FREE (st, split[i]);
+						if (rest != NULL)
+							tail = rest;	//the text after the name must remain
 					}
 
 					if (rest != NULL)
@@ -3258,19 +3259,13 @@ gchar *e2_utils_replace_vars (gchar *raw, gboolean rawpath)
 
 					if (value != NULL)
 					{
-						gboolean clean = (*tail != '\0' || rest != NULL);
-						if (clean)
-						{
-							st = split[i];
-							split[i] = g_strconcat (value, tail, NULL);
-							g_free (st);
-						}
-						join[join_count++] = (clean) ? split[i] : (gchar *)value;
+						join[join_count++] = value;
+						_e2_utils_replace_vars_add (tail, join, &join_count, &quote);
 					}
 					else if (i > 1 && *split[i-1] == '\0') //double '$'
-						_e2_utils_replace_vars_add (split[i], join, &join_count);
+						_e2_utils_replace_vars_add (split[i], join, &join_count, &quote);
 					else
-						_e2_utils_replace_vars_ignore (split[i], join, &join_count);
+						_e2_utils_replace_vars_ignore (split[i], join, &join_count, &quote);
 				}
 			}
 		}
