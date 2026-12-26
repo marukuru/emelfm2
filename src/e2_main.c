@@ -1117,8 +1117,16 @@ gboolean e2_main_closedown (gboolean compulsory, gboolean saveconfig, gboolean d
 	pthread_mutex_unlock (&task_mutex);
 	for (member = history; member != NULL; member = member->next)
 	{
-		if (member->data != NULL)
-			DEALLOCATE (E2_TaskRuntime, (E2_TaskRuntime *) member->data);
+		E2_TaskRuntime *rt = (E2_TaskRuntime *) member->data;
+		//a thread which didn't end in time might still use its data
+		if (rt == NULL || (rt->action && rt->pid != 0))
+			continue;
+#ifdef E2_NEW_COMMAND
+		//and so might the detached thread which watches a command
+		if (!rt->action)
+			continue;
+#endif
+		DEALLOCATE (E2_TaskRuntime, rt);
 	}
 	g_list_free (history);
 	//output tabs
