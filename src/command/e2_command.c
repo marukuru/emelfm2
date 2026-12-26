@@ -2312,25 +2312,21 @@ static void _e2_command_handle_variable_value (gchar *var_name, gchar *value)
 	else	//set or clear
 	{
 		gchar *prefix = g_strconcat (var_name, "=", NULL);
-		if (*value != '\0')
+		gchar *v = e2_utils_pass_whitespace (value);
+		if (v == NULL)	//nothing but whitespace
+			v = "";
+		//remove double-quotes but not single ones
+		if (*v == '"')
 		{
-			gchar *v = e2_utils_pass_whitespace (value);
-			if (v == NULL)
-				v = value;
-
-			//remove double-quotes but not single ones
-			if (*v == '"')
+			g_strchomp (v);	//too bad about intended trailing whitespace
+			gsize len = strlen (v);
+			if (len > 1 && v[len - 1] == '"')
 			{
-				g_strchomp (v);	//too bad about intended trailing whitespace
-				gint len = strlen (v) - sizeof(gchar);
-				if (*(v + len ) == '"')
-				{
-					len -= sizeof(gchar);
-					memmove (value, v + sizeof(gchar), len);
-					*(value + len) = '\0';
-				}
+				v[len - 1] = '\0';
+				v++;
 			}
 		}
+		value = v;
 
 		for (member = variables; member != NULL; member = member->next)
 		{
@@ -2346,8 +2342,8 @@ static void _e2_command_handle_variable_value (gchar *var_name, gchar *value)
 				return;
 			}
 		}
-		this = g_strconcat (prefix, value, NULL);
-		variables = g_list_append (variables, this);
+		if (*value != '\0')	//otherwise there's nothing to remove
+			variables = g_list_append (variables, g_strconcat (prefix, value, NULL));
 		g_free (prefix);
 	}
 }
@@ -2362,17 +2358,18 @@ const gchar *e2_command_get_variable_value (gchar *var_name, const gchar **tails
 	GList *member;
 	for (member = variables; member != NULL; member = member->next)
 	{
-		const gchar *this, *assigner;
-
-		this = (const gchar *)member->data;
-		assigner = strchr (this, '='); //always succeeds
-		if (strncmp (var_name, this, (assigner-this)) == 0)
+		const gchar *this = (const gchar *)member->data;
+		gsize len = strcspn (this, "=");	//there's always a "="
+		if (len == 0 || strncmp (var_name, this, len) != 0)
+			continue;
+		const gchar *tail = var_name + len;
+		if (*tail == '\0'
+			//don't take a part of a longer name
+			|| (tailstore != NULL && !g_ascii_isalnum (*tail) && *tail != '_'))
 		{
 			if (tailstore != NULL)
-			{
-				*tailstore = var_name + (assigner-this); //maybe empty
-				return (++assigner);
-			}
+				*tailstore = tail;
+			return (this + len + 1);
 		}
 	}
 	return NULL;
