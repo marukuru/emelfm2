@@ -318,6 +318,7 @@ built as is, it wlll result in a bogus plugin minilzo.so */
 #endif
 
 static gboolean _e2p_task_docryptQ (E2_ActionTaskData *qed);
+static void _e2pcr_clear_buffer (gpointer buffer, gsize buffersize);
 static csize_t _e2pcr_compress_buffer (gpointer filebuffer, /*size_t*/ gulong filebuffersize,
 	gpointer *compressedbuffer
 #ifndef E2_MINICRYPT
@@ -335,14 +336,6 @@ static csize_t _e2pcr_decompress_buffer (gpointer filebuffer,
 	, csize_t *lastlib, gpointer *libhandle
 #endif
 	);
-static gboolean _e2pcr_wipe_buffer (gpointer buffer, size_t buffersize, guint times);
-static gboolean _e2pcr_flush_file (VPATH *localpath,
-#ifdef E2_NEWCRYPT
-	guint32 hashes[]
-#else
-	guint8 hashes[]
-#endif
-);
 
   /***************/
  /** utilities **/
@@ -718,33 +711,6 @@ static void _e2pcr_getkey256 (const guchar *pw, guint8 keybuffer [32])
 }
 #endif //def E2_NEWCRYPT
 
-/**
-@brief get a random value in range 0 .. 255
-
-@return the value
-*/
-static guint8 _e2pcr_getrandom (void)
-{
-	guint8 retval;
-	E2_FILE *randFile = e2_fs_open_stream
-#if defined(__linux__) || defined(__solaris__) || defined(darwin) || defined(__OpenBSD__) || defined(AIX)
-	//CHECKME which other OS's ?
-	("/dev/urandom", "r");
-#else
-	("/dev/random", "r");
-#endif
-	if (randFile != NULL)
-	{
-		retval = getc (randFile);
-		e2_fs_close_stream (randFile);
-	}
-	else
-	{
-		printd (DEBUG, "cannot open random number source");
-		retval = (guint8)((gulong)&compresslib >> 8);
-	}
-	return retval;
-}
 /**
 @brief construct a temporary itemname by adding a suffix to @a localpath
 
@@ -1615,8 +1581,8 @@ bad_open:
 			e2_fs_error_local (_("Compression failed for file %s"),
 				localpath E2_ERR_MSGL());
 			E2_ERR_CLEAR
-//			_e2pcr_wipe_buffer (filebuffer, filebuffersize);
-			g_free (filebuffer); //CHECKME wipe it ?
+			_e2pcr_clear_buffer (filebuffer, filebuffersize);
+			g_free (filebuffer);
 			return NO;	//or CANCEL ?
 		}
 	}
@@ -1644,12 +1610,12 @@ bad_open:
 		temppath E2_ERR_MSGL());
 #endif
 		E2_ERR_CLEAR
-//		_e2pcr_wipe_buffer (filebuffer, filebuffersize);
-		g_free (filebuffer); //CHECKME wipe it ?
+		_e2pcr_clear_buffer (filebuffer, filebuffersize);
+		g_free (filebuffer);
 		g_free (temppath);
 		if (compressedbuffer != NULL)
 		{
-//NEEDED?	_e2pcr_wipe_buffer (compressedbuffer, compressedbuffersize);
+			_e2pcr_clear_buffer (compressedbuffer, compressedbuffersize);
 			free (compressedbuffer);	//not g_free
 		}
 		return NO;
@@ -1851,12 +1817,11 @@ bad_open:
 			g_free (newpath);
 	}
 
-	_e2pcr_wipe_buffer (filebuffer, filebuffersize, 1);
+	_e2pcr_clear_buffer (filebuffer, filebuffersize);
 	g_free (filebuffer);
 	if (compressedbuffer != NULL)
 	{
-		//CHECKME maybe compressed, encytped, maybe paged, should buffer be wiped ?
-		//_e2pcr_wipe_buffer (compressedbuffer, compressedbuffersize, 1);
+		_e2pcr_clear_buffer (compressedbuffer, compressedbuffersize);
 		free (compressedbuffer);	//not g_free
 	}
 	g_free (temppath);
@@ -1866,7 +1831,12 @@ bad_open:
 	if (onwards && !options->preserve)
 	{
 		//wipe & delete unencrypted original file
-		onwards = _e2pcr_flush_file (localpath, hashes);
+		if (!e2_task_backend_wipe (localpath, sb.st_mode E2_ERR_PTR()))
+		{
+			e2_fs_error_local (_("Cannot delete %s"), localpath E2_ERR_MSGL());
+			E2_ERR_CLEAR
+			onwards = FALSE;
+		}
 	}
 
 	return ((onwards) ? OK : NO);
@@ -2180,7 +2150,7 @@ othermode:
 			uncompressedbuffer, uncompressedbuffersize,
 			S_IWUSR | S_IRUSR E2_ERR_PTR());
 
-//NEEDED? _e2pcr_wipe_buffer (uncompressedbuffer, uncompressedbuffersize, 1);
+		_e2pcr_clear_buffer (uncompressedbuffer, uncompressedbuffersize);
 		free (uncompressedbuffer);
 	}
 	else
@@ -2726,172 +2696,18 @@ static csize_t _e2pcr_decompress_buffer (gpointer filebuffer,
 	return 0;
 }
 /**
-@brief fill @a buffer with the contents of some file from $PATH
-This is an alternative to storing some sequence of data that is readily
-recognisable as over-written data
-Expects BGL to be open on arrival here
-@param buffer pointer to buffer to be overwritten
+@brief remove unencrypted data from memory
+@param buffer pointer to buffer to be cleared
 @param buffersize size of @a buffer
-@param times the number of times to wipe
 
-@return TRUE if the process was completed
+@return
 */
-static gboolean _e2pcr_wipe_buffer (gpointer buffer, size_t buffersize, guint times)
+static void _e2pcr_clear_buffer (gpointer buffer, gsize buffersize)
 {
-	gboolean retval = FALSE;
-	gchar *sep;
-	gchar *execpath = (gchar *)g_getenv ("PATH");
-	if (execpath == NULL)
-	{
-		sep = NULL;
-		execpath = "/bin";
-	}
-	else
-	{
-		sep = strchr (execpath, ':');	//ascii scan ok
-		if (sep != NULL)
-			execpath = g_strndup (execpath, sep-execpath);
-		//FIXME preserve execpath so that later members can be used
-	}
-#ifdef E2_VFS
-	VPATH ddata = { execpath, NULL };	//files in $PATH must be local
-	GList *entries = (GList *)e2_fs_dir_foreach (&ddata,
-#else
-	GList *entries = (GList *)e2_fs_dir_foreach (execpath,
-#endif
-		E2_DIRWATCH_NO,	//local = fast read
-		NULL, NULL, NULL E2_ERR_NONE());
-
-	if (E2DREAD_FAILED (entries))
-	{
-		//FIXME try another dir in PATH, or ...
-		//FIXME warn user
-//		e2_fs_error_simple (
-//			_("You do not have authority to read %s"), execpath);
-		if (sep != NULL)
-			g_free (execpath);
-		return FALSE;
-	}
-	guint count = g_list_length (entries);
-	while (times > 0)
-	{
-		guint8 c;
-restart:
-		c = _e2pcr_getrandom ();
-		guint first = count * c / 256;
-		guint i = 0;
-		gchar *filename, *filepath = NULL;
-		GList *member;
-reloop:
-		for (member = g_list_nth (entries, first); member != NULL; member = member->next)
-		{
-			filename = (gchar *)member->data;
-			if (strcmp (filename, ".."))
-			{
-				filepath = g_build_filename (execpath, filename, NULL);
-#ifdef E2_VFS
-				ddata.path = filepath;
-				if (!e2_fs_access (&ddata, R_OK E2_ERR_NONE()))
-#else
-				if (!e2_fs_access (filepath, R_OK E2_ERR_NONE()))
-#endif
-					break;
-				g_free (filepath);
-			}
-			filepath = NULL;
-
-			if (++i == count)
-			{
-				//try with next dir from PATH or ...
-				printd (DEBUG, "cannot find a file for data source");
-				//FIXME warn user
-//				e2_fs_error_simple (
-//					_("You do not have authority to read anything in %s"), execpath);
-				goto cleanup;
-			}
-		}
-		if (member == NULL && i < count)
-		{	//reached end of list, cycle back to start
-			first = 0;
-			goto reloop;
-		}
-		if (filepath == NULL)
-			goto cleanup;
-
-		E2_ERR_DECLARE
-		gint fdesc = e2_fs_safeopen (filepath, O_RDONLY, 0);
-		if (fdesc < 0)
-		{
-			printd (DEBUG, "cannot open data source file");
-			goto restart;	//try with another file from list
-/*  or ...
-#ifdef E2_VFS
-			e2_fs_set_error_from_errno (E2_ERR_NAME);
-#endif
-			e2_fs_error_local (_("Cannot open '%s' for reading"), filepath E2_ERR_MSGL());
-			E2_ERR_CLEAR
-			goto cleanup;
-*/
-		}
-
-		struct stat sb;
-#ifdef E2_VFS
-		e2_fs_stat (&ddata, &sb E2_ERR_NONE());
-#else
-		e2_fs_stat (filepath, &sb E2_ERR_NONE());
-#endif
-		csize_t masksize = (csize_t) sb.st_size;
-		ssize_t n_read;
-
-		if (masksize >= buffersize)
-		{
-			n_read = e2_fs_read (fdesc, buffer, buffersize E2_ERR_PTR());
-			if (n_read < buffersize)
-			{
-//#ifdef E2_VFS
-//				e2_fs_set_error_from_errno (&E2_ERR_NAME);
-//#endif
-//				e2_fs_error_local (_("Error reading file %s"), localpath E2_ERR_MSGL());
-				E2_ERR_CLEAR
-				//FIXME handle shortfall
-			}
-		}
-		else
-		{	//mask-file is smaller than the buffer, read repeatedly until buffer is full
-			csize_t readsofar = 0;
-			guchar *readPtr = buffer;
-			while (readsofar < buffersize)
-			{
-				n_read = e2_fs_read (fdesc, readPtr, masksize E2_ERR_PTR());
-				if (n_read < masksize)
-				{
-//#ifdef E2_VFS
-//					e2_fs_set_error_from_errno (&E2_ERR_NAME);
-//#endif
-//					e2_fs_error_local (_("Error reading file %s"), localpath E2_ERR_MSGL());
-					E2_ERR_CLEAR
-					//FIXME handle shortfall
-				}
-				lseek (fdesc, 0, SEEK_SET);	//FIXME vfs
-				readsofar += masksize;
-				readPtr += masksize;
-				if (readsofar > (buffersize - masksize))
-					masksize = buffersize - readsofar;
-			}
-		}
-
-		//FIXME page buffer to disk, to mask any swap storage
-
-		e2_fs_safeclose (fdesc);
-		times--;
-	}
-	retval = TRUE;
-cleanup:
-	if (sep != NULL)
-		g_free (execpath);
-	e2_list_free_with_data (&entries);
-
-	return retval;
+	//the compiler might omit this for something which will be freed
+	volatile guchar *p = (volatile guchar *) buffer;
+	while (buffersize-- > 0)
+		*p++ = 0;
 }
 /**
 @brief read some or all of a file into @a filebuffer
@@ -2957,169 +2773,6 @@ static gboolean _e2pcr_write_buffer (VPATH *localpath, gint descriptor,
 		}
 	}
 	return TRUE;
-}
-/**
-@brief overwrite and delete @a localpath with the contents of some file from /bin
-Any error message here expects BGL to be open
-@param localpath absolute path of item to be processed, localised string
-@param hashes the hash array used for en/de-cryption
-
-@return TRUE if the process was completed
-*/
-static gboolean _e2pcr_flush_file (VPATH *localpath,
-#ifdef E2_NEWCRYPT
-	guint32 hashes[]
-#else
-	guint8 hashes[]
-#endif
-)
-{
-	E2_ERR_DECLARE
-	struct stat sb;
-	if (e2_fs_stat (localpath, &sb E2_ERR_PTR()))
-	{
-		e2_fs_error_local (_("Cannot get current data for %s"),
-			localpath E2_ERR_MSGL());
-		E2_ERR_CLEAR
-		return FALSE;
-	}
-	if (sb.st_size == 0)
-		return TRUE;
-
-	guint8 randomval = _e2pcr_getrandom ();//fudge the size
-	csize_t wipesize = (csize_t) sb.st_size + (csize_t) randomval;
-
-	//find a buffer up to 64 times file's block-size
-	csize_t buffersize = sb.st_blksize * 64;
-	while (buffersize > wipesize)
-		buffersize /= 2;
-	if (buffersize < wipesize && buffersize < sb.st_blksize)
-		buffersize = wipesize;
-	gpointer buffer;
-	while ((buffer = malloc (buffersize)) == NULL)
-	{
-		if (buffersize < sb.st_blksize)
-		{
-			CLOSEBGL
-			e2_utils_show_memory_message ();
-			OPENBGL
-			return FALSE;
-		}
-		buffersize /= 2;
-	}
-	//open file for writing without truncation
-	gint fdesc = e2_fs_safeopen (VPCSTR (localpath), O_RDWR | O_NONBLOCK, 0);
-	if (fdesc < 0)
-	{
-		g_free (buffer);
-#ifdef E2_VFS
-		e2_fs_set_error_from_errno (&E2_ERR_NAME);
-#endif
-		e2_fs_error_local (_("Cannot open '%s' for writing"), localpath E2_ERR_MSGL());
-		E2_ERR_CLEAR
-		return FALSE;
-	}
-
-	gboolean retval = FALSE;
-//	flockfile (outputFile);
-	if (buffersize == wipesize)
-	{
-		if (!_e2pcr_wipe_buffer (buffer, buffersize, 2)
-			|| !_e2pcr_write_buffer (localpath, fdesc, buffer, buffersize))
-		{
-			//FIXME error message
-//			e2_fs_error_simple (
-//				_("You do not have authority to modify %s"), (*iterator)->filename);
-			goto cleanup;
-		}
-	}
-	else
-	{
-		csize_t writesofar = 0;
-		csize_t bsize = buffersize;
-		while (writesofar < wipesize)
-		{
-			if (_e2pcr_wipe_buffer (buffer, bsize, 2)
-				&& _e2pcr_write_buffer (localpath, fdesc, buffer, bsize))
-			{
-				writesofar += bsize;
-				if (writesofar > (wipesize - buffersize))
-					bsize = wipesize - writesofar;
-			}
-			else
-			{
-				//FIXME error message
-//				e2_fs_error_simple (
-//					_("You do not have authority to modify %s"), (*iterator)->filename);
-				goto cleanup;
-			}
-		}
-	}
-
-	e2_fs_writeflush (fdesc); //should never fail
-
-	retval = TRUE;
-cleanup:
-	g_free (buffer);
-//	funlockfile (outputFile);
-	e2_fs_safeclose (fdesc);
-
-	if (retval)
-	{
-		//rename it (which changes ctime to now)
-		gchar *s = _e2pcr_get_tempname (localpath, "ABCDE");
-		gchar *t = strrchr (s, G_DIR_SEPARATOR);
-		t++;
-#ifdef E2_NEWCRYPT
-		guint8 iv[8] = { 0 }; //defined input for post-wipe filename scrambling
-		_e2pcr_ivsetup (hashes, iv);
-		_e2pcr_crypt_bytes (hashes, (guint8 *)t, (guint8 *)t, (size_t) strlen (t));
-#else
-		guint8 iseed = randomval;
-		guint8 jseed = (guint8) randomval * 2;
-		_e2pcr_crypt_buffer (hashes, &iseed, &jseed, t, (csize_t) strlen (t));
-#endif
-		guchar *p = (guchar *) t;
-		while (*p != '\0')
-		{
-			if (*p < '0')
-				*p += '0';
-			else
-			{
-				while (*p > 0x7e)
-					*p -= 0x10;
-			}
-			p += sizeof(gchar);
-		}
-#ifdef E2_VFS
-		VPATH ddata = { s, localpath->spacedata };
-		e2_task_backend_move (localpath, &ddata);
-#else
-		e2_task_backend_move (localpath, s);
-#endif
-		//mask file m, atimes - random dates in past year
-		time_t now = time (NULL);
-		struct utimbuf tb;
-		tb.modtime = now - 365 * 24 * 3600 * (time_t) randomval / 256;
-		randomval = _e2pcr_getrandom ();
-		tb.actime = now - 365 * 24 * 3600 * (time_t) randomval / 256;
-		while (tb.actime < tb.modtime)
-			tb.actime += 3600;
-#ifdef E2_VFS
-		e2_fs_utime (&ddata, &tb E2_ERR_NONE());
-#else
-		e2_fs_utime (s, &tb E2_ERR_NONE());
-#endif
-		//delete
-#ifdef E2_VFS
-		e2_task_backend_delete (&ddata);
-#else
-		e2_task_backend_delete (s);
-#endif
-		g_free (s);
-	}
-
-	return retval;
 }
 /**
 @brief encrypt or decrypt file @a localpath

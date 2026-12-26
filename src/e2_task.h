@@ -235,6 +235,7 @@ gboolean e2_task_backend_move_merge (VPATH *src, VPATH *dest);
 gboolean e2_task_backend_link (VPATH *target, VPATH *name);
 gboolean e2_task_backend_rename (VPATH *oldsrc, VPATH*newsrc);
 gboolean e2_task_backend_delete (VPATH *localpath);
+gboolean e2_task_backend_wipe (VPATH *localpath, mode_t mode E2_ERR_ARG());
 gboolean e2_task_backend_chmod (VPATH *localpath, E2_ChmodType optype,
 	mode_t newmode, E2_RecurseType recurse);
 gboolean e2_task_backend_chown (VPATH *localpath, uid_t owner_id, gid_t group_id,
