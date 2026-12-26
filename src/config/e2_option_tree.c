@@ -529,7 +529,7 @@ static gboolean _e2_option_tree_btnchange_cb (GtkEntry *entry,
 		printd (DEBUG, "stored %s in cb data", data->newtext);
 		gtk_entry_set_text (entry, data->newtext);
 	}
-	else if (event->type == GDK_2BUTTON_PRESS || event->type == GDK_2BUTTON_PRESS)
+	else if (event->type == GDK_2BUTTON_PRESS || event->type == GDK_3BUTTON_PRESS)
 	{
 		//FIXME this changes focus and therefore ends the edit
 		if (!strcmp (data->set->name, "mousebuttons"))
