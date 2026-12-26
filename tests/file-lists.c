@@ -524,21 +524,31 @@ static void check_config_monitoring (void)
 	wait_until_idle (&app.pane2.view);
 }
 
-/* Get what's printed until there's some expected text */
+/* Get what's printed until there's some expected text. With terminals, each
+ * pane has got a log of its own. */
 static void expect_output (const gchar *expected)
 {
 	gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
 	gboolean found;
 	do
 	{
-		GtkTextIter start, end;
+		GList *item;
+		GString *texts = g_string_new (NULL);
 		pump ();
-		gtk_text_buffer_get_bounds (app.tab.buffer, &start, &end);
-		gchar *text = gtk_text_buffer_get_text (app.tab.buffer, &start, &end, FALSE);
-		found = strstr (text, expected) != NULL;
+		for (item = app.tabslist; item != NULL; item = item->next)
+		{
+			GtkTextBuffer *buffer = (item->data == curr_tab) ? app.tab.buffer
+				: ((E2_OutputTabRuntime *) item->data)->buffer;
+			GtkTextIter start, end;
+			gtk_text_buffer_get_bounds (buffer, &start, &end);
+			gchar *text = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
+			g_string_append (texts, text);
+			g_free (text);
+		}
+		found = strstr (texts->str, expected) != NULL;
 		if (!found && g_get_monotonic_time () > deadline)
-			g_error ("'%s' is missing in '%s'", expected, text);
-		g_free (text);
+			g_error ("'%s' is missing in '%s'", expected, texts->str);
+		g_string_free (texts, TRUE);
 	} while (!found);
 }
 

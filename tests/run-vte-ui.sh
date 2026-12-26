@@ -39,6 +39,9 @@ with open(root/'log', 'w') as output:
         assert (root/'passed').exists(), (root/'log').read_text()
         assert p.wait(timeout=10) == 0, (root/'log').read_text()
         log = (root/'log').read_text()
+        # GTK 2 counts the uses of rows wrongly when a filtered list becomes empty
+        log = '\n'.join(line for line in log.split('\n')
+            if "gtk_tree_model_filter_real_unref_node: assertion 'elt->ref_count > 0'" not in line)
         assert 'CRITICAL' not in log and 'WARNING' not in log, log
         print('VTE UI regression checks passed')
     finally:
