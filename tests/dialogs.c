@@ -829,6 +829,12 @@ static void check_labels (void)
 	gtk_widget_destroy (menu);
 }
 
+static void pump_for (guint count)
+{
+	while (count-- > 0)
+		pump ();
+}
+
 /* Dialogs of plugins which aren't about an item */
 static void check_plugins (void)
 {
@@ -839,7 +845,11 @@ static void check_plugins (void)
 	for (i = 0; i < 3 * G_N_ELEMENTS (actions); i++)
 	{
 		set_deadline ();
-		gtk_dialog_response (GTK_DIALOG (open_dialog (actions[i / 3])), GTK_RESPONSE_CLOSE);
+		GtkWidget *dialog = open_dialog (actions[i / 3]);
+		/* the folder chooser of GTK 3 adds places in the background, and
+		 * complains if it's gone already */
+		pump_for (30);
+		gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
 		await_end ();
 	}
 }
@@ -1005,12 +1015,6 @@ static void press_button (gboolean down)
 	if (press == NULL)
 		*(void **) &press = dlsym (dlopen ("libXtst.so.6", RTLD_NOW), "XTestFakeButtonEvent");
 	press (gdk_x11_get_default_xdisplay (), 1, down, 0);
-}
-
-static void pump_for (guint count)
-{
-	while (count-- > 0)
-		pump ();
 }
 
 /* From one row to the lower border of another one */
