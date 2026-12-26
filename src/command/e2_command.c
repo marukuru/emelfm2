@@ -1729,6 +1729,40 @@ static gint _e2_command_run_sync (gchar *command, gchar **args, const gchar *cwd
 	return WEXITSTATUS (exit);
 }
 /**
+@brief prevent the current thread from being killed by writing to a process which
+ doesn't read anymore
+@param before store for the current signal mask
+
+@return TRUE if _e2_command_unblock_sigpipe() must be called after writing
+*/
+static gboolean _e2_command_block_sigpipe (sigset_t *before)
+{
+	sigset_t set;
+	sigemptyset (&set);
+	sigaddset (&set, SIGPIPE);
+	return (pthread_sigmask (SIG_BLOCK, &set, before) == 0
+		&& !sigismember (before, SIGPIPE));
+}
+/**
+@brief revert _e2_command_block_sigpipe(), after removing any pending signal
+@param before the former signal mask
+
+@return
+*/
+static void _e2_command_unblock_sigpipe (const sigset_t *before)
+{
+	sigset_t set;
+	gint num;
+	sigpending (&set);
+	if (sigismember (&set, SIGPIPE))
+	{
+		sigemptyset (&set);
+		sigaddset (&set, SIGPIPE);
+		sigwait (&set, &num);
+	}
+	pthread_sigmask (SIG_SETMASK, before, NULL);
+}
+/**
 @brief pipe utf-8 string @a message to process @a pid
 The specified process must be a child of the current e2 instance
 @param pid the id of the destination process, or 0 for the last-created child
@@ -1738,6 +1772,7 @@ The specified process must be a child of the current e2 instance
 static gboolean _e2_command_send_to_pid (glong pid, gchar *message)
 {
 	gchar *errmsg;
+	gchar *text;
 	printd (DEBUG, "e2_command_send_to_pid (pid:%d,messge:%s)", pid, message);
 	E2_TaskRuntime *rt;
 	rt = (pid == 0) ?
@@ -1750,19 +1785,25 @@ static gboolean _e2_command_send_to_pid (glong pid, gchar *message)
 		return FALSE;
 	}
 
+	if (rt->ex.command.to_child == NULL)
+	{	//the process still runs, but it has closed its output, so nothing is watched
+		errmsg = g_strdup_printf (_("Failed writing to child: %s"), g_strerror (EPIPE));
+		e2_output_print (rt->current_tab, errmsg, rt->pidstr, TRUE, E2_ERRORTAGS, NULL);
+		g_free (errmsg);
+		return FALSE;
+	}
+
 	gsize size;
-	GIOStatus stat;
-	GError *error;
-retry:
-	error = NULL;
+	GError *error = NULL;
+	sigset_t before;
+	gboolean blocked = _e2_command_block_sigpipe (&before);
 	//CHECKME what if the process doesn't understand UTF-8 ?
-	stat = g_io_channel_write_chars (rt->ex.command.to_child, message, -1, &size, &error);
-	if (stat == G_IO_STATUS_AGAIN)
-	{
-		if (error != NULL)
-			g_error_free (error);
-		goto retry;
-	}
+	text = g_strconcat (message, "\n", NULL);
+	//the channel is not buffered and it's blocking, so everything is written at once
+	g_io_channel_write_chars (rt->ex.command.to_child, text, -1, &size, &error);
+	g_free (text);
+	if (blocked)
+		_e2_command_unblock_sigpipe (&before);
 	if (error != NULL)
 	{
 		errmsg = g_strdup_printf (_("Failed writing to child: %s"), error->message);
@@ -1772,25 +1813,7 @@ retry:
 		g_free (errmsg);
 		return FALSE;
 	}
-retry2:
-	error = NULL;
-	stat = g_io_channel_write_chars (rt->ex.command.to_child, "\n", 1, &size, &error);
-	if (stat == G_IO_STATUS_AGAIN)
-	{
-		if (error != NULL)
-			g_error_free (error);
-		goto retry2;
-	}
-	if (error != NULL)
-	{
-		errmsg = g_strdup_printf (_("Failed writing to child: %s"), error->message);
-		printd (WARN, errmsg);
-		e2_output_print (rt->current_tab, errmsg, rt->pidstr, TRUE, E2_ERRORTAGS, NULL);
-		g_error_free (error);
-		g_free (errmsg);
-		return FALSE;
-	}
-	else if (rt->flags & E2_RUN_SHOW)
+	if (rt->flags & E2_RUN_SHOW)
 	{	//signal what has been sent
 		e2_output_print (rt->current_tab, message, rt->pidstr, TRUE, NULL);
 	}
