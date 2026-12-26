@@ -277,7 +277,6 @@ static void check_clicks (void)
 	}
 }
 
-#ifndef E2_VTE
 static gboolean output_action (const gchar *name, const gchar *arg)
 {
 	OPENBGL
@@ -288,6 +287,7 @@ static gboolean output_action (const gchar *name, const gchar *arg)
 	return done;
 }
 
+#ifndef E2_VTE
 static void check_tabs (void)
 {
 	output_action ("output.add", NULL);

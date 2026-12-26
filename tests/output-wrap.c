@@ -19,7 +19,8 @@ static gboolean logs_ready (gint mode)
         if (!gtk_widget_get_mapped (scroll)) continue;
         GtkAdjustment *horizontal = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (scroll));
         gdouble excess = gtk_adjustment_get_upper (horizontal) - gtk_adjustment_get_page_size (horizontal);
-        if ((mode == 0) ? (excess <= 1000) : (excess > 1))
+        gboolean bar = gtk_widget_get_mapped (gtk_scrolled_window_get_hscrollbar (GTK_SCROLLED_WINDOW (scroll)));
+        if ((mode == 0) ? (excess <= 1000 || !bar) : (excess > 1 || bar))
             return ++waits > 25;  /* the check reports what's wrong */
     }
     waits = 0;

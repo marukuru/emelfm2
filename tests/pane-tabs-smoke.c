@@ -202,11 +202,18 @@ static gboolean tick (gpointer data)
 {
 	if (app.main_window == NULL || curr_view == NULL || !idle ()) return TRUE;
 	/* GTK 3 allocates the updated labels on the next frame, after directory
-	 * workers finish. Inspect the rendered layouts only once paths settle. */
+	 * workers finish. Inspect the rendered layouts only once paths settle,
+	 * and once the titles have got their size after a tab was added or chosen. */
 	static gchar *painted_left, *painted_right;
+	static gint painted_page = -1, painted_pages = -1;
+	gint page = (book == NULL) ? -1 : gtk_notebook_get_current_page (GTK_NOTEBOOK (book));
+	gint pages = (book == NULL) ? -1 : gtk_notebook_get_n_pages (GTK_NOTEBOOK (book));
 	if (g_strcmp0 (painted_left, app.pane1.view.dir) != 0
-		|| g_strcmp0 (painted_right, app.pane2.view.dir) != 0)
+		|| g_strcmp0 (painted_right, app.pane2.view.dir) != 0
+		|| painted_page != page || painted_pages != pages)
 	{
+		painted_page = page;
+		painted_pages = pages;
 		g_free (painted_left); g_free (painted_right);
 		painted_left = g_strdup (app.pane1.view.dir);
 		painted_right = g_strdup (app.pane2.view.dir);
