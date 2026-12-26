@@ -119,6 +119,9 @@ enum
 };
 //for [de]compression library checking
 #define E2_CFLAGLIBMASK 0x1f0000
+//all bits which may be set in valid flags
+#define E2_CFLAGALL (E2_CFLAGCOMPRESS | E2_CFLAGSIZE | E2_CFLAGNAME \
+	| E2_CFLAGINFO | E2_CFLAGVALIDATE | (7 << 10) | E2_CFLAGLIBMASK)
 //for nonce-located status data about type of en/de-cryption
 #define E2_CRYPTVERSION 1	//1 = salsa20 initial release
 //for interface version NOTE this is stored in flags, so available only
@@ -1773,7 +1776,6 @@ bad_open:
 				printd (DEBUG, "calc crc for %d bytes = %x", headlen - NONCE_LENGTH + compressedbuffersize, crc);
 				_e2pcr_store ((csize_t)crc, writebuf + headlen + compressedbuffersize);
 			}
-			//if no validation, the content of the CRC will be whatever it happens to be
 			compressedbuffer = writebuf;	//for cleanup later
 			onwards = TRUE;
 		}
@@ -1804,6 +1806,14 @@ bad_open:
 
 	if (onwards)
 	{
+		if (!options->validate)
+		{
+			//anything known there would allow to check a password
+			guint8 *p = (guint8 *)writebuf + writebufsize - sizeof (csize_t);
+			guint i;
+			for (i = 0; i < sizeof (csize_t); i++)
+				*p++ = (guint8) g_random_int_range (0, 256);
+		}
 		//crypt content using the first-created key
 		_e2pcr_keysetup (hashes, mainkey);
 		_e2pcr_ivsetup (hashes, mainkey);
@@ -1943,13 +1953,20 @@ bad_open:
 
 	csize_t flags;
 	guint8 *workheader;
+	gsize recoverlen;	//size of the data at workheader, may be more than the header
 	//several variables needed only for deprecated v.0 ARC4 process
 	guint8 iseed;
 	guint8 jseed;
 	guint8 ahashes[KEY_LENGTH];
+	//there's always a nonce, flags and a checksum
+	if (filebuffersize < NONCE_LENGTH + 2 * sizeof (csize_t))
+		goto bad_password;	//this isn't an encrypted file
 #ifdef E2_NEWCRYPT
 	guint32 shashes[16];
 	gint iversion;
+	//this is the maximum data-size that may be present:
+	//flags + stored filename + stored properties or size
+	guint8 recoveredheader [sizeof (csize_t) + NAME_MAX + 1 + sizeof (struct stat)];
 
 	//get a 'hint' from the (un-encrypted) nonce about the type of cryption used
 	guint32 crc = _e2pcr_getcrc32 (filebuffer, NONCE_LENGTH - sizeof(csize_t));
@@ -1958,15 +1975,12 @@ bad_open:
 		iversion = 1;
 	else
 		iversion = 0;
-othermode:
-	if (iversion == 1)	//try salsa20 first
+	if (iversion == 1)	//salsa20
 	{
 		guint8 mainkey[40];
 		guint8 datakey[32];
-		//this is the maximum data-size that may be present:
-		//flags + stored filename + stored properties
-		guint8 recoveredheader [sizeof (csize_t) + NAME_MAX + 1 + sizeof (struct stat)];
-		gint recoverlen = MIN (sb.st_size - NONCE_LENGTH, sizeof (recoveredheader));
+		recoverlen = MIN (filebuffersize - NONCE_LENGTH - sizeof (csize_t),
+			sizeof (recoveredheader));
 
 		 //from password, create 256-bit key at start of main key buffer
 		_e2pcr_getkey256 ((guchar*)options->plain_pw, mainkey);
@@ -1984,7 +1998,7 @@ othermode:
 		_e2pcr_ivsetup (shashes, datakey);
 		//get it into a safe place, in case it's shorter than the maximum
 		_e2pcr_crypt_bytes (shashes,
-							filebuffer + NONCE_LENGTH, recoveredheader, (size_t)recoverlen);
+							filebuffer + NONCE_LENGTH, recoveredheader, recoverlen);
 		workheader = recoveredheader;
 	}
 	else //if (iversion == 0)	//arc4, original, deprecated
@@ -1999,15 +2013,10 @@ othermode:
 				filebuffersize - NONCE_LENGTH);
 		//if reading the whole file, check the trailing signature
 		//since it's supposed to be 0, endian-ness doesn't matter
-		flags = *((csize_t *) (filebuffer + filebuffersize - sizeof (csize_t)));
-		if (flags != 0)
-		{
-			g_free (filebuffer);	//original is encrypted, no need to wipe
-			printd (DEBUG, "bad password");
-			e2_fs_error_simple (_("Wrong password for %s"), localpath);
-			return NO;
-		}
+		if (_e2pcr_read_store (filebuffer + filebuffersize - sizeof (csize_t)) != 0)
+			goto bad_password;
 		workheader = filebuffer + NONCE_LENGTH;
+		recoverlen = filebuffersize - NONCE_LENGTH - sizeof (csize_t);
 #ifdef E2_NEWCRYPT
 	}
 #endif
@@ -2021,63 +2030,72 @@ othermode:
 	//interpret flags
 	if (iversion == 1)	//salsa20
 	{
+		//without validation, this is the only sign of a wrong password
+		if (flags & ~(csize_t) E2_CFLAGALL)
+			goto bad_password;
 		if (flags & E2_CFLAGVALIDATE)
 		{
 			//crc needs to be done on obscured data
 			crc = _e2pcr_getcrc32 (filebuffer + NONCE_LENGTH,
 								filebuffersize - NONCE_LENGTH - sizeof(csize_t));
-			printd (DEBUG, "calc crc for %d bytes = %x", filebuffersize - NONCE_LENGTH - sizeof(csize_t) , crc);
 			csize_t getcrc = _e2pcr_read_store (filebuffer + filebuffersize - sizeof (csize_t));
-			printd (DEBUG, "stored crc = %x", getcrc);
-//			if ((csize_t)crc != _e2pcr_read_store (filebuffer + filebuffersize - sizeof(csize_t)))
 			if ((guint32)getcrc != crc)
 			{
+bad_password:
 				printd (DEBUG, "bad password");
-				iversion = 0;	//try again with the other form of decryption
-				printd (DEBUG, "try again using old decryption mode");
-				//FIXME this will fail due to bad decyrpt of filebuffer
-				goto othermode; //FIXME need to get file again
-//				g_free (filebuffer);	//original is encrypted, no need to wipe
-//				e2_fs_error_simple (_("Wrong password for %s"), localpath);
-//				return NO;
+				_e2pcr_clear_buffer (filebuffer, filebuffersize);
+				g_free (filebuffer);
+				e2_fs_error_simple (_("Wrong password for %s"), localpath);
+				return NO;
 			}
 		}
 	}
 
 	csize_t originalFileLength;
 	const gchar *stored_name;
-	const struct stat *stored_sb;
+	struct stat stored_sb;
 
-	gint hlen = sizeof (csize_t);	//header data will always be long enough for flags, at least
+	//header data will always be long enough for flags, at least
+	//the rest depends on the file, which may be damaged, or from anywhere
+	gsize hlen = sizeof (csize_t);
 
 	if (flags & E2_CFLAGNAME)
 	{
+		gsize maxlen = MIN (recoverlen - hlen, NAME_MAX + 1);
 		stored_name = (const gchar *)(workheader + hlen);
+		if (memchr (stored_name, '\0', maxlen) == NULL)
+			goto bad_password;
 		if (iversion == 0)
 			hlen += NAME_MAX + 1;	//old version stored a FileInfo, which begins with this
 		else
 			hlen += strlen (stored_name) + 1;
+		//this must not lead to anywhere else
+		if (*stored_name == '\0' || strchr (stored_name, G_DIR_SEPARATOR) != NULL
+			|| !strcmp (stored_name, ".") || !strcmp (stored_name, ".."))
+				stored_name = NULL;
 	}
 	else
 		stored_name = NULL;
 
-	stored_sb = NULL;
+	gsize needed = (flags & E2_CFLAGINFO) ? sizeof (struct stat) :
+		(flags & E2_CFLAGSIZE) ? sizeof (csize_t) : 0;
+	if (hlen + needed > recoverlen)
+		goto bad_password;
 	if (flags & E2_CFLAGINFO)
 	{
-		stored_sb = (struct stat *)(workheader + hlen);
-		hlen += sizeof(struct stat);
-		originalFileLength = (csize_t)stored_sb->st_size;
+		memcpy (&stored_sb, workheader + hlen, sizeof (struct stat));	//it's not aligned
+		originalFileLength = (csize_t)stored_sb.st_size;
 	}
 	else	//don't need size as well as properties
 		if (flags & E2_CFLAGSIZE)
 	{
 		originalFileLength = _e2pcr_read_store (workheader + hlen);
-		hlen += sizeof (csize_t);
 	}
 	else
 	{
 		originalFileLength = filebuffersize - NONCE_LENGTH - hlen - sizeof (csize_t);
 	}
+	hlen += needed;
 	//originalFileLength and real header size are known now
 
 	//determine whether decrypted file name should change
@@ -2119,7 +2137,7 @@ othermode:
 		(options->de_props_stored	//user wants to use stored properties
 		 && (flags & E2_CFLAGINFO));//file header has stored props
 
-	guint skiplen = NONCE_LENGTH + hlen;
+	gsize skiplen = NONCE_LENGTH + hlen;	//<= filebuffersize - sizeof (csize_t)
 //	if (iversion == 1)	//salsa20
 //		memcpy (filebuffer + NONCE_LENGTH, workheader, hlen);	//put real data back
 	gpointer uncompressedbuffer;
@@ -2225,32 +2243,35 @@ othermode:
 			p = newpath;
 #endif
 		}
-		if (onwards && stored_sb != NULL &&
+		mode_t newmode = stored_sb.st_mode & ALLPERMS;
+		struct stat newsb;
+		//a problem here doesn't matter for the content, so it's only reported
 #ifdef E2_VFS
-			!e2_task_backend_chown (&ddata, stored_sb->st_uid, stored_sb->st_gid, FALSE))
+		if ((e2_fs_stat (&ddata, &newsb E2_ERR_NONE()) || newsb.st_uid != stored_sb.st_uid
+				|| newsb.st_gid != stored_sb.st_gid)
+			&& !e2_task_backend_chown (&ddata, stored_sb.st_uid, stored_sb.st_gid, FALSE))
 #else
-			!e2_task_backend_chown (p, stored_sb->st_uid, stored_sb->st_gid, FALSE))
+		if ((e2_fs_stat (p, &newsb) || newsb.st_uid != stored_sb.st_uid
+				|| newsb.st_gid != stored_sb.st_gid)
+			&& !e2_task_backend_chown (p, stored_sb.st_uid, stored_sb.st_gid, FALSE))
 #endif
-				onwards = FALSE;
-		if (onwards &&
+				newmode &= ~(S_ISUID | S_ISGID);	//these were for somebody else
 #ifdef E2_VFS
-			e2_fs_chmod (&ddata, stored_sb->st_mode & ALLPERMS E2_ERR_NONE()))
+		if (e2_fs_chmod (&ddata, newmode E2_ERR_PTR()))
+			e2_fs_error_local (_("Cannot change permissions of %s"), &ddata E2_ERR_MSGL());
 #else
-			e2_fs_chmod (p, stored_sb->st_mode & ALLPERMS E2_ERR_NONE()))
+		if (e2_fs_chmod (p, newmode E2_ERR_PTR()))
+			e2_fs_error_local (_("Cannot change permissions of %s"), (VPATH *) p E2_ERR_MSGL());
 #endif
-				onwards = FALSE;
-		if (onwards && stored_sb != NULL)
-		{
-			struct utimbuf tb;
-			tb.modtime = stored_sb->st_mtime;
-			tb.actime = stored_sb->st_atime;
+		E2_ERR_CLEAR
+		struct utimbuf tb;
+		tb.modtime = stored_sb.st_mtime;
+		tb.actime = stored_sb.st_atime;
 #ifdef E2_VFS
-			if (e2_fs_utime (&ddata, &tb E2_ERR_NONE()))
+		e2_fs_utime (&ddata, &tb E2_ERR_NONE());
 #else
-			if (e2_fs_utime (p, &tb E2_ERR_NONE()))
+		e2_fs_utime (p, &tb E2_ERR_NONE());
 #endif
-				onwards = FALSE;
-		}
 	}
 
 	_e2pcr_clear_buffer (filebuffer, filebuffersize);
