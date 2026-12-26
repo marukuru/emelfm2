@@ -77,7 +77,8 @@ static GtkWidget *make_terminal (GtkWidget *window, Result *result)
 static void test_quotes (void)
 {
     const gchar *names[] = { "/tmp/a b", "/tmp/a'b", "/tmp/a\"b", "/tmp/a\\b",
-        "/tmp/a\nb\n", "/tmp/*?[x]", "/tmp/-leading", "/tmp/Grüße 日本語", NULL };
+        "/tmp/a\nb\n", "/tmp/*?[x]", "/tmp/-leading", "/tmp/Grüße 日本語",
+        "/tmp/a\tb", "/tmp/'a\\\003\025\033[A\r\177b\0011", NULL };
     const gchar *shells[] = { "/bin/sh", "/bin/bash", "/bin/dash", "/usr/bin/zsh", "/usr/bin/fish", NULL };
     guint i, j;
     for (i = 0; shells[i]; i++)
@@ -86,6 +87,14 @@ static void test_quotes (void)
         for (j = 0; names[j]; j++)
         {
             gchar *quote = quote_path (names[j], shells[i]);
+            /* names with other control characters need escapes, which these don't have */
+            if (strchr (names[j], '\003') != NULL && i != 1 && i != 3 && i != 4)
+            {
+                g_assert_null (quote);
+                continue;
+            }
+            if (i == 1 || i > 2)
+                for (const gchar *p = quote; *p; p++) g_assert_false (g_ascii_iscntrl (*p));
             gchar *command = g_strconcat ("printf '%s' ", quote, NULL);
             gchar *argv[] = { (gchar *)shells[i], "-c", command, NULL };
             gchar *output = NULL;
@@ -250,8 +259,9 @@ static void test_interactive (void)
     gchar *cwd = g_get_current_dir ();
     g_assert_cmpstr (cwd, ==, original_cwd);
     g_free (cwd); g_free (original_cwd);
-    /* Interactive quoting must preserve newlines, and insert must not submit. */
-    const gchar *name = "/tmp/space '\" *? [x] 日本語\nend\n";
+    /* Interactive quoting must preserve newlines, and insert must not submit. Nor
+     * must control characters interrupt the command and submit another one. */
+    const gchar *name = "/tmp/space '\" *? [x] 日本語\nend\n\003\025touch injected\n";
     gchar *quoted = quote_path (name, "/bin/bash");
     e2_terminal_backend_send (terminal, "stty -echo; unset HISTFILE; bind 'set enable-bracketed-paste off'\n");
     for (guint i = 0; i < 100; i++) pump ();
@@ -266,6 +276,9 @@ static void test_interactive (void)
     g_assert_true (g_file_get_contents (resultfile, &content, NULL, NULL));
     g_assert_cmpstr (content, ==, name);
     g_free (content); g_free (quoted);
+    gchar *injected = g_build_filename (directory, "injected", NULL);
+    g_assert_false (g_file_test (injected, G_FILE_TEST_EXISTS));
+    g_free (injected);
     /* Real PTY job control: stop a foreground job, resume it, interrupt it. */
     e2_terminal_backend_send (terminal, "sleep 30\n");
     for (guint i = 0; i < 100; i++) pump ();

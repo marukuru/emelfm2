@@ -760,17 +760,31 @@ static gchar *quote_path (const gchar *path, const gchar *shell)
 {
     gchar *base = g_path_get_basename (shell);
     gboolean fish = !strcmp (base, "fish");
-    gboolean posix = !strcmp (base, "sh") || !strcmp (base, "bash") ||
-        !strcmp (base, "dash") || !strcmp (base, "zsh") ||
+    gboolean plain = !strcmp (base, "sh") || !strcmp (base, "dash");
+    gboolean ansi = !strcmp (base, "bash") || !strcmp (base, "zsh") ||
         !strcmp (base, "ksh") || !strcmp (base, "mksh");
     g_free (base);
-    if (!fish && !posix) return NULL;
-    if (!fish) return g_shell_quote (path);
-    GString *quoted = g_string_new ("'");
-    for (; *path; path++)
+    if (!fish && !plain && !ansi) return NULL;
+    /* Quotes don't stop the line discipline or the shell's line editor from acting
+     * on control characters. E.g. Ctrl+C discards the quoted text before it, and
+     * what follows would be a command. */
+    gboolean control = FALSE;
+    const gchar *p;
+    for (p = path; *p && !control; p++)
+        control = g_ascii_iscntrl (*p) && !(plain && (*p == '\n' || *p == '\t'));
+    if (control && plain) return NULL; /* no escapes in these shells */
+    if (!control && !fish) return g_shell_quote (path);
+    GString *quoted = g_string_new (fish ? "'" : "$'");
+    for (p = path; *p; p++)
     {
-        if (*path == '\\' || *path == '\'') g_string_append_c (quoted, '\\');
-        g_string_append_c (quoted, *path);
+        if (g_ascii_iscntrl (*p))
+        {
+            /* fish has escapes outside of quotes only */
+            g_string_append_printf (quoted, fish ? "'\\x%02x'" : "\\%03o", (guint)(guchar) *p);
+            continue;
+        }
+        if (*p == '\\' || *p == '\'') g_string_append_c (quoted, '\\');
+        g_string_append_c (quoted, *p);
     }
     g_string_append_c (quoted, '\'');
     return g_string_free (quoted, FALSE);
@@ -788,11 +802,12 @@ static gboolean insert_paths (gpointer from, E2_ActionRuntime *art)
     GString *text = g_string_new (" ");
     gchar *directory = F_FILENAME_TO_LOCALE (curr_view->dir);
     gboolean valid = TRUE;
+    gchar *quoted = NULL;
     for (member = selected; member != NULL; member = member->next)
     {
         FileInfo *info = member->data;
         gchar *path = g_build_filename (directory, info->filename, NULL);
-        gchar *quoted = quote_path (path, session->shell);
+        quoted = quote_path (path, session->shell);
         g_free (path);
         if (quoted == NULL) { valid = FALSE; break; }
         g_string_append (text, quoted);
@@ -805,6 +820,11 @@ static gboolean insert_paths (gpointer from, E2_ActionRuntime *art)
     {
         e2_terminal_backend_insert (session->terminal, text->str);
         gtk_widget_grab_focus (session->terminal);
+    }
+    else if ((quoted = quote_path ("/", session->shell)) != NULL)
+    {
+        g_free (quoted);
+        terminal_error (_("The name of a selected item contains control characters. Those can be inserted for bash, zsh, ksh, mksh and fish only."));
     }
     else terminal_error (_("Path insertion supports sh, bash, dash, zsh, ksh, mksh and fish. Select one in terminal preferences."));
     g_string_free (text, TRUE);

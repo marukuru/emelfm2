@@ -142,6 +142,8 @@ insertion. Other interactive executables may be started, but generated path
 insertion is disabled because their quoting rules are unknown. Selected paths
 are absolute (so leading hyphens do not become options) and shell-quoted, with
 no final Enter. Insert them at a shell prompt where arguments are expected.
+Control characters in names are inserted as escapes. As sh and dash have none,
+only line-breaks and tabs are possible there, and other names are refused.
 No emelFM2 macros, wildcard expansion or aliases are applied. Clipboard paste
 retains the backend's normal terminal paste behavior. The legacy backend and
 VTE versions before 0.68 lack the paste_text API; generated paths use direct
