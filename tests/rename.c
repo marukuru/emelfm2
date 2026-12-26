@@ -434,10 +434,10 @@ static void check_course (void)
 	set_options (directory, WILD | CONFIRM, "*.txt", "*.bak");
 	start ();
 	answer ("Rename");
-	CHECK (count_changed (directory) == 1);
+	WAIT_FOR (count_changed (directory) == 1);
 	CHECK (!gtk_widget_get_sensitive (get_button (MAIN, "Rename")));
 	answer ("Omit");
-	CHECK (count_changed (directory) == 1);
+	WAIT_FOR (count_changed (directory) == 1);
 	answer ("Cancel");
 	WAIT_FOR (is_idle ());
 	CHECK (count_changed (directory) == 1);
