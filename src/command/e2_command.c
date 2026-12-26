@@ -182,7 +182,7 @@ static gpointer _e2_command_wait_child (gpointer data)
 			if (WIFEXITED (status) || WIFSIGNALED (status))
 			{
 				rt->pid = -2;
-				rt->ex.command.exit = WIFEXITED (status) ? WEXITSTATUS (status) : WTERMSIG (status);
+				rt->ex.command.exit = WIFEXITED (status) ? WEXITSTATUS (status) : 128 + WTERMSIG (status);	//like a shell
 				rt->status = WIFEXITED (status) ? E2_TASK_COMPLETED : E2_TASK_INCOMPLETE;
 			}
 			else if (WIFSTOPPED (status)) rt->status = E2_TASK_PAUSED;

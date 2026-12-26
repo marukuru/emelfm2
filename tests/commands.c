@@ -83,7 +83,12 @@ static gboolean check_input (void)
 		case 3:
 		{
 			E2_TaskRuntime *rt = e2_task_find_last_running_child (FALSE);
-			if (rt != NULL && rt->ex.command.to_child == NULL && !sent)
+#ifdef E2_NEW_COMMAND
+			gboolean closed = rt != NULL && rt->ex.command.child_stdin_fd == -1;
+#else
+			gboolean closed = rt != NULL && rt->ex.command.to_child == NULL;
+#endif
+			if (closed && !sent)
 			{
 				gchar *command = g_strdup_printf ("%ld:more", rt->pid);
 				g_assert_cmpint (run (command), ==, 1);
@@ -193,8 +198,10 @@ static gboolean check_results (void)
 	g_free (command);
 	g_assert_true (shown ("returned '137'"));
 	g_assert_cmpint (run ("|e2-no-such-command"), ==, 127);
+#ifndef E2_NEW_COMMAND	//that doesn't start anything then
 	E2_TaskRuntime *rt = g_list_last (app.taskhistory)->data;
 	g_assert_cmpint (rt->ex.command.exit, ==, 127);
+#endif
 	return TRUE;
 }
 
