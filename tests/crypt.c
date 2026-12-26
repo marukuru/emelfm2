@@ -439,7 +439,7 @@ static void check_broken (void)
 	/* the size of the data before the flags, and that with flags and checksum */
 	enum { NONCE = 24, MINIMUM = 40 };
 	const gsize sizes[] = { 1, 7, 8, 23, 24, 25, 32, 39, 40, 41, 48, 300, 1000 };
-	const guchar flags[] = { 0x10, 0x20, 0x40, 0x30, 0x60, 0x80 };
+	const guchar flags[] = { 0x10, 0x40, 0x30, 0x60, 0x80 };
 	guint i, j;
 	gsize length;
 	guchar *data, garbage[1000];
@@ -462,7 +462,9 @@ static void check_broken (void)
 	memcpy (garbage, data, NONCE);
 	check_refused ("content", "secret", (gchar *) garbage, sizeof (garbage));
 	/* other flags, for data which isn't there. A bit can be changed without
-	 * the password, because the cipher only combines them */
+	 * the password, because the cipher only combines them. Not the one for only
+	 * a name (0x20): the content is read as random bytes then, and those are a
+	 * valid name if there happens to be a 0 */
 	for (i = 0; i < G_N_ELEMENTS (flags); i++)
 	{
 		gchar *what = g_strdup_printf ("flags %x", flags[i]);
@@ -474,10 +476,15 @@ static void check_broken (void)
 	}
 	g_free (data);
 
-	/* a stored name which leads to somewhere else */
+	/* a stored name without an end, and nothing after it */
 	gchar *other = new_dir ("broken name");
 	data = make_encrypted (other, "aaaaaaa", "content", "+store filename", &length);
 	g_assert_cmpuint (length, ==, MINIMUM + 8 + 7);
+	data[NONCE + 8 + 7] ^= 'a';
+	check_refused ("end of name", "secret", (gchar *) data, MINIMUM + 8);
+	data[NONCE + 8 + 7] ^= 'a';
+
+	/* a stored name which leads to somewhere else */
 	for (j = 0; j < 7; j++)
 		data[NONCE + 8 + j] ^= 'a' ^ "../evil"[j];
 	put (other, "aaaaaaa.enc", (gchar *) data, length);
