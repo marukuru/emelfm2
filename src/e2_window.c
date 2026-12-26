@@ -237,6 +237,7 @@ Expects BGL to be on/closed on arrival here
 static gboolean _e2_window_adjust_panes_ratio (GtkPaned *paned,
 	gdouble *ratio_last, const gchar *arg)
 {
+	//values always have a decimal point, a comma is the separator
 	gfloat res, ratio_new, ratio_log;
 	gchar *p1, *p2, *tail;
 	gboolean retval, adjust_output;
@@ -266,13 +267,9 @@ static gboolean _e2_window_adjust_panes_ratio (GtkPaned *paned,
 	else
 	{
 		g_strstrip (p1);
-#ifdef __USE_GNU
-		res = strtof (p1, &tail);
-#else
-		res = (gfloat) strtod (p1, &tail);
-#endif
+		res = (gfloat) g_ascii_strtod (p1, &tail);
 		if (*tail != '\0' //conversion error
-			|| res < -0.0001 || res > 1.0001) //range error
+			|| !(res >= -0.0001 && res <= 1.0001)) //range error, or not a number
 		{
 			retval = FALSE;
 			ratio_new = 0.0;	//warning prevention
@@ -292,13 +289,9 @@ static gboolean _e2_window_adjust_panes_ratio (GtkPaned *paned,
 		else
 		{
 			g_strstrip (p2);
-#ifdef __USE_GNU
-			res = strtof (p2, &tail);
-#else
-			res = (gfloat) strtod (p2, &tail);
-#endif
+			res = (gfloat) g_ascii_strtod (p2, &tail);
 			if (*tail != '\0' //conversion error
-			   || res < -0.0001 || res > 1.0001) //range error
+			   || !(res >= -0.0001 && res <= 1.0001)) //range error, or not a number
 			{
 				retval = FALSE;
 				ratio_log = 0.0;	//warning prevention
