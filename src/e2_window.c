@@ -515,11 +515,61 @@ static void _e2_window_map_pane_cb (GtkWidget *widget, gpointer state)
 	NEEDOPENBGL
 }
 /**
-@brief callback for signal emitted when output-pane size is allocated
-This is called when output content change varies the size of @a widget, and also
-when the output-paned divider is moved, either by the user (drag or action) or
-as a result of window resizing
+@brief callback for "size-allocate" signal on app.outbook
 @param widget UNUSED the resized widget, app.outbook
+@param alloc the allocation for @a widget
+@param user_data UNUSED data specified when callback was connected
+
+@return
+*/
+static void _e2_window_output_allocated_cb (GtkWidget *widget,
+	GtkAllocation *alloc, gpointer user_data)
+{
+	static gint prev_height = -1;
+	if (alloc->height != prev_height)
+	{
+		NEEDCLOSEBGL
+		if (prev_height > 1 && alloc->height > 1)
+		{	//not [un]hiding the pane
+			//adjust scroll-positions of all tabs, to make it seem that textview
+			//content remains stationary within the displayed window
+			//TODO other attached tabs at idle time
+			GList *node;
+			for (node = app.tabslist; node != NULL; node = node->next)
+			{
+				E2_OutputTabRuntime *tab = (E2_OutputTabRuntime *)node->data;
+				if (tab == curr_tab)
+					tab = &app.tab;	//that has the current data
+#ifdef E2_TABS_DETACH
+				if (!tab->detached)
+#endif
+				{
+					GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment (
+						GTK_SCROLLED_WINDOW (tab->scroll));
+					gdouble value = gtk_adjustment_get_value (vadj);
+#ifdef USE_GTK2_14
+					gdouble end = gtk_adjustment_get_upper (vadj)
+						- gtk_adjustment_get_page_size (vadj);
+#else
+					gdouble end = vadj->upper - vadj->page_size;
+#endif
+					//GTK has already moved the text if there wasn't enough
+					//below it to fill the bigger pane
+					if (alloc->height < prev_height || value < end)
+						gtk_adjustment_set_value (vadj,
+							value + prev_height - alloc->height);
+				}
+			}
+		}
+		prev_height = alloc->height;
+		NEEDOPENBGL
+	}
+}
+/**
+@brief callback for signal emitted when the size of the box with the file panes is allocated
+This is called when the output-paned divider is moved, either by the user (drag
+or action) or as a result of window resizing
+@param widget UNUSED the resized widget
 @param alloc the allocation for @a widget
 @param rt pointer to window data struct
 
@@ -533,32 +583,6 @@ static void _e2_window_panesbox_allocated_cb (GtkWidget *widget,
 	if (alloc->height != prev_height)
 	{
 		NEEDCLOSEBGL
-		if (prev_height > 1 && alloc->height > 1)
-		{	//not [un]hiding the pane
-			//adjust scroll-positions of all tabs, to make it seem that textview
-			//content remains stationary within the displayed window
-			GtkAdjustment *vadj;
-			vadj = gtk_scrolled_window_get_vadjustment
-				(GTK_SCROLLED_WINDOW (app.tab.scroll));
-			gdouble val = gtk_adjustment_get_value (vadj);
-			gtk_adjustment_set_value (vadj, val + prev_height - alloc->height);
-			//TODO other attached tabs at idle time
-			GList *node;
-			for (node = app.tabslist; node != NULL; node = node->next)
-			{
-				E2_OutputTabRuntime *tab = (E2_OutputTabRuntime *)node->data;
-				if (tab != curr_tab
-#ifdef E2_TABS_DETACH
-					&& !tab->detached
-#endif
-				)
-				{
-					vadj = gtk_scrolled_window_get_vadjustment (
-						GTK_SCROLLED_WINDOW (tab->scroll));
-					gtk_adjustment_set_value (vadj, val + prev_height - alloc->height);
-				}
-			}
-		}
 		prev_height = alloc->height;
 		rt->output_paned_ratio = _e2_window_get_pos (rt->output_paned);
 //		printd (DEBUG, "new output ratio: %f", rt->output_paned_ratio);
@@ -703,6 +727,17 @@ static void _e2_window_show_cb (GtkWidget *window, E2_WindowRuntime *rt)
 #else
 		app.main_window->window);
 #endif
+	//some widgets survive when the window is recreated, don't connect them again
+	GtkWidget *output = gtk_paned_get_child2 (GTK_PANED (rt->output_paned));
+	g_signal_handlers_disconnect_matched (app.main_window, G_SIGNAL_MATCH_FUNC,
+		0, 0, NULL, _e2_window_change_cb, NULL);
+	g_signal_handlers_disconnect_matched (output, G_SIGNAL_MATCH_FUNC,
+		0, 0, NULL, _e2_window_map_output_cb, NULL);
+	g_signal_handlers_disconnect_matched (app.outbook, G_SIGNAL_MATCH_FUNC,
+		0, 0, NULL, _e2_window_output_allocated_cb, NULL);
+	//ensure text in the output pane remains at the same place
+	g_signal_connect (G_OBJECT (app.outbook), "size-allocate",
+		G_CALLBACK (_e2_window_output_allocated_cb), NULL);
 	//notice future window-state changes
 	g_signal_connect (G_OBJECT (app.main_window), "window-state-event",
 		G_CALLBACK(_e2_window_change_cb), NULL);
@@ -757,13 +792,12 @@ static void _e2_window_show_cb (GtkWidget *window, E2_WindowRuntime *rt)
 			G_CALLBACK (_e2_window_map_pane_cb), GINT_TO_POINTER (FALSE));
 	//ensure inter-pane divider-position is logged when divider is moved
 	//("notify::position" signal doesn't work !)
-//	g_signal_connect (G_OBJECT (app.outbook), "size-allocate",
 	g_signal_connect (G_OBJECT (rt->panes_outer_box), "size-allocate",
 			G_CALLBACK (_e2_window_panesbox_allocated_cb), rt);
 	//ensure correct toggle button is displayed when pane divider is dragged
-	g_signal_connect (G_OBJECT (gtk_paned_get_child2 (GTK_PANED (rt->output_paned))), "map",
+	g_signal_connect (G_OBJECT (output), "map",
 			G_CALLBACK (_e2_window_map_output_cb), GINT_TO_POINTER (TRUE));
-	g_signal_connect (G_OBJECT (gtk_paned_get_child2 (GTK_PANED (rt->output_paned))), "unmap",
+	g_signal_connect (G_OBJECT (output), "unmap",
 			G_CALLBACK (_e2_window_map_output_cb), GINT_TO_POINTER (FALSE));
 
 	gtk_notebook_set_current_page (GTK_NOTEBOOK (app.outbook), 0);
