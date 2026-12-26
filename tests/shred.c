@@ -131,27 +131,29 @@ static void shred (void)
 	check_lock ();
 }
 
-/* Another name of a file shows what has been done with its content */
+/* Another name of a file shows what has been done with its content. That's
+ * replaced by the ones of programs, so the text must be one which they don't
+ * contain. */
 static void check_files (void)
 {
 	current = "files";
-	run ("cd one; : > empty; echo secret > 'small %s'; for i in $(seq 100000); do echo secret; done > large; "
-		"echo secret > read-only; for i in empty 'small %s' large read-only; do ln \"$i\" ../two; done; "
+	run ("cd one; : > empty; echo e2-hidden-text > 'small %s'; for i in $(seq 100000); do echo e2-hidden-text; done > large; "
+		"echo e2-hidden-text > read-only; for i in empty 'small %s' large read-only; do ln \"$i\" ../two; done; "
 		"stat -c %s large > ../size; chmod 444 read-only");
 	shred ();
-	run ("test -z \"$(ls -A one)\"; cd two; ls | wc -l | grep -qx 5; if grep -l secret *; then exit 1; fi; "
+	run ("test -z \"$(ls -A one)\"; cd two; ls | wc -l | grep -qx 5; if grep -l e2-hidden-text *; then exit 1; fi; "
 		"test ! -s empty; test $(stat -c %s large) -ge $(cat ../size); test -s read-only; rm -f *; echo > start");
 }
 
 static void check_directories (void)
 {
 	current = "directories";
-	run ("cd one; mkdir -p a/b/c 'a/%d' closed; echo secret > a/b/c/1; echo secret > 'a/%d/2'; echo secret > closed/3; "
+	run ("cd one; mkdir -p a/b/c 'a/%d' closed; echo e2-hidden-text > a/b/c/1; echo e2-hidden-text > 'a/%d/2'; echo e2-hidden-text > closed/3; "
 		"ln a/b/c/1 a/%d/2 closed/3 ../two; mkfifo a/fifo; chmod 555 closed; "
 		"echo kept > ../two/target; chmod 640 ../two/target; touch -d @1000000 ../two/target; mkdir ../two/dir; "
 		"echo kept > ../two/dir/file; ln -s $E2_SHRED_TEST/two/target $E2_SHRED_TEST/two/dir a/b; ln -s ../two/target .; ln -s nothing broken");
 	shred ();
-	run ("test -z \"$(ls -A one)\"; cd two; if grep -l secret 1 2 3; then exit 1; fi; grep -q kept target; grep -q kept dir/file; "
+	run ("test -z \"$(ls -A one)\"; cd two; if grep -l e2-hidden-text 1 2 3; then exit 1; fi; grep -q kept target; grep -q kept dir/file; "
 		"stat -c '%a %Y' target | grep -qx '640 1000000'; rm -rf 1 2 3 target dir");
 }
 
@@ -160,13 +162,13 @@ static void check_failure (void)
 {
 	current = "failure";
 	GPid pid;
-	run ("cd one; mkdir -p a/b; cp \"$(command -v sleep)\" a/b/program; echo secret > a/b/1; echo secret > a/z; ln a/b/1 a/z ../two");
+	run ("cd one; mkdir -p a/b; cp \"$(command -v sleep)\" a/b/program; echo e2-hidden-text > a/b/1; echo e2-hidden-text > a/z; ln a/b/1 a/z ../two");
 	gchar *program = g_build_filename (g_getenv ("E2_SHRED_TEST"), "one", "a", "b", "program", NULL);
 	gchar *arguments[] = {program, "60", NULL};
 	CHECK (g_spawn_async (NULL, arguments, NULL, G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, NULL));
 	shred ();
 	run ("cmp one/a/b/program \"$(command -v sleep)\"; test \"$(find one | sort | tr '\\n' ' ')\" = 'one one/a one/a/b one/a/b/program '; "
-		"cd two; if grep -l secret 1 z; then exit 1; fi; rm 1 z");
+		"cd two; if grep -l e2-hidden-text 1 z; then exit 1; fi; rm 1 z");
 	kill (pid, SIGKILL);
 	waitpid (pid, NULL, 0);
 	shred ();
