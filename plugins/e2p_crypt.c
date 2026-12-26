@@ -3771,6 +3771,7 @@ static DialogButtons _e2pcr_crypt_dialog_run (E2P_CryptOpts *options)
 		g_free (target);
 	}
 	e2_widget_add_mid_label (dialog_vbox, label_text->str, 0, TRUE, E2_PADDING); //L, R padding
+	g_string_free (label_text, TRUE);
 	GtkWidget *hbox = e2_widget_add_box (dialog_vbox, FALSE, 0, FALSE, TRUE, 0);
 	crt.mode_btn = e2_button_add_radio (hbox, _("_encrypt"), NULL,
 		!options->decryptmode, FALSE, 0, NULL, NULL);	//set callback later, after widgets created
