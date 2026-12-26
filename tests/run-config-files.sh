@@ -160,5 +160,6 @@ general||false||
 \t|F11|false|file.view|
 >
 ''')
+run('aliases', current)
 print('config file checks passed')
 PY

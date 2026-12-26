@@ -69,15 +69,8 @@ static E2_Alias *_e2_alias_get (gchar *match, gchar *replace, regex_t preg,
 	alias->stop = stop;
 
 	//test if the replace string has a back reference
-	alias->has_back_reference = FALSE;
-	gchar *test = NULL;
-	if ((test = strchr (replace, '\\')) != NULL)	//if always ascii \, don't need g_utf8_strchr()
-	{
-		if (
-		//	test[1] == '0' ||
-		test[1] == '1' || test[1] == '2')
-			alias->has_back_reference = TRUE;
-	}
+	alias->has_back_reference = strstr (replace, "\\1") != NULL
+		|| strstr (replace, "\\2") != NULL;
 	return alias;
 }
 /**
@@ -94,7 +87,6 @@ static gboolean _e2_alias_match (E2_Alias *alias, gchar *str, gchar **replaced)
 	regmatch_t pmatch;
 	//CHECKME does this support utf ?
 	gint ret = regexec (&alias->preg, str, 1, &pmatch, 0);
-	gchar *tmp = NULL, *tmp2 = NULL;
 	if (ret == REG_NOMATCH)
 		return FALSE;
 
@@ -110,42 +102,26 @@ static gboolean _e2_alias_match (E2_Alias *alias, gchar *str, gchar **replaced)
 		//so we have a match, replace it
 		if (alias->has_back_reference)
 		{
-			tmp = g_strdup (alias->replace);
-//			printd (DEBUG, "match alias ended at offset %d", pmatch.rm_eo);
-			//carve off the end of the source string
-			if (pmatch.rm_eo > 0)
+			//references in the entered command are not for us, so do this in one pass
+			GString *expanded = g_string_new (NULL);
+			const gchar *p;
+			for (p = alias->replace; *p != '\0'; p++)
 			{
-				gchar *real_start = str + pmatch.rm_eo;
-//				if (*real_start != '\0')
-//					real_start--;	//backup so we grab the (last) separator too
-				tmp2 = e2_utils_str_replace (tmp, "\\2", real_start);
+				if (p[0] == '\\' && p[1] == '1')
+				{
+					g_string_append_len (expanded, str + pmatch.rm_so,
+						pmatch.rm_eo - pmatch.rm_so);
+					p++;
+				}
+				else if (p[0] == '\\' && p[1] == '2')
+				{
+					g_string_append (expanded, str + pmatch.rm_eo);
+					p++;
+				}
+				else
+					g_string_append_c (expanded, *p);
 			}
-			else
-				tmp2 = e2_utils_str_replace (tmp, "\\2", "");
-
-			g_free (tmp);
-			tmp = tmp2;
-
-/*			//carve off any prior part of the source string
-			//(can never happen while ^ at start)
-			if (pmatch.rm_so > 0)
-			{
-				gchar *match = g_strndup (str, pmatch.rm_so);
-				tmp2 = e2_utils_str_replace (tmp, "\\0", match);
-				g_free (match);
-			}
-			else
-				tmp2 = e2_utils_str_replace (tmp, "\\0", "");
-
-			g_free (tmp);
-			tmp = tmp2;
-*/
-			//build the replacement string with the alias in place
-			gchar *match = g_strndup (str + pmatch.rm_so, pmatch.rm_eo - pmatch.rm_so);
-			*replaced = e2_utils_str_replace (tmp, "\\1", match);
-
-			g_free (tmp);
-			g_free (match);
+			*replaced = g_string_free (expanded, FALSE);
 		}
 		else	//no back-ref
 		{
@@ -211,11 +187,18 @@ static void _e2_alias_add_all (E2_AliasRuntime *rt, GtkTreeIter *iter)
 			if (!regcomp (&preg, match, REG_EXTENDED))
 			{
 				E2_Alias *alias = _e2_alias_get (match, replace, preg, stop);
-				rt->aliases = g_list_append (rt->aliases, alias);
+				if (alias != NULL)
+				{
+					rt->aliases = g_list_append (rt->aliases, alias);
+					continue; //the strings are used by the alias
+				}
+				regfree (&preg);
 			}
 			else
 				printd (WARN, "error compiling regexp pattern '%s'", match);
 		}
+		g_free (match);
+		g_free (replace);
 	} while (gtk_tree_model_iter_next (rt->set->ex.tree.model, iter));
 }
 
@@ -243,27 +226,23 @@ gchar *e2_alias_apply (gchar *str, E2_AliasRuntime *rt)
 	}
 	printd (DEBUG, "find an alias for %s", str);
 //	gint cmdlen = strlen (str);
-	gchar *ret = NULL;  //no-match signal
-
 	GList *member;
 	for (member = rt->aliases; member != NULL; member = member->next)
 	{
 		E2_Alias *alias = (E2_Alias *)member->data;
-		if (_e2_alias_match (alias, str, &ret))   //cmdlen, &ret))
+		gchar *replaced;
+		//any former replacement is the target for the following aliases
+		if (_e2_alias_match (alias, strcpy, &replaced))
 		{
 			g_free (strcpy);
-			strcpy = ret;
+			strcpy = replaced;
 			if (alias->stop)
 				break;
 			else
 				printd (DEBUG, "not stopping - search for another matched alias");
 		}
 	}
-
-	if (ret == NULL)
-		return strcpy;
-	else
-		return ret;
+	return strcpy;
 }
 /**
 @brief refresh alias data

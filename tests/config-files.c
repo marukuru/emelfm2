@@ -299,6 +299,42 @@ static void set_rows (gchar *option, const gchar **lines)
 	g_strfreev (copy);
 }
 
+static void check_alias (const gchar *command, const gchar *expected)
+{
+	gchar *copy = g_strdup (command), *result = e2_alias_apply (copy, &app.aliases);
+	g_assert_cmpstr (result, ==, expected);
+	g_free (result);
+	g_free (copy);
+}
+
+/* Replacing of commands by aliases */
+static void check_alias_use (void)
+{
+	const gchar *aliases[] = {"command-aliases=<",
+		"one|false|two \\2", "two|false|three -x \\2", "three|true|four \\1\\2", "four|true|never",
+		"tab|true|a\\tb \\2", "twice|true|\\2 and \\2", "plain|true|simple", "bad(|true|never",
+		"|true|never", "end|true|last", ">", NULL};
+	set_rows ("command-aliases", aliases);
+	e2_alias_sync (&app.aliases);
+	/* the result is the target for the next aliases, unless there's a stop */
+	check_alias ("one arg", "four three -x arg");
+	check_alias ("three arg", "four three arg");
+	/* references in the command are kept */
+	check_alias ("two sed 's/\\(a\\)/\\1\\2/'", "four three -x sed 's/\\(a\\)/\\1\\2/'");
+	/* another escape before the reference */
+	check_alias ("tab arg", "a\\tb arg");
+	check_alias ("twice x", "x and x");
+	check_alias ("plain  x y", "simple x y");
+	check_alias ("plainer x", "plainer x");
+	check_alias ("end", "last");
+	check_alias ("oneself", "oneself");
+	check_alias ("", "");
+	const gchar *none[] = {"command-aliases=<", ">", NULL};
+	set_rows ("command-aliases", none);
+	e2_alias_sync (&app.aliases);
+	check_alias ("one arg", "one arg");
+}
+
 static void set_mine (void)
 {
 	const gchar *bookmarks[] = {"bookmarks=<", "mine|||/mine", ">", NULL};
@@ -969,7 +1005,7 @@ static gboolean tick (gpointer data)
 		{"menus", check_menus},
 		{"renewal", check_renewal},
 		{"full", check_full},
-		{"edits", check_edits},
+		{"edits", check_edits}, {"aliases", check_alias_use},
 		{"rows", check_rows},
 		{"texts", check_texts},
 		{"keys", check_keys}};
