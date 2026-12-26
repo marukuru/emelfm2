@@ -445,6 +445,8 @@ static void check_course (void)
 	current = "stop";
 	start ();
 	answer ("Rename");
+	/* the former question might still be there */
+	WAIT_FOR (count_changed (directory) == 2);
 	WAIT_FOR (find_dialog (QUESTION) != NULL);
 	gtk_button_clicked (GTK_BUTTON (get_button (MAIN, "Stop")));
 	WAIT_FOR (is_idle ());
