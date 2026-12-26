@@ -38,7 +38,8 @@ gpointer e2_fs_dir_foreach (VPATH *path, E2_FsReadWatch monitor,
 {
 	gboolean (*filter) (VPATH *, const gchar *, GList **, gpointer) = filterfunc;
 	GDir *dir = g_dir_open (path, 0, NULL);
-	g_assert_nonnull (dir);
+	if (dir == NULL)
+		return GINT_TO_POINTER (1);
 	GList *matches = NULL;
 	const gchar *name;
 	while ((name = g_dir_read_name (dir)) != NULL)
@@ -50,10 +51,28 @@ gpointer e2_fs_dir_foreach (VPATH *path, E2_FsReadWatch monitor,
 	return matches;
 }
 
+/* After an expansion the UI must be locked once, as before. */
+static gpointer other_thread (gpointer unused)
+{
+	if (pthread_mutex_trylock (&display_mutex) != 0)
+		return NULL;
+	pthread_mutex_unlock (&display_mutex);
+	return GINT_TO_POINTER (1);
+}
+
+static void check_lock (void)
+{
+	g_assert_null (g_thread_join (g_thread_new ("locked", other_thread, NULL)));
+	pthread_mutex_unlock (&display_mutex);
+	g_assert_nonnull (g_thread_join (g_thread_new ("open", other_thread, NULL)));
+	pthread_mutex_lock (&display_mutex);
+}
+
 static gchar **parse (const gchar *command)
 {
 	gchar *raw = g_strdup (command);
 	gchar *expanded = e2_utils_replace_wildcards (raw);
+	check_lock ();
 	gchar **argv = NULL;
 	GError *error = NULL;
 	g_assert_true (g_shell_parse_argv (expanded, NULL, &argv, &error));
@@ -143,6 +162,88 @@ static void test_literals (void)
 	g_strfreev (argv);
 }
 
+/* Compare the arguments after the command's name. */
+static void check_arguments (const gchar *command, ...)
+{
+	gchar **argv = parse (command);
+	va_list expected;
+	va_start (expected, command);
+	guint i = 1;
+	const gchar *text;
+	while ((text = va_arg (expected, const gchar *)) != NULL)
+	{
+		g_assert_nonnull (argv[i]);
+		gboolean relative = (*text == '~');	//with the path of the directory
+		gchar *full = (relative) ? g_strconcat (view.dir, text + 1, NULL) : g_strdup (text);
+		g_assert_cmpstr (argv[i++], ==, full);
+		g_free (full);
+	}
+	va_end (expected);
+	g_assert_null (argv[i]);
+	g_strfreev (argv);
+}
+
+static void test_paths (void)
+{
+	const gchar *dirs[] = { "tree", "tree/a", "tree/b", "tree/b/one",
+		"tree/b/one/two", "tree/my dir", "tree/st*r", "tree/star", "tree/.hid" };
+	const gchar *files[] = { "tree/b/one/two/deep.txt", "tree/my dir/x1.txt",
+		"tree/my dir/x2.txt", "tree/my dir/it's.txt", "tree/my dir/.x3.txt",
+		"tree/st*r/y.txt", "tree/star/y.txt", "tree/afile", "tree/c10", "tree/c2",
+		"tree/.hid/z.txt" };
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS (dirs); i++)
+	{
+		gchar *path = g_strconcat (view.dir, dirs[i], NULL);
+		g_assert_cmpint (g_mkdir (path, 0700), ==, 0);
+		g_free (path);
+	}
+	for (i = 0; i < G_N_ELEMENTS (files); i++)
+	{
+		gchar *path = g_strconcat (view.dir, files[i], NULL);
+		g_assert_true (g_file_set_contents (path, "", 0, NULL));
+		g_free (path);
+	}
+	/* everything after a wildcard remains part of the path */
+	check_arguments ("capture tree/*/one/two/deep.txt", "~tree/b/one/two/deep.txt", NULL);
+	check_arguments ("capture tree/*/one/*/deep.txt", "~tree/b/one/two/deep.txt", NULL);
+	check_arguments ("capture tr*/b/o?e/two/d*", "~tree/b/one/two/deep.txt", NULL);
+	check_arguments ("capture tree/*/one/none/deep.txt", "tree/*/one/none/deep.txt", NULL);
+	check_arguments ("capture tree/*/none*", "tree/*/none*", NULL);
+	/* parts of a name may be quoted or escaped */
+	check_arguments ("capture tree/my\\ dir/x*.txt", "tree/my dir/x1.txt", "tree/my dir/x2.txt", NULL);
+	check_arguments ("capture 'tree/my dir'/x*.txt", "tree/my dir/x1.txt", "tree/my dir/x2.txt", NULL);
+	check_arguments ("capture tree/\"my dir\"/*\"'\"*", "tree/my dir/it's.txt", NULL);
+	check_arguments ("capture tree/\"my dir\"/n*", "tree/my dir/n*", NULL);
+	check_arguments ("capture tree/st\\*r/?.txt", "tree/st*r/y.txt", NULL);
+	check_arguments ("capture tree/st'*'?", "tree/st*r", NULL);
+	/* the order doesn't depend on the filesystem */
+	check_arguments ("capture tree/c*", "tree/c10", "tree/c2", NULL);
+	/* only directories */
+	check_arguments ("capture tree/a*/", "tree/a/", NULL);
+	check_arguments ("capture tree/s*/", "tree/st*r/", "tree/star/", NULL);
+	/* hidden items must be asked for */
+	check_arguments ("capture tree/*d", "tree/*d", NULL);
+	check_arguments ("capture tree/.h*", "tree/.hid", NULL);
+	check_arguments ("capture tree/*/z.txt", "tree/*/z.txt", NULL);
+	/* missing directory */
+	check_arguments ("capture nothing/*", "nothing/*", NULL);
+	check_arguments ("capture /et? /", "/etc", "/", NULL);
+
+	for (i = G_N_ELEMENTS (files); i-- > 0;)
+	{
+		gchar *path = g_strconcat (view.dir, files[i], NULL);
+		g_assert_cmpint (g_remove (path), ==, 0);
+		g_free (path);
+	}
+	for (i = G_N_ELEMENTS (dirs); i-- > 0;)
+	{
+		gchar *path = g_strconcat (view.dir, dirs[i], NULL);
+		g_assert_cmpint (g_rmdir (path), ==, 0);
+		g_free (path);
+	}
+}
+
 static void test_tokenization (void)
 {
 	gchar **argv = parse ("capture \"don't expand *.png\" two\\ words\t*.png\n'last'");
@@ -212,6 +313,7 @@ int main (int argc, char **argv)
 	g_test_add_func ("/command/wildcards/filenames", test_names);
 	g_test_add_func ("/command/wildcards/directories", test_directory);
 	g_test_add_func ("/command/wildcards/literals", test_literals);
+	g_test_add_func ("/command/wildcards/paths", test_paths);
 	g_test_add_func ("/command/wildcards/tokenization", test_tokenization);
 	g_test_add_func ("/command/wildcards/execution", test_execution);
 	pthread_mutex_lock (&display_mutex);

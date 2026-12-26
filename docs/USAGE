@@ -758,6 +758,8 @@ Any '~' that is at the start of a command or command-argument, and is followed b
 
 Any un-escaped '*' or '?' in a command argument will be assumed to be part of a wildcard filename, and the argument in question will be expanded into a series of matching filenames (if any)
 
+As in a shell, names which begin with '.' are matched only if the pattern also begins with '.'. For example, 'rm *' leaves hidden files alone. If there are wildcards in the directories of a path, the first directory (in alphabetic order) which has any matching item is used. Matched filenames are sorted, and a trailing "/" restricts the matches to directories.
+
 Matched filenames are quoted before command parsing, so spaces, quotes, backslashes and other special characters in a filename remain part of a single argument. For example, 'rm -- *.png' removes matching PNG files even when their names contain these characters. Quoted or escaped wildcards, such as "*.png" or \*.png, are literal. An unmatched pattern is kept as an argument.
 
 COMMUNICATION WITH CHILD PROCESSES

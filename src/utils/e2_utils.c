@@ -35,13 +35,10 @@ along with emelFM2; see the file GPL. If not, see http://www.gnu.org/licenses.
 
 typedef struct _E2_WildData
 {
-	gchar **path_elements;	//array of strings, from g_strsplit of utf8 path
-	gchar **path_matches;	//array of localised strings, with matching path segments, if any
-	guint curr_depth;		//count of element currently being matched
-	guint last_depth;		//count of the last path element
-	guint first_wild_depth;	//first element that has wildcard char(s)
-	guint last_wild_depth;	//last element to be matched (maybe 1 more than last depth)
-	struct stat *statptr;	//access to statbuf for shared use
+	GPtrArray *names;	//utf-8 names of the path elements, without quoting
+	GPtrArray *patterns;	//corresponding patterns, or NULL's if there's no wildcard
+	GString *expanded;	//quoted paths which were found
+	gboolean dirs;		//TRUE to find directories only
 } E2_WildData;
 
 typedef struct _E2_BtnEvent
@@ -2594,563 +2591,312 @@ void e2_utils_update_gtk_settings (void)
 }
 
 /**
-@brief helper function to find matches for last or only path segment
-Arrives here with BGL off
-Note: to eliminate BGL-racing, no UI-change from here
-@param parent absolute path of dir being processed, localised string with trailer
-@param itemname name of discovered item, localised string
-@param found pointer to store for list of data items for @a parent
-@param pair pointer to struct with parameters for use here
+@brief append the collected element of a path to the arrays of @a wdata
+@param wdata pointer to data for the search
+@param name the name without quoting
+@param pattern the name as a pattern, in which "\" precedes each literal wildcard
+@param wild TRUE if there's any wildcard in the pattern
 
-@return TRUE to signal the read has not been aborted
+@return
 */
-static gboolean _e2_utils_drcb_match_wild_last (VPATH *parent,
-	const gchar *itemname, GList **found, E2_Duo *pair)
+static void _e2_utils_add_wild_element (E2_WildData *wdata, GString *name,
+	GString *pattern, gboolean wild)
 {
-	if (strcmp (itemname, ".."))
-	{
-		GPatternSpec *pattern = (GPatternSpec *)pair->b;
-		gchar *utfname = F_FILENAME_FROM_LOCALE (itemname);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-		gboolean matched = g_pattern_match_string (pattern, utfname);
-#pragma GCC diagnostic pop
-		if (matched)
-		{
-			gboolean all = GPOINTER_TO_INT (pair->a);
-			if (all)
-			{
-				*found = g_list_append (*found, g_strdup (utfname));
-			}
-			else
-			{
-				gchar *freeme = e2_utils_strcat (VPSTR (parent), itemname);
-#ifdef E2_VFS
-				VPATH ddata = { freeme, parent->spacedata };
-				if (e2_fs_is_dir3 (&ddata E2_ERR_NONE()))
-#else
-				if (e2_fs_is_dir3 (freeme E2_ERR_NONE()))
-#endif
-				{
-					*found = g_list_append (*found, g_strdup (utfname));
-				}
-				g_free (freeme);
-			}
-		}
-		F_FREE (utfname, itemname);
-	}
-	return TRUE;
+	g_ptr_array_add (wdata->names, g_strdup (name->str));
+	g_ptr_array_add (wdata->patterns, (wild) ? g_strdup (pattern->str) : NULL);
+	g_string_truncate (name, 0);
+	g_string_truncate (pattern, 0);
 }
 /**
-@brief find matches for last or only path segment of @a arg, if that contains * and/or ?
-Searching is in $PATH directories
-@a arg may include an absolute or relative path.
-Relative path is assumed relative to curr_view->dir
-If @a arg does include any path, that is expected to be all non-wild.
-"." and ".." items are excluded
-Expects BGL to be on/closed on arrival here
-@param arg path or itemname which may have wildcard(s) in its only or last segment, utf-8 string
-@param all TRUE to match any type of item, FALSE to match dirs only
+@brief split a segment of a commandline into the elements of a path
 
-@return list of utf8 names which match, or 0x1 if if no match was found,
-or NULL if there is no wildcard in @a arg or an error occurred.
-Names in the returned list are not quoted or escaped. Quote the complete
-pathname when inserting a match into command text.
+Quotes and escapes are interpreted like g_shell_parse_argv() does it, so that
+quoted or escaped wildcard characters are ordinary ones.
+@param string utf-8 string, a whitespace-separated segment of a commandline
+@param wdata pointer to data, whose arrays are filled here
+
+@return TRUE if there's any wildcard
 */
-static GList *_e2_utils_match_wild_last (gchar *arg, gboolean all)
+static gboolean _e2_utils_split_wild_segment (const gchar *string, E2_WildData *wdata)
 {
-	gboolean freepath, freename;
-//	E2_FSType dirtype;
-	gchar *name, *path, *localpath, *freeme;
-#ifdef E2_VFSTMP
-	//FIXME relevant path is ?
-//	dirtype = ?;
-#else
-	path = g_path_get_dirname (arg);
-//	dirtype = FS_LOCAL;	//FIXME
-#endif
-	if (!strcmp (path, ".") && strchr (arg, G_DIR_SEPARATOR) == NULL)
-	{	//no path in arg
-		g_free (path);
-		if (strchr (arg, '*') == NULL && strchr (arg, '?') == NULL)
-			return NULL;
-		if (g_str_has_prefix (arg, "$"))	//some shell or language variables can be ignored
-			return GINT_TO_POINTER (1);
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-		path = curr_view->dir;
-#endif
-		name = arg;
-		freepath = freename = FALSE;
-	}
-	else
-	{	//path was found
-		name = g_path_get_basename (arg);
-		if (!strcmp (name, ".")
-			|| (strchr (name, '*') == NULL && strchr (name, '?') == NULL))
-		{
-			g_free (path);
-			g_free (name);
-			return NULL;
-		}
-		//ensure trailing separator
-		freeme = path;
-		path = g_strconcat (path, G_DIR_SEPARATOR_S, NULL);
-		g_free (freeme);
-		if (!g_path_is_absolute (path))
-		{
-			freeme = path;
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-			path = e2_utils_dircat (curr_view, path, FALSE);
-#endif
-			g_free (freeme);
-		}
-		freepath = freename = TRUE;
-	}
-
-	OPENBGL	//needed for dirforeach
-	localpath = F_FILENAME_TO_LOCALE (path);
-	GPatternSpec *pattern = g_pattern_spec_new (name);
-	E2_Duo pair = { GINT_TO_POINTER (all), pattern };
-
-#ifdef E2_VFS
-#ifdef E2_VFSTMP
-	FIXME placedata
-#endif
-	VPATH ddata = { localpath, NULL };
-	GList *matches = (GList *)e2_fs_dir_foreach (&ddata,
-#else
-	GList *matches = (GList *)e2_fs_dir_foreach (localpath,
-#endif
-		E2_DIRWATCH_NO,	//$PATH is local places only
-		_e2_utils_drcb_match_wild_last, &pair, NULL E2_ERR_NONE());
-	//conform results to API
-	if (E2DREAD_FAILED (matches))
-		matches = NULL;
-	else if (matches == NULL)
-		matches = (GList *) 1;
-
-	g_pattern_spec_free (pattern);
-	if (freepath)
-		g_free (path);
-	F_FREE (localpath, path);
-	if (freename)
-		g_free (name);
-	CLOSEBGL
-	return matches;
-}
-
-/**
-@brief helper function to match path which has wildcard(s) in its element(s)
-Arrives with BGL open/off
-Note: to eliminate BGL-racing, no UI-change from here
-Reentrant use of _e2_utils_match_wild_path() assmumes BGL is still off here
-@param parent UNUSED absolute path of dir being processed, localised string with or without trailer
-@param itemname name of discovered item, localised string
-@param found pointer to store for list of data items for @a parent
-@param pattern the matcher for desired items
-
-@return TRUE to signal the read has not been aborted
-*/
-static gboolean _e2_utils_drcb_match_wild_path (VPATH *parent,
-	const gchar *itemname, GList **found, GPatternSpec *pattern)
-{
-	if (strcmp (itemname, ".."))	//"." entries are filtered at source
+	gboolean anywild = FALSE, wild = FALSE;
+	gchar quote = '\0';
+	GString *name = g_string_new (NULL);
+	GString *pattern = g_string_new (NULL);
+	const gchar *p;
+	for (p = string; *p != '\0'; p++)
 	{
-		gchar *utfname = F_FILENAME_FROM_LOCALE (itemname);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-		gboolean matched = g_pattern_match_string (pattern, utfname);
-#pragma GCC diagnostic pop
-		if (matched)
-			*found = g_list_append (*found, g_strdup (itemname));
+		gchar c = *p;
+		gboolean literal = (quote != '\0');
+		if (literal && c == quote)
+		{
+			quote = '\0';
+			continue;
+		}
+		if (!literal && (c == '\'' || c == '"'))
+		{
+			quote = c;
+			continue;
+		}
+		if (c == '\\' && quote != '\'' && p[1] != '\0'
+			&& (!literal || strchr ("$`\"\\\n", p[1]) != NULL))
+		{
+			c = *++p;
+			if (c == '\n')	//continued line
+				continue;
+			literal = TRUE;
+		}
 
-		F_FREE (utfname, itemname);
+		if (c == G_DIR_SEPARATOR)
+		{
+			_e2_utils_add_wild_element (wdata, name, pattern, wild);
+			wild = FALSE;
+			continue;
+		}
+		if ((c == '*' || c == '?') && !literal)
+			anywild = wild = TRUE;
+		else if (c == '*' || c == '?' || c == '\\')
+			g_string_append_c (pattern, '\\');
+		g_string_append_c (pattern, c);
+		g_string_append_c (name, c);
 	}
-	return TRUE;
+	_e2_utils_add_wild_element (wdata, name, pattern, wild);
+	g_string_free (name, TRUE);
+	g_string_free (pattern, TRUE);
+	return anywild;
 }
 /**
-@brief recursively find a path that is a descendant of @a parent and otherwise matches wildcard data in @a wdata
-This scans @a parent depth-first, until either a complete match is found, or
-no match is possible, in which case it backs up a level and tries the next
-match at that level, and so on.
-Matching path segments are stored in @a wdata
-Expects BGL to be closed on arrival here
-@param parent absolute path, no wildcard char(s) or redundant separators or trailer, localised string
-@param wdata pointer to struct with parameters for use here
+@brief skip a character of a string which should be, but may not be, valid utf-8
+@param string pointer into the string, not at its end
 
-@return TRUE if a matching path was found
+@return pointer to the next character
 */
-static gboolean _e2_utils_match_wild_path (gchar *parent, E2_WildData *wdata)
+static const gchar *_e2_utils_next_char (const gchar *string)
 {
-	gboolean retval;
-	guint i, here;
-	gchar *format;
-	GString *checker;
-	GPatternSpec *pattern;
-	GList *matches, *member;
-#ifdef E2_VFS
-	VPATH ddata;
-#ifdef E2_VFSTMP
-	FIXME valid spacedata for parent
-#endif
-	ddata.spacedata = NULL;
-#endif
-	OPENBGL	//needed for dirforeach
+	do
+		string++;
+	while ((*string & 0xC0) == 0x80);
+	return string;
+}
+/**
+@brief check whether @a name matches @a pattern
+@param pattern string with wildcards "*" and "?", others are preceded by "\"
+@param name utf-8 string
 
-	here = wdata->curr_depth;
-	checker = g_string_sized_new (256);
-	checker = g_string_append (checker, parent);
-	pattern = g_pattern_spec_new (wdata->path_elements[here]);
-#ifdef E2_VFS
-	ddata.path = checker->str;
-	matches = (GList *)e2_fs_dir_foreach (&ddata,
-#else
-	matches = (GList *)e2_fs_dir_foreach (checker->str,
-#endif
-		E2_DIRWATCH_NO,	//$PATH is local places only
-		_e2_utils_drcb_match_wild_path, pattern, NULL E2_ERR_NONE());
-	retval = !(matches == NULL || E2DREAD_FAILED (matches));
-
-	if (retval)
+@return TRUE if the whole name matches
+*/
+static gboolean _e2_utils_match_wild_name (const gchar *pattern, const gchar *name)
+{
+	const gchar *star = NULL, *retry = NULL;
+	//as for shells, hidden items must be asked for
+	if (*name == '.' && *pattern != '.')
+		return FALSE;
+	while (*name != '\0')
 	{
-		if (here < wdata->last_wild_depth)
+		if (*pattern == '*')
 		{
-			i = checker->len;	//for truncating
-			format = (i == sizeof (gchar)) ? "%s" : G_DIR_SEPARATOR_S"%s";
-			wdata->curr_depth++;
-			for (member = matches; member != NULL; member = member->next)
-			{
-				g_string_append_printf (checker, format, (gchar *)member->data);
-#ifdef E2_VFS
-				ddata.path = checker->str;
-				retval = !e2_fs_stat (&ddata, wdata->statptr E2_ERR_NONE())
-#else
-				retval = !e2_fs_stat (checker->str, wdata->statptr E2_ERR_NONE())
-#endif
-						&& S_ISDIR (wdata->statptr->st_mode)
-						&& _e2_utils_match_wild_path (checker->str, wdata);	//recurse into dir at next level
-				if (retval)
-					break;	//everything afterward is matched
-				//not a dir or not completely matched downwards
-				//prepare to try again at this level
-				checker = g_string_truncate (checker, i);
-			}
-			if (!retval)	//preserve success pointer if all was successful
-				wdata->curr_depth--;
+			star = ++pattern;
+			retry = name;
+			continue;
+		}
+		if (*pattern == '?')
+		{
+			pattern++;
+			name = _e2_utils_next_char (name);
+			continue;
+		}
+		const gchar *p = (*pattern == '\\') ? pattern + 1 : pattern;
+		if (*p == *name)
+		{
+			pattern = p + 1;
+			name++;
+		}
+		else if (star != NULL)
+		{	//let the last "*" match one character more
+			pattern = star;
+			name = retry = _e2_utils_next_char (retry);
 		}
 		else
-			member = matches;
+			return FALSE;
+	}
+	while (*pattern == '*')
+		pattern++;
+	return (*pattern == '\0');
+}
+/**
+@brief helper function to find items which match a pattern
+Arrives with BGL open/off
+Note: to eliminate BGL-racing, no UI-change from here
+@param parent UNUSED absolute path of dir being processed, localised string with or without trailer
+@param itemname name of discovered item, localised string
+@param found pointer to store for list of utf-8 names
+@param pattern the pattern for desired items
 
-		if (retval)
-			wdata->path_matches [here] = g_strdup ((gchar *)member->data);
+@return TRUE to signal the read has not been aborted
+*/
+static gboolean _e2_utils_drcb_match_wild (VPATH *parent,
+	const gchar *itemname, GList **found, const gchar *pattern)
+{
+	if (strcmp (itemname, "..") != 0 && strcmp (itemname, ".") != 0)
+	{
+		gchar *utfname = F_FILENAME_FROM_LOCALE (itemname);
+		if (_e2_utils_match_wild_name (pattern, utfname))
+			*found = g_list_prepend (*found, g_strdup (utfname));
+		F_FREE (utfname, itemname);
+	}
+	return TRUE;
+}
+/**
+@brief recursively find items which match the path elements in @a wdata
+Until the last element, the first item for which there's something matching
+below it is used. All matches of the last element are used.
+Expects BGL to be open
+@param wdata pointer to data for the search
+@param depth index of the element to match
+@param path absolute path of the directory to search in, utf-8 string with trailer
+@param shown the same path, as it must be in the results, with trailer or empty
 
-		e2_list_free_with_data (&matches);
+@return TRUE if anything was found
+*/
+static gboolean _e2_utils_match_wild_path (E2_WildData *wdata, guint depth,
+	const gchar *path, const gchar *shown)
+{
+	const gchar *name = (const gchar *) g_ptr_array_index (wdata->names, depth);
+	gchar *pattern = (gchar *) g_ptr_array_index (wdata->patterns, depth);
+	gboolean last = (depth == wdata->names->len - 1);
+	const gchar *trailer = (last && !wdata->dirs) ? NULL : G_DIR_SEPARATOR_S;
+	gboolean found = FALSE;
+	struct stat statbuf;
+	GList *matches, *member;
+
+	if (pattern == NULL)
+		matches = g_list_append (NULL, g_strdup (name));
+	else
+	{
+		gchar *local = F_FILENAME_TO_LOCALE (path);
+#ifdef E2_VFS
+		VPATH ddata = { local, NULL };	//local places only
+		matches = (GList *)e2_fs_dir_foreach (&ddata,
+#else
+		matches = (GList *)e2_fs_dir_foreach (local,
+#endif
+			E2_DIRWATCH_NO, _e2_utils_drcb_match_wild, pattern, NULL E2_ERR_NONE());
+		F_FREE (local, path);
+		if (E2DREAD_FAILED (matches))
+			return FALSE;
+		matches = g_list_sort (matches, (GCompareFunc) strcmp);
 	}
 
-	g_pattern_spec_free (pattern);
-	g_string_free (checker, TRUE);
-
-	CLOSEBGL
-	return retval;
+	for (member = matches; member != NULL; member = member->next)
+	{
+		name = (const gchar *) member->data;
+		gchar *itempath = g_strconcat (path, name, trailer, NULL);
+		gchar *itemshown = g_strconcat (shown, name, trailer, NULL);
+		gchar *local = F_FILENAME_TO_LOCALE (itempath);
+#ifdef E2_VFS
+		VPATH sdata = { local, NULL };
+#define LOCALITEM &sdata
+#else
+#define LOCALITEM local
+#endif
+		//items which weren't read from the directory might not exist
+		gboolean valid = (last && !wdata->dirs) ?
+			(pattern != NULL || e2_fs_lstat (LOCALITEM, &statbuf E2_ERR_NONE()) == 0):
+			(e2_fs_stat (LOCALITEM, &statbuf E2_ERR_NONE()) == 0 && S_ISDIR (statbuf.st_mode));
+#undef LOCALITEM
+		if (valid && last)
+		{
+			gchar *quoted = g_shell_quote (itemshown);
+			if (wdata->expanded->len > 0)
+				g_string_append_c (wdata->expanded, ' ');
+			g_string_append (wdata->expanded, quoted);
+			g_free (quoted);
+			found = TRUE;
+		}
+		else if (valid)
+			found = _e2_utils_match_wild_path (wdata, depth + 1, itempath, itemshown);
+		F_FREE (local, itempath);
+		g_free (itempath);
+		g_free (itemshown);
+		if (found && !last)
+			break;
+	}
+	e2_list_free_with_data (&matches);
+	return found;
 }
 /**
 @brief replace any wildcard character(s) '*' and '?' in @a string
-If it's quoted (" or ') nothing is done. If it includes path separator(s),
-any wildcard in path element(s) before the last one is replaced by the
-fist-found valid match, or if there's no match, the expansion fails.
-Any wildcard in the last (or only) path segment is expanded to all matches,
-with prepended path if appropriate
-Assumes BGL is closed, here (for error msgs) and downstream
+Quoted or escaped wildcard characters are literal.
+If it includes path separator(s), any wildcard in path element(s) before the
+last one is replaced by the first valid match. Any wildcard in the last (or only)
+path segment is expanded to all matches, with prepended path if appropriate.
+Hidden items are matched only if the element begins with '.'. A trailing
+separator restricts the matches to directories.
+Expects BGL closed once
 @param string a whitespace-separated "segment" of a commandline utf-8 string maybe with wildcard(s) to replace
 
-@return newly-allocated string, copy of @a string or string with wildcards replaced
+@return newly-allocated string, quoted matches, or a copy of @a string if nothing matches
 */
-static gchar *_e2_utils_match_wild_segment (gchar *string)
+static gchar *_e2_utils_match_wild_segment (const gchar *string)
 {
-	// Escaped and quoted wildcard characters are literal filename characters.
-	gchar quote = '\0';
-	gboolean wild = FALSE;
-	const gchar *scan;
-	for (scan = string; *scan != '\0'; scan++)
+	E2_WildData wdata;
+	wdata.names = g_ptr_array_new ();
+	wdata.patterns = g_ptr_array_new ();
+	wdata.expanded = g_string_new (NULL);
+
+	if (_e2_utils_split_wild_segment (string, &wdata))
 	{
-		if (*scan == '\\' && quote != '\'' && scan[1] != '\0')
-			scan++;
-		else if (quote != '\0')
+		guint i, start = 0, count = wdata.names->len;
+		wdata.dirs = FALSE;
+		//any trailing separators
+		while (count > 1 && *((gchar *) g_ptr_array_index (wdata.names, count - 1)) == '\0')
 		{
-			if (*scan == quote)
-				quote = '\0';
+			wdata.dirs = TRUE;
+			count--;
+			g_free (g_ptr_array_remove_index (wdata.names, count));
+			g_ptr_array_remove_index (wdata.patterns, count);	//NULL
 		}
-		else if (*scan == '\'' || *scan == '"')
-			quote = *scan;
-		else if (*scan == '*' || *scan == '?')
-			wild = TRUE;
-	}
-	if (!wild)
-		return (g_strdup (string));
-	gint len = strlen (string);
-	if (*string == '"' && *(string + len - 1) == '"')
-		return (g_strdup (string));
-	if (*string == '\'' && *(string + len - 1) == '\'')
-		return (g_strdup (string));
-
-	guint last_wild_depth, last_depth;
-	gchar *freeme, *path, *parent_path, *expanded;
-	GList *matches;
-
-	//trailing separator confuses things
-	if (g_str_has_suffix (string, G_DIR_SEPARATOR_S))
-		*(string + len - 1) = '\0';
-
-#ifdef E2_VFSTMP
-	//FIXME path when not mounted local
-#endif
-	path = g_path_get_dirname (string);	//no trailing separator
-	if (strcmp (path, ".") || strchr (string, G_DIR_SEPARATOR) != NULL)
-	{	//the string has a path
-		gboolean abs = g_path_is_absolute (path);
-		if (strchr (path, '*') != NULL || strchr (path, '?') != NULL)
-		{
-			guint i, count;
-			gchar *s;
-			E2_WildData wdata = {0};
-
-			g_free (path);
-			//make sure processed string is absolute
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-			path = (abs) ?
-				g_strdup (string):	//use whole string in case basename is also wild
-				e2_utils_dircat (curr_view, string, FALSE);
-#endif
-			//making GPatternSpec's requires utf-8 patterns
-			wdata.path_elements = g_strsplit (path, G_DIR_SEPARATOR_S, -1);
-			//for the matched elements ... setup for strfreev later
-			count = g_strv_length (wdata.path_elements);
-			wdata.path_matches = (gchar **)
-#ifdef USE_GLIB2_8
-				g_try_malloc0 ((count + 1) * sizeof (gchar *));
-#else
-				//don't use calloc() so that g_strfreev() is ok to clean up
-				g_try_malloc ((count + 1) * sizeof (gchar *));
-#endif
-			CHECKALLOCATEDWARN (wdata.path_matches, {});
-			if (wdata.path_matches == NULL)
-			{
-				g_free (path);
-				g_strfreev (wdata.path_elements);
-				return (g_strdup (string));
-			}
-#ifndef USE_GLIB2_8
-			else
-				memset (wdata.path_matches, 0, (count + 1) * sizeof (gchar *));
-#endif
-			//find the first reportable segment of the path
-/*			if (!abs)
-			{
-#ifdef E2_VFSTMP
-	//FIXME dir when not mounted local
-#else
-				s = curr_view->dir;
-#endif
-				while (*s != '\0')
-				{
-					if (*s == G_DIR_SEPARATOR)
-						wdata.first_depth++;
-					s++;
-				}
-			}
-*/
-			last_wild_depth = 0;	//warning prevention
-			//find the bounds of the scan, skipping empty fictitious segment
-			//from before leading separator
-			for (i = 1; i < count; i++)
-			{
-				s = wdata.path_elements[i];
-				if (strchr (s, '*') != NULL || strchr (s, '?') != NULL)
-				{
-					if (wdata.first_wild_depth == 0)
-						wdata.first_wild_depth = i;//highest level that has a wildcard char
-					last_wild_depth = i;//lowest level that has a wildcard char
-				}
-			}
-			last_depth = i - 1;	//level of the last path segment
-			//extra match needed when path extends after the last wild segment
-			if (last_wild_depth < last_depth)
-				last_wild_depth++;
-/*			else
-			{	//special treatment if 2nd last segment of string is wild and last is explicit
-				gchar *name = g_path_get_basename (string);
-				if (strchr (name, '*') != NULL || strchr (name, '*') != NULL)
-				{
-					//FIXME allocate a replacement array with 1 more pointer
-					local = F_FILENAME_TO_LOCALE (name);
-					wdata.path_segments[wdata.last_depth] = local;
-					wdata.path_segments[wdata.last_depth+1] = NULL;
-					F_FREE (local, name);
-					wdata.last_wild_depth++;
-				}
-				g_free (name);
-			}
-*/
-			if (last_wild_depth == count - 1)	//the last item also is wild
-				last_depth--;	//later, we don't want to use the last matched element
-
-			wdata.curr_depth = wdata.first_wild_depth;
-			wdata.last_wild_depth = last_wild_depth;
-			wdata.last_depth = last_depth;
-
-			//construct non-wild localised parent path, to start the scan (no trailing separator)
-			//and fill corresponding elements of the matches array
-			wdata.path_matches [0] = g_strdup ("");
-			if (wdata.first_wild_depth == 1)
-				s = g_strdup (G_DIR_SEPARATOR_S);
-			else
-			{
-				s = g_strdup ("");
-				for (i = 1; i < wdata.first_wild_depth; i++)
-				{
-					wdata.path_matches[i] = D_FILENAME_TO_LOCALE (wdata.path_elements[i]);
-					freeme = s;
-					s = g_strconcat
-						(freeme, G_DIR_SEPARATOR_S, wdata.path_matches[i], NULL);
-					g_free (freeme);
-				}
-			}
-
-			//scan the filesystem to match the full path
-			struct stat statbuf;
-			wdata.statptr = &statbuf;
-			if (_e2_utils_match_wild_path (s, &wdata))
-			{
-				g_free (s);
-				//create "real" parent path string from the matched segments, with trailer
-#ifdef E2_VFSTMP
-	//CHECKME dir when not mounted local
-#endif
-				//FIXME strip any prepended curr_view->dir
-				//FIXME ensure this array is fully populated
-				s = g_strdup ("");
-
-//				for (i = wdata.first_depth; i <= last_depth; i++)
-				for (i = 0; i <= last_depth; i++)
-				{
-					freeme = s;
-					s = g_strconcat
-						(freeme, wdata.path_matches[i], G_DIR_SEPARATOR_S, NULL);
-					g_free (freeme);
-				}
-				parent_path = D_FILENAME_FROM_LOCALE (s);
-			}
-			else	//no match found for the path
-			{
-				if (!abs)
-				{	//we want the supplied path only
-					g_free (path);
-					path = g_path_get_dirname (string);
-				}
-				freeme = g_path_get_dirname (string);
-				parent_path = g_strconcat (freeme, G_DIR_SEPARATOR_S, NULL);
-				g_free (freeme);
-			}
-
-			g_free (s);
-
-			g_strfreev (wdata.path_elements);
-			g_strfreev (wdata.path_matches);
+		gchar *path, *shown;
+		if (count > 1 && *((gchar *) g_ptr_array_index (wdata.names, 0)) == '\0')
+		{	//absolute path
+			path = g_strdup (G_DIR_SEPARATOR_S);
+			shown = g_strdup (path);
+			start = 1;
 		}
-		else	//the path is all explicit
-		{
-			if (!abs)
-			{	//we want the supplied path only
-				g_free (path);
-				path = g_path_get_dirname (string);
-			}
-			parent_path = g_strconcat (path, G_DIR_SEPARATOR_S, NULL);
-		}
-		//allocated parent_path has no prepended cwd, and has trailing separator
-
-		//now expand the last segment in the supplied path string
-		gchar *name = g_path_get_basename (string);
-		if (strchr (name, '*') != NULL || strchr (name, '?') != NULL)
-		{	//last path segment is wild
-			freeme = g_strconcat (parent_path, name, NULL);
-			matches = _e2_utils_match_wild_last (freeme, TRUE);
-			g_free (freeme);
-			if (matches == NULL //error
-				|| matches == GINT_TO_POINTER (0x1)) //no match found
-			{
-				//The resolved parent can itself contain shell metacharacters.
-				freeme = g_strconcat (parent_path, name, NULL);
-				expanded = g_shell_quote (freeme);
-				g_free (freeme);
-			}
-			else
-			{	//append each matched item to matched path
-				expanded = g_strdup ("");
-				GList *tmp;
-				for (tmp = matches; tmp != NULL; tmp = tmp->next)
-				{
-					gchar *fullname = g_strconcat (parent_path, (gchar *)tmp->data, NULL);
-					gchar *quoted = g_shell_quote (fullname);
-					freeme = expanded;
-					expanded = g_strconcat (freeme, " ", quoted, NULL);
-					g_free (freeme);
-					g_free (quoted);
-					g_free (fullname);
-				}
-				e2_list_free_with_data (&matches);
-			}
-		}
-		else	//last path segment is explicit, but its parent may have been expanded
-		{
-			freeme = g_strconcat (parent_path, name, NULL);
-			expanded = g_shell_quote (freeme);
-			g_free (freeme);
-		}
-
-		g_free (parent_path);
-		g_free (name);
-	}
-	else
-	{	//no path in the string
-		matches = _e2_utils_match_wild_last (string, TRUE);
-		if (matches == NULL) //no wildcard in the name (or error)
-			expanded = g_strdup (string);
-		else if (matches == GINT_TO_POINTER (0x1)) //no match
-			expanded = g_strdup (string);
 		else
 		{
-			expanded = g_strdup ("");
-			GList *tmp;
-			for (tmp = matches; tmp != NULL; tmp = tmp->next)
-			{
-				gchar *quoted = g_shell_quote ((gchar *)tmp->data);
-				freeme = expanded;
-				expanded = g_strconcat (freeme, " ", quoted, NULL);
-				g_free (freeme);
-				g_free (quoted);
-			}
-			e2_list_free_with_data (&matches);
+#ifdef E2_VFSTMP
+	//FIXME dir when not mounted local
+#else
+			path = g_strdup (curr_view->dir);
+#endif
+			//use a relative path if that's explicit, the last element doesn't matter
+			for (i = 0; i < count - 1; i++)
+				if (g_ptr_array_index (wdata.patterns, i) != NULL)
+					break;
+			shown = g_strdup ((i < count - 1) ? path : "");
 		}
-	}
 
-	g_free (path);
-	return expanded;
+		OPENBGL	//needed for dirforeach
+		_e2_utils_match_wild_path (&wdata, start, path, shown);
+		CLOSEBGL
+		g_free (path);
+		g_free (shown);
+	}
+	if (wdata.expanded->len == 0)
+		g_string_assign (wdata.expanded, string);
+
+	g_ptr_array_foreach (wdata.names, (GFunc) g_free, NULL);
+	g_ptr_array_free (wdata.names, TRUE);
+	g_ptr_array_foreach (wdata.patterns, (GFunc) g_free, NULL);
+	g_ptr_array_free (wdata.patterns, TRUE);
+	return g_string_free (wdata.expanded, FALSE);
 }
 /**
 @brief replace any wildcard character(s) '*' and '?' in commandline UTF-8 string @a raw
 @a raw may include whitespace gap(s), in which case each gap-separated "element"
 is separately handled.
-If any element is quoted (by " or ') no wildcard is expanded in that element.
-If any element includes path separator(s), any wildcarded path segment(s)
-before the last one are replaced by the first-found match, or if there's no
-match, the whole expansion fails. Any wildcard in the last (or only) path segment
-is expanded to _all_ matches, with prepended path if appropriate.
+See _e2_utils_match_wild_segment() about the matching.
 @param raw string maybe with wildcard(s) to replace
 
 @return @a raw, or a replacement string with wildcards replaced
