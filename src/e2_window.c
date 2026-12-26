@@ -476,7 +476,7 @@ static void _e2_window_pane1box_allocated_cb (GtkWidget *widget,
 	static gint prev_size = -1;
 #ifdef E2_VTE
     NEEDCLOSEBGL
-    e2_terminal_sync_layout ();
+    e2_terminal_sync_layout_allocated ();
     NEEDOPENBGL
 #endif
 	if ((rt->panes_horizontal && alloc->height != prev_size)

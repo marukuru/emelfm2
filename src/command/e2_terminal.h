@@ -13,6 +13,7 @@ void e2_terminal_workspace_close (E2_TerminalWorkspace *space);
 void e2_terminal_workspace_merge (E2_TerminalWorkspace *space);
 void e2_terminal_select_pane (void);
 void e2_terminal_sync_layout (void);
+void e2_terminal_sync_layout_allocated (void);
 void e2_terminal_restore_tools (void);
 void e2_terminal_select_output (GtkWidget *output);
 void e2_terminal_actions_register (void);

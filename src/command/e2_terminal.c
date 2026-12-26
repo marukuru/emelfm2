@@ -61,6 +61,9 @@ static gboolean restart_terminal (gpointer from, E2_ActionRuntime *art);
 static gboolean find_in_tool (gpointer from, E2_ActionRuntime *art);
 static guint title_source;
 static gboolean syncing_layout, selecting_workspace;
+#ifdef USE_GTK3_0
+static guint layout_source;
+#endif
 static pthread_t ui_thread;
 
 void e2_terminal_sync_layout (void)
@@ -72,14 +75,43 @@ void e2_terminal_sync_layout (void)
     if (gtk_widget_translate_coordinates (app.window.panes_paned, workspace->widget,
         gtk_paned_get_position (GTK_PANED (app.window.panes_paned)), 0, &x, &y))
     {
+#ifdef USE_GTK3_0
+        gint maxpos;
+        g_object_get (workspace->widget, "max-position", &maxpos, NULL);
+        if (CLAMP (x, 0, maxpos) == gtk_paned_get_position (GTK_PANED (workspace->widget)))
+            return; //otherwise each allocation would request another one
+#endif
         syncing_layout = TRUE;
         gtk_paned_set_position (GTK_PANED (workspace->widget), MAX (0, x));
         syncing_layout = FALSE;
     }
 }
+#ifdef USE_GTK3_0
+static gboolean sync_layout_later (gpointer data)
+{
+    CLOSEBGL
+    layout_source = 0;
+    e2_terminal_sync_layout ();
+    OPENBGL
+    return FALSE;
+}
+#endif
+/* Move the divider because another widget has got its size.
+   GTK 3 forgets about a resize which is requested during the allocation of a
+   parent, but the widget itself remains marked as waiting for it. All further
+   requests from inside of the widget would be ignored then. */
+void e2_terminal_sync_layout_allocated (void)
+{
+#ifdef USE_GTK3_0
+    if (workspace != NULL && layout_source == 0)
+        layout_source = g_idle_add_full (G_PRIORITY_HIGH_IDLE, sync_layout_later, NULL, NULL);
+#else
+    e2_terminal_sync_layout ();
+#endif
+}
 static void tools_allocated (GtkWidget *widget, GtkAllocation *allocation, gpointer data)
 {
-    if (workspace != NULL && widget == workspace->widget) e2_terminal_sync_layout ();
+    if (workspace != NULL && widget == workspace->widget) e2_terminal_sync_layout_allocated ();
 }
 static void tools_divider_changed (GObject *object, GParamSpec *property, gpointer data)
 {
@@ -1200,6 +1232,9 @@ gboolean e2_terminal_confirm_shutdown (void)
 void e2_terminal_shutdown (void)
 {
     if (title_source != 0) { g_source_remove (title_source); title_source = 0; }
+#ifdef USE_GTK3_0
+    if (layout_source != 0) { g_source_remove (layout_source); layout_source = 0; }
+#endif
     while (sessions != NULL)
         gtk_widget_destroy (((TerminalSession *)sessions->data)->page);
 }
