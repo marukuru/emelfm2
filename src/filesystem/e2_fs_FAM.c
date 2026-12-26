@@ -406,8 +406,8 @@ void e2_fs_FAM_check_dirty (volatile gint *p1dirty, volatile gint *p2dirty
 			if (!e2_fs_stat (local, &statbuf E2_ERR_NONE()))
 #endif
 				state =
-					statbuf.st_mtime != app.pane1.view.dir_mtime
-				 || statbuf.st_ctime != app.pane1.view.dir_ctime;
+					E2_FS_MTIME (statbuf) != app.pane1.view.dir_mtime
+				 || E2_FS_CTIME (statbuf) != app.pane1.view.dir_ctime;
 			else
 				state = TRUE;
 		}
@@ -441,8 +441,8 @@ void e2_fs_FAM_check_dirty (volatile gint *p1dirty, volatile gint *p2dirty
 			if (!e2_fs_stat (local, &statbuf E2_ERR_NONE()))
 #endif
 				state =
-					statbuf.st_mtime != app.pane2.view.dir_mtime
-				 || statbuf.st_ctime != app.pane2.view.dir_ctime;
+					E2_FS_MTIME (statbuf) != app.pane2.view.dir_mtime
+				 || E2_FS_CTIME (statbuf) != app.pane2.view.dir_ctime;
 			else
 				state = TRUE;
 		}

@@ -1621,10 +1621,18 @@ static gpointer _e2_filestore_update (ViewInfo *view)
 #endif
 	gchar *local = D_FILENAME_TO_LOCALE (view->dir); //always dup, to avoid dirchange race
 
+	//get the times before reading, so that any later change is noticed next time
+	struct stat sb;
+#ifdef E2_VFS
+	VPATH ddata = { local, view->spacedata };
+	gboolean got_times = !e2_fs_stat (&ddata, &sb E2_ERR_NONE());	//through links
+#else
+	gboolean got_times = !e2_fs_stat (local, &sb E2_ERR_NONE());	//through links
+#endif
+
 	//first, get a fresh set of item-names from source directory
 //	printd (DEBUG, "grab directory names data");
 #ifdef E2_VFS
-	VPATH ddata = { local, view->spacedata };
 	GList *entries = (GList *)e2_fs_dir_foreach (&ddata,
 #else
 	GList *entries = (GList *)e2_fs_dir_foreach (local,
@@ -1692,13 +1700,7 @@ static gpointer _e2_filestore_update (ViewInfo *view)
 			}
 			//even when FAM is working, some things (e.g. treedialog) must poll
 			//for changes, so set times reflecting the completed poll
-			struct stat sb;
-#ifdef E2_VFS
-			VPATH data = { local, view->spacedata };
-			if (e2_fs_stat (&data, &sb E2_ERR_NONE()))	//through links
-#else
-			if (e2_fs_stat (local, &sb E2_ERR_NONE()))	//through links
-#endif
+			if (!got_times)
 			{
 				printd (WARN, "Unable to stat directory: %s", view->dir);
 				g_list_foreach (entries, (GFunc) e2_filestore_cleaninfo, NULL);
@@ -1718,8 +1720,8 @@ static gpointer _e2_filestore_update (ViewInfo *view)
 				e2_filestore_enable_one_refresh (pnum);
 				return GINT_TO_POINTER (3);	//no more update needed
 			}
-			view->dir_mtime = sb.st_mtime;
-			view->dir_ctime = sb.st_ctime;
+			view->dir_mtime = E2_FS_MTIME (sb);
+			view->dir_ctime = E2_FS_CTIME (sb);
 
 			e2_fs_FAM_more_monitor_dir (view->dir);
 

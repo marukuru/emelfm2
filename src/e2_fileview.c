@@ -3313,12 +3313,20 @@ gboolean e2_fileview_prepare_list (ViewInfo *view, const gchar *newdir)
 			//FIXME if we can, just get relevant items for a refresh
 			//get a fresh set of FileInfo data from source
 	//	printd (DEBUG, "grab current directory data");
+			//even when FAM is working, some things (e.g. treedialog) must poll for
+			//changes, so get times, before reading so that any later change is noticed
 #ifdef E2_VFS
 			data.path = local;
+#endif
 			OPENBGL
+#ifdef E2_VFS
+			gboolean got_times = !e2_fs_stat (&data, &sb E2_ERR_NONE());	//through links
+#else
+			gboolean got_times = !e2_fs_stat (local, &sb E2_ERR_NONE());	//through links
+#endif
+#ifdef E2_VFS
 			entries = (GList *)e2_fs_dir_foreach (&data,
 #else
-			OPENBGL
 			entries = (GList *)e2_fs_dir_foreach (local, //get a list of item-names
 #endif
 				E2_DIRWATCH_CHECK,	//this is irrelevant for non-local dirs
@@ -3344,20 +3352,12 @@ gboolean e2_fileview_prepare_list (ViewInfo *view, const gchar *newdir)
 				goto cleanup;
 			}
 
-			//even when FAM is working, some things (e.g. treedialog) must poll for
-			//changes, so get times reflecting the completed poll
-#ifdef E2_VFS
-			data.path = local;
-			if (e2_fs_stat (&data, &sb E2_ERR_NONE()))	//through links
-#else
-			if (e2_fs_stat (local, &sb E2_ERR_NONE()))	//through links
-#endif
+			g_free (local);
+			if (!got_times)
 			{
 				printd (WARN, "Unable to stat directory: %s", newdir);
-				g_free (local);
 				goto cleanup;
 			}
-			g_free (local);
 
 /*#ifndef E2_NEWREFRESH
 # ifdef E2_VFSTMP
@@ -3423,8 +3423,8 @@ gboolean e2_fileview_prepare_list (ViewInfo *view, const gchar *newdir)
 			g_strlcpy (view->dir, newdir, sizeof (view->dir));
 			LISTS_UNLOCK
 			view->case_sensitive_names = E2FSCASE_UNKNOWN;	//after cd, can be replaced by cached value
-			view->dir_mtime = sb.st_mtime;
-			view->dir_ctime = sb.st_ctime;
+			view->dir_mtime = E2_FS_MTIME (sb);
+			view->dir_ctime = E2_FS_CTIME (sb);
 		}
 		//can't re-assign the filter model to new store, must replace model
 		//make sure the store and base model stay alive after the filtermodel goes

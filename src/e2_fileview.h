@@ -106,8 +106,8 @@ typedef struct _E2_ViewInfo
 //	GList *dir_history; //list of structs with focused line etc for each opened dir in the current namespace
 						//data are shared with app.dir_history
 //#ifndef E2_FAM
-	time_t dir_mtime;
-	time_t dir_ctime;
+	gint64 dir_mtime;	//these are in nanoseconds, if the system provides that
+	gint64 dir_ctime;
 //#endif
 	GtkWidget *check_dirs; //filter sub-menu toggle-widget
 	GtkWidget *check_name; //filter sub-menu toggle-widget

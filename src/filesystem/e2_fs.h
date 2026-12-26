@@ -169,6 +169,15 @@ gboolean e2_fs_error_local (const gchar *format, VPATH *local
 		, gchar *reason
 #endif
 );
+//times for detecting changes, there may be several ones during a second
+#if defined(st_mtime) && defined(st_ctime)	//there are members with nanoseconds then
+# define E2_FS_MTIME(sb) ((gint64) (sb).st_mtim.tv_sec * 1000000000 + (sb).st_mtim.tv_nsec)
+# define E2_FS_CTIME(sb) ((gint64) (sb).st_ctim.tv_sec * 1000000000 + (sb).st_ctim.tv_nsec)
+#else
+# define E2_FS_MTIME(sb) ((gint64) (sb).st_mtime)
+# define E2_FS_CTIME(sb) ((gint64) (sb).st_ctime)
+#endif
+
 gboolean e2_fs_error_simple (const gchar *format, VPATH *local);
 
 /* Per-thread observer of e2_fs_copy_file(). It is called with @a bytes 0 before

@@ -1161,6 +1161,79 @@ static void check_mounts_menu (void)
 	mount_table = NULL;
 }
 
+static gboolean is_listed (ViewInfo *view, const gchar *name)
+{
+	GtkTreeIter iter;
+	gboolean valid;
+	GtkTreeModel *model = GTK_TREE_MODEL (view->store);
+	for (valid = gtk_tree_model_get_iter_first (model, &iter); valid;
+		valid = gtk_tree_model_iter_next (model, &iter))
+	{
+		FileInfo *info;
+		gtk_tree_model_get (model, &iter, FINFO, &info, -1);
+		if (!strcmp (info->filename, name))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* A change is noticed also if there was another one in the same second */
+static void check_quick_changes (void)
+{
+	ViewInfo *view = &app.pane2.view;
+	const gchar *names[] = {"quick 0", "quick 1", "quick 2"};
+	gchar *paths[G_N_ELEMENTS (names)];
+	guint i;
+	struct stat sb, sb2;
+	gint64 end;
+	gboolean old = e2_option_bool_get ("auto-refresh");
+	apply_option ("auto-refresh", TRUE);
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+		paths[i] = g_build_filename (view->dir, names[i], NULL);
+	do	/* until they're in the same second */
+	{
+		for (i = 1; i < G_N_ELEMENTS (names); i++)
+			g_unlink (paths[i]);
+		while (g_get_real_time () % G_USEC_PER_SEC > 50000)
+			g_usleep (5000);
+		g_assert_true (g_file_set_contents (paths[0], "", 0, NULL));
+		OPENBGL
+		e2_action_run_simple_from ("panes.refresh", NULL, app.main_window);
+		CLOSEBGL
+		end = g_get_monotonic_time () + 5 * G_USEC_PER_SEC;
+		while (!is_listed (view, names[0]))
+		{
+			g_assert_cmpint (g_get_monotonic_time (), <, end);
+			while (gtk_events_pending ())
+				gtk_main_iteration ();
+			OPENBGL
+			g_usleep (2000);
+			CLOSEBGL
+		}
+		wait_until_idle (view);
+		g_assert_cmpint (g_stat (view->dir, &sb), ==, 0);
+		g_assert_true (g_file_set_contents (paths[1], "", 0, NULL));
+		g_assert_cmpint (g_stat (view->dir, &sb2), ==, 0);
+	} while (sb.st_mtime != sb2.st_mtime || is_listed (view, names[1]));
+	end = g_get_monotonic_time () + 6 * G_USEC_PER_SEC;
+	while (!is_listed (view, names[1]))
+	{
+		g_assert_cmpint (g_get_monotonic_time (), <, end);
+		while (gtk_events_pending ())
+			gtk_main_iteration ();
+		OPENBGL
+		g_usleep (10000);
+		CLOSEBGL
+	}
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+	{
+		g_unlink (paths[i]);
+		g_free (paths[i]);
+	}
+	apply_option ("auto-refresh", old);
+	wait_until_idle (view);
+}
+
 static const struct
 {
 	const gchar *name;
@@ -1174,6 +1247,7 @@ static const struct
 	{"actions while reading another directory", check_slow_directory},
 	{"changed option for lists", check_changed_option},
 	{"monitoring of the configuration", check_config_monitoring},
+	{"quick changes", check_quick_changes},
 	{"disk usage", check_disk_usage},
 	{"selecting by name, size and date", check_glob},
 	{"names of all types of items", check_item_types},
