@@ -326,6 +326,71 @@ static void _e2_command_display (gchar *buffer, gboolean error, E2_TaskRuntime *
 	}
 }
 
+/**
+@brief remove 0-bytes from output, like a terminal does it
+@param buffer the text
+@param len no. of bytes in @a buffer
+
+@return the no. of remaining bytes
+*/
+static gsize _e2_command_remove_nuls (gchar *buffer, gsize len)
+{
+	gchar *from, *to = memchr (buffer, '\0', len);
+	if (to == NULL)
+		return len;
+	for (from = to; from < buffer + len; from++)
+		if (*from != '\0')
+			*to++ = *from;
+	return to - buffer;
+}
+/**
+@brief print some output of a command, except for an incomplete character at its end
+Such a character is kept until the rest of it arrives, as the text can be
+converted only when all characters are complete.
+@param buf the kept bytes, followed by new ones, there must be space for another byte
+@param len no. of bytes in @a buf
+@param error TRUE to print error stream
+@param rt pointer to task data struct
+
+@return
+*/
+static void _e2_command_display_data (gchar *buf, gsize len, gboolean error,
+	E2_TaskRuntime *rt)
+{
+	gchar *partial = rt->ex.command.partial[(error) ? 1 : 0];
+	len = _e2_command_remove_nuls (buf, len);
+	buf[len] = '\0';
+	gsize start = len;
+	while (start > 0 && len - start < 3 && (buf[start - 1] & 0xC0) == 0x80)
+		start--;
+	if (start > 0 && (buf[start - 1] & 0xC0) == 0xC0
+		&& g_utf8_get_char_validated (buf + start - 1, len - start + 1) == (gunichar)-2)
+		start--;
+	else
+		start = len;
+	memcpy (partial, buf + start, len - start + 1);
+	buf[start] = '\0';
+	_e2_command_display (buf, error, rt);
+}
+/**
+@brief print an incomplete character which was kept at the end of the output
+@param error TRUE to print error stream
+@param rt pointer to task data struct
+
+@return
+*/
+static void _e2_command_display_rest (gboolean error, E2_TaskRuntime *rt)
+{
+	gchar *partial = rt->ex.command.partial[(error) ? 1 : 0];
+	if (*partial != '\0')
+	{
+		gchar buf[4];
+		memcpy (buf, partial, 4);
+		*partial = '\0';
+		_e2_command_display (buf, error, rt);
+	}
+}
+
 #ifdef E2_NEW_COMMAND //=======================
 /*DOES NOT WORK PROPERLY YET
 select() returns prematurely for linux 2.4
@@ -534,20 +599,27 @@ reselect:
 #ifndef E2CMDTYPEB
 				outread = FALSE;	//in case this one fails
 #endif
-				while ((bytecount =
-					_e2_command_piperead (cmddata->child_stdout_fd, buffer, READMAX)) > 0)
+				while (TRUE)
 				{
+					//an incomplete character from the last time
+					gsize before = strlen (cmddata->partial[0]);
+					memcpy (buffer, cmddata->partial[0], before);
+					bytecount = _e2_command_piperead (cmddata->child_stdout_fd,
+						buffer + before, READMAX);
+					if (bytecount <= 0)
+						break;
 //					printd (DEBUG, "child stdout buffer read");
 #ifndef E2CMDTYPEB
 					outread = TRUE;
 #endif
-					*(buffer+bytecount) = '\0';
-					_e2_command_display (buffer, FALSE, rt);
+					_e2_command_display_data (buffer, before + bytecount, FALSE, rt);
 					if (bytecount != READMAX)
 						break;
 				}
 #ifdef E2CMDTYPEB
 				outread = (bytecount != 0);	//finished when 0 bytes read
+				if (!outread)
+					_e2_command_display_rest (FALSE, rt);
 #endif
 #ifdef DEBUG_MESSAGES
 				if (bytecount == 0)		//EOF
@@ -584,20 +656,27 @@ reselect:
 #ifndef E2CMDTYPEB
 				errread = FALSE;	//in case this one fails
 #endif
-				while ((bytecount =
-					_e2_command_piperead (cmddata->child_stderr_fd, buffer, READMAX)) > 0)
+				while (TRUE)
 				{
+					//an incomplete character from the last time
+					gsize before = strlen (cmddata->partial[1]);
+					memcpy (buffer, cmddata->partial[1], before);
+					bytecount = _e2_command_piperead (cmddata->child_stderr_fd,
+						buffer + before, READMAX);
+					if (bytecount <= 0)
+						break;
 //					printd (DEBUG, "child stderr buffer read");
 #ifndef E2CMDTYPEB
 					errread = TRUE;
 #endif
-					*(buffer+bytecount) = '\0';
-					_e2_command_display (buffer, TRUE, rt);
+					_e2_command_display_data (buffer, before + bytecount, TRUE, rt);
 					if (bytecount != READMAX)
 						break;
 				}
 #ifdef E2CMDTYPEB
 				errread = (bytecount != 0);	//finished when 0 bytes read
+				if (!errread)
+					_e2_command_display_rest (TRUE, rt);
 #endif
 #ifdef DEBUG_MESSAGES
 				if (bytecount == 0)
@@ -676,7 +755,9 @@ reselect:
 			{
 #endif
 				printd (DEBUG, "watch function cleanup after end of process %s", rt->pidstr);
-				close (cmddata->child_stdin_fd);
+				gint child_stdin = cmddata->child_stdin_fd;
+				cmddata->child_stdin_fd = -1;	//the number can be used again for another file
+				close (child_stdin);
 				close (cmddata->child_stdout_fd);
 				close (cmddata->child_stderr_fd);
 				//EOF can arrive before the child exits. Wait for its actual status
@@ -857,7 +938,7 @@ static gint _e2_command_fork (gchar *command, gchar **args, const gchar *cwd,
 			gchar *msg = g_strdup_printf (_("Command '%s' - %s"), utf, g_strerror (errno));
 			e2_output_print_error (msg, TRUE);
 			F_FREE (utf, args[0]);
-			return 1;
+			return 127;	//like a shell
 		}
 	}
 
@@ -1296,23 +1377,6 @@ static gboolean _e2_command_finish_output (gpointer data)
 	return FALSE;
 }
 /**
-@brief remove 0-bytes from output, like a terminal does it
-@param buffer the text
-@param len no. of bytes in @a buffer
-
-@return the no. of remaining bytes
-*/
-static gsize _e2_command_remove_nuls (gchar *buffer, gsize len)
-{
-	gchar *from, *to = memchr (buffer, '\0', len);
-	if (to == NULL)
-		return len;
-	for (from = to; from < buffer + len; from++)
-		if (*from != '\0')
-			*to++ = *from;
-	return to - buffer;
-}
-/**
 @brief process iochannel data
 
 Data are grabbed in parcels up to 4096 bytes, which are then separated
@@ -1339,32 +1403,13 @@ static gboolean _e2_command_watch (GIOChannel *ioc, GIOCondition cond,
 		GIOStatus status = g_io_channel_read_chars (ioc, buf + before, 4096, &len, NULL);
 		if (status == G_IO_STATUS_NORMAL && len > 0)
 		{
-			len = _e2_command_remove_nuls (buf, before + len);
-			buf[len] = '\0';
-			//keep the start of a character until the rest of it arrives, the
-			//text can be converted only when all characters are complete
-			gsize start = len;
-			while (start > 0 && len - start < 3 && (buf[start - 1] & 0xC0) == 0x80)
-				start--;
-			if (start > 0 && (buf[start - 1] & 0xC0) == 0xC0
-				&& g_utf8_get_char_validated (buf + start - 1, len - start + 1) == (gunichar)-2)
-				start--;
-			else
-				start = len;
-			memcpy (partial, buf + start, len - start + 1);
-			buf[start] = '\0';
-			_e2_command_display (buf, error, rt);
+			_e2_command_display_data (buf, before + len, error, rt);
 			//Keep draining even when HUP arrives with the last buffered output.
 			return TRUE;
 		}
 		if (status == G_IO_STATUS_AGAIN) return TRUE;
 		//EOF or EIO (PTY hangup): retire the channel without changing exit status.
-		if (before > 0)
-		{
-			buf[before] = '\0';
-			*partial = '\0';
-			_e2_command_display (buf, error, rt);
-		}
+		_e2_command_display_rest (error, rt);
 		cond |= G_IO_HUP;
 	}
 	if (cond & (G_IO_ERR | G_IO_HUP | G_IO_NVAL))
