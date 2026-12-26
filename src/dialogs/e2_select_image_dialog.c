@@ -47,6 +47,11 @@ typedef struct _E2_IconMatch
 	GdkPixbuf *pxb;
 } E2_IconMatch;
 
+//limits for the search of icons, which the user must wait for. Any directory can
+//be chosen, e.g. one with the whole filesystem below it
+#define MAX_ICON_ITEMS 100000
+#define MAX_ICON_SECONDS 5
+
 static gchar *_e2_sidlg_get_icon_dir (E2_SID_Runtime *rt);
 static void	_e2_sidlg_fill_custom_store (VPATH *localpath, E2_SID_Runtime *rt);
 static gint _e2_sidlg_show_current (gboolean checkboth, E2_SID_Runtime *rt);
@@ -305,6 +310,12 @@ static gchar *_e2_sidlg_get_icon_dir (E2_SID_Runtime *rt)
 				freeme = gtk_editable_get_chars (GTK_EDITABLE (set->widget), 0, -1);
 				iconpath = D_FILENAME_TO_LOCALE (freeme);
 				g_free (freeme);
+				if (!g_path_is_absolute (iconpath)) //maybe ""
+				{
+					freeme = iconpath;
+					iconpath = g_build_filename (ICON_DIR, freeme, NULL);
+					g_free (freeme);
+				}
 				if (!g_str_has_suffix (iconpath, G_DIR_SEPARATOR_S))
 				{
 					freeme = iconpath;
@@ -329,16 +340,22 @@ static gchar *_e2_sidlg_get_icon_dir (E2_SID_Runtime *rt)
 @param status tree-walker status code
 @param data pointer to E2_IPopulator
 
-@return E2TW_CONTINUE
+@return E2TW_CONTINUE, or E2TW_STOP if there are too many items
 */
 static E2_TwResult _e2_sidlg_icon_files_tw (VPATH *localpath, const struct stat *statptr,
 	E2_TwStatus status, E2_IPopulator *data)
 {
+	struct stat target;
+	if (++data->checked > MAX_ICON_ITEMS)
+		return E2TW_STOP;
 	switch (status)
 	{
 		case E2TW_F:	//not-directory or link
 		case E2TW_SL:	//symbolic link to a non-directory
-			if (strstr (VPSTR(localpath), "stock") == NULL)
+			//opening of other things, like pipes or devices, could block
+			if (strstr (VPSTR(localpath) + data->rootlen, "stock") == NULL
+				&& e2_fs_stat (localpath, &target E2_ERR_NONE()) == 0
+				&& S_ISREG (target.st_mode))
 			{
 				g_ptr_array_add (data->iconpaths,
 					g_string_chunk_insert_const (data->chunkedpaths, VPSTR(localpath)));
@@ -426,7 +443,9 @@ static void	_e2_sidlg_fill_custom_store (VPATH *localpath, E2_SID_Runtime *rt)
 	gboolean modern = e2_modern_ui_enabled ()
 		&& _e2_sidlg_bundled_directory (VPSTR(localpath));
 	GPtrArray *iconpaths = g_ptr_array_sized_new (60); //about this many icons to find
-	E2_IPopulator walkdata = { iconpaths, rt->cache };
+	E2_IPopulator walkdata = { iconpaths, rt->cache, strlen (VPSTR(localpath)), 0 };
+	gboolean incomplete = FALSE;
+	time_t start = time (NULL);
 	OPENBGL
 	e2_fs_tw (localpath, _e2_sidlg_icon_files_tw, &walkdata, -1, E2TW_FIXDIR|E2TW_XQT E2_ERR_NONE());
        	CLOSEBGL
@@ -472,6 +491,11 @@ static void	_e2_sidlg_fill_custom_store (VPATH *localpath, E2_SID_Runtime *rt)
 			GdkPixbuf *pxb;
 			gchar *fullpath, *base, *instring; //fullpath is GStringChunk'd, sorta const
 
+			if (time (NULL) - start > MAX_ICON_SECONDS)
+			{
+				incomplete = TRUE;
+				break;
+			}
 			fullpath = *((gchar **)dp);
 			base = g_path_get_basename (fullpath);
 			//ignore some ...
@@ -564,11 +588,13 @@ static void	_e2_sidlg_fill_custom_store (VPATH *localpath, E2_SID_Runtime *rt)
 				GtkTreeIter iter;
 
 				data = *((E2_IconMatch **)dp);
+				gchar *utf = F_FILENAME_FROM_LOCALE (data->displayname);
 				gtk_list_store_insert_with_values (store, &iter, -1,
 					PIXBUF_COL, data->pxb,
-					TEXT_COL, data->displayname,
+					TEXT_COL, utf,
 					PATH_COL, data->iconpath, //localised encoding
 					-1);
+				F_FREE (utf, data->displayname);
 				g_object_unref (G_OBJECT (data->pxb));
 				g_free (data->displayname);
 				DEALLOCATE(E2_IconMatch, data);
@@ -579,6 +605,15 @@ static void	_e2_sidlg_fill_custom_store (VPATH *localpath, E2_SID_Runtime *rt)
 		g_hash_table_destroy (icon_hash);
 	}
 	g_ptr_array_free (iconpaths, TRUE);
+
+	if (incomplete || walkdata.checked > MAX_ICON_ITEMS)
+	{
+		gchar *utf = F_DISPLAYNAME_FROM_LOCALE (VPSTR(localpath));
+		gchar *msg = g_strdup_printf (
+			_("Some icons in %s are not shown, because there are too many items"), utf);
+		e2_output_print_error (msg, TRUE);
+		F_FREE (utf, VPSTR(localpath));
+	}
 }
 /**
 @brief create and fill liststore for custom icons
@@ -1202,10 +1237,10 @@ GtkWidget *e2_sid_create (GtkWidget *parent, const gchar *name, gchar *icon, Gdk
 		}
 */
 		//make dialog show the icon
-		_e2_sidlg_show_current (TRUE, rt);
+		gint page = _e2_sidlg_show_current (TRUE, rt);
 		//present the window
 		gtk_window_present (GTK_WINDOW (rt->dialog));
-		gtk_notebook_set_current_page (rt->notebook, rt->page);
+		gtk_notebook_set_current_page (rt->notebook, page);
 
 		return rt->dialog;
 	}

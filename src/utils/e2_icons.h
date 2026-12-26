@@ -152,6 +152,8 @@ typedef struct _E2_IPopulator
 {
 	GPtrArray *iconpaths;
 	GStringChunk *chunkedpaths;
+	gsize rootlen;	//length of the path of the directory which is walked
+	guint checked;	//no. of items found so far
 } E2_IPopulator;
 
 void e2_icons_register_stocks (void);

@@ -283,7 +283,8 @@ static E2_TwResult _e2_icons_customfiles_tw (VPATH *localpath, const struct stat
 	{
 		case E2TW_F:	//not-directory or link
 		case E2TW_SL:	//symbolic link to a non-directory
-			if (strcasestr (VPSTR(localpath), "stock") == NULL)
+			//ignore stock icons, but not all icons if the path to them is like that
+			if (strcasestr (VPSTR(localpath) + data->rootlen, "stock") == NULL)
 				g_ptr_array_add (data->iconpaths,
 					g_string_chunk_insert_const (data->chunkedpaths, VPSTR(localpath)));
 			break;
@@ -329,7 +330,7 @@ void e2_icons_cache_init (void)
 		GPtrArray *iconpaths = g_ptr_array_sized_new (60); //about this many icons to find
 		gchar *topdir = e2_icons_get_custom_path (FALSE);
 
-		E2_IPopulator walkdata = { iconpaths, icon_strings };
+		E2_IPopulator walkdata = { iconpaths, icon_strings, strlen (topdir), 0 };
 		e2_fs_tw (topdir, _e2_icons_customfiles_tw, &walkdata, -1, E2TW_FIXDIR|E2TW_XQT E2_ERR_NONE());
 
 		if (iconpaths->len > 0)

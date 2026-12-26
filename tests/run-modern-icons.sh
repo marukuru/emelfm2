@@ -21,8 +21,12 @@ names = {p.name for p in pathlib.Path('icons').rglob('*')
          if p.suffix in ('.svg', '.png') and 'stock' not in p.parts and not p.name.startswith('emelfm2')}
 (root/'bundled.txt').write_text('\n'.join(sorted(names)))
 (root/'pane').mkdir()
-(root/'custom').mkdir()
-(root/'custom'/'move.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ff0000"/></svg>')
+# Neither the name of a parent directory matters, nor may a pipe be opened.
+custom = root/'mystock'/'custom'
+custom.mkdir(parents=True)
+os.mkfifo(custom/'pipe.png')
+(custom/'link.png').symlink_to('pipe.png')
+(custom/'move.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ff0000"/></svg>')
 for theme in os.environ.get('E2_MODERN_TEST_THEMES', 'Adwaita,Adwaita-dark').split(','):
     rc = root/'gtkrc'
     theme_rc = pathlib.Path('/usr/share/themes')/theme/'gtk-2.0/gtkrc'
@@ -32,7 +36,7 @@ for theme in os.environ.get('E2_MODERN_TEST_THEMES', 'Adwaita,Adwaita-dark').spl
         config = root/(theme+'-'+mode)
         config.mkdir()
         env = dict(os.environ, LD_PRELOAD=str(root/'test.so'), GTK_THEME=theme,
-                   GTK2_RC_FILES=str(rc), E2_ICON_CUSTOM_DIR=str(root/'custom'))
+                   GTK2_RC_FILES=str(rc), E2_ICON_CUSTOM_DIR=str(custom))
         args = ['./emelfm2', '-c', str(config), '-1', str(root/'pane'), '-2', str(root/'pane'),
                 '-s', 'single-instance=false', '-s', 'session-end-warning=false', '-s', 'modern-ui='+mode]
         run = subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
