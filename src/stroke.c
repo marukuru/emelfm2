@@ -1790,7 +1790,7 @@ char *stroke_make_raw_sequence (const char *ascii)
 	char *start, *end, *returned;
 
 	realstart = ascii;
-	while (*realstart < '1')
+	while (*realstart != '\0' && *realstart < '1')
 		realstart++;	/* ignore leading irrelevants */
 
 	count = 1; /* even if ascii is empty */
