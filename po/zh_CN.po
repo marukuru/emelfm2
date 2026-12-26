@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: 0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-14 14:45+0000\n"
+"POT-Creation-Date: 2026-12-26 10:24+0100\n"
 "PO-Revision-Date: 2014-01-27 15:18+0800\n"
 "Last-Translator: ccpaging <ccpaging@gmail.com>\n"
 "Language-Team: ccpaging <ccpaging@gmail.com>\n"
@@ -30,11 +30,11 @@ msgstr ""
 "X-Poedit-SearchPath-8: src/utils\n"
 "X-Poedit-SearchPath-9: src/command/complete\n"
 
-#: e2_about_dialog.c:138 e2_action.c:1212 e2_alias.c:329 e2_command.c:3392
+#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3538
 msgid "help"
 msgstr "帮助"
 
-#: e2_about_dialog.c:154 e2_action.c:1184
+#: e2_about_dialog.c:154 e2_action.c:1245
 msgid "about"
 msgstr "关于"
 
@@ -76,7 +76,7 @@ msgstr ""
 msgid "contributors"
 msgstr "贡献者"
 
-#: e2_about_dialog.c:182
+#: e2_about_dialog.c:181
 msgid ""
 "This program is based on emelFM, developed by Michael Clark.\n"
 "\n"
@@ -86,537 +86,542 @@ msgstr ""
 "\n"
 "很多朋友作出了贡献."
 
-#: e2_about_dialog.c:191
+#: e2_about_dialog.c:190
 msgid "usage"
 msgstr "参数"
 
-#: e2_about_dialog.c:199 e2_option.c:1300 e2_output.c:3120
+#: e2_about_dialog.c:198 e2_option.c:1358 e2_output.c:2909
 msgid "commands"
 msgstr "命令"
 
-#: e2_about_dialog.c:206 e2_option_tree.c:1523
+#: e2_about_dialog.c:205 e2_option_tree.c:1550
 msgid "actions"
 msgstr "动作"
 
-#: e2_about_dialog.c:216 e2_filetype_dialog.c:1288
+#: e2_about_dialog.c:215 e2_filetype_dialog.c:1345
 msgid "Read the file"
 msgstr "读取文件"
 
-#: e2_about_dialog.c:216 e2_context_menu.c:420 e2_filetype_dialog.c:1287
+#: e2_about_dialog.c:215 e2_context_menu.c:420 e2_filetype_dialog.c:1344
 #: e2p_view.c:84
 msgid "_View"
 msgstr "查看(_V)"
 
-#: e2_action.c:1154
+#: e2_action.c:921 e2_command.c:2734
+#, c-format
+msgid "Cannot run '%s'"
+msgstr "无法运行 '%s'"
+
+#: e2_action.c:1215
 msgid "bookmark"
 msgstr ""
 
-#: e2_action.c:1155
+#: e2_action.c:1216
 msgid "command"
 msgstr ""
 
-#: e2_action.c:1156 e2_bookmark.c:441 e2_option_tree.c:1530
+#: e2_action.c:1217 e2_bookmark.c:443 e2_option_tree.c:1557
 msgid "children"
 msgstr ""
 
-#: e2_action.c:1157
+#: e2_action.c:1218
 msgid "configure"
 msgstr ""
 
-#: e2_action.c:1158 e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_action.c:1219 e2_option__default.c:410 e2_toolbar.c:3317
 msgid "dialog"
 msgstr ""
 
-#: e2_action.c:1159
+#: e2_action.c:1220
 msgid "dirline"
 msgstr ""
 
-#: e2_action.c:1160 e2p_du.c:273
+#: e2_action.c:1221 e2p_du.c:211
 msgid "file"
 msgstr ""
 
-#: e2_action.c:1161
+#: e2_action.c:1222
 msgid "filelist"
 msgstr ""
 
-#: e2_action.c:1162 e2_option.c:1312
+#: e2_action.c:1223 e2_option.c:1370
 msgid "history"
 msgstr ""
 
-#: e2_action.c:1163
+#: e2_action.c:1224
 msgid "option"
 msgstr ""
 
-#: e2_action.c:1164 e2_option.c:1322
+#: e2_action.c:1225 e2_option.c:1380
 msgid "output"
 msgstr "输出"
 
-#: e2_action.c:1165
+#: e2_action.c:1226
 msgid "pane1"
 msgstr ""
 
-#: e2_action.c:1166
+#: e2_action.c:1227
 msgid "pane2"
 msgstr ""
 
-#: e2_action.c:1167
+#: e2_action.c:1228
 msgid "pane"
 msgstr ""
 
-#: e2_action.c:1168 e2_option.c:1327
+#: e2_action.c:1229 e2_option.c:1385
 msgid "panes"
 msgstr "面板"
 
-#: e2_action.c:1169
+#: e2_action.c:1230
 msgid "pending"
 msgstr ""
 
-#: e2_action.c:1170 e2_config_dialog.c:1162
+#: e2_action.c:1231 e2_config_dialog.c:1144
 msgid "plugin"
 msgstr ""
 
-#: e2_action.c:1171
+#: e2_action.c:1232
 msgid "toggle"
 msgstr ""
 
-#: e2_action.c:1172 e2_bookmark.c:776
+#: e2_action.c:1233 e2_bookmark.c:811
 msgid "trash"
 msgstr ""
 
-#: e2_action.c:1173
+#: e2_action.c:1234
 msgid "separator"
 msgstr ""
 
-#: e2_action.c:1174
+#: e2_action.c:1235
 msgid "<custom command>"
 msgstr ""
 
-#: e2_action.c:1175
+#: e2_action.c:1236
 msgid "<separator>"
 msgstr ""
 
-#: e2_action.c:1176
+#: e2_action.c:1237
 msgid "<submenu>"
 msgstr ""
 
-#: e2_action.c:1178
+#: e2_action.c:1239
 msgid "<actions>"
 msgstr ""
 
-#: e2_action.c:1179
+#: e2_action.c:1240
 msgid "<bookmarks>"
 msgstr ""
 
-#: e2_action.c:1180
+#: e2_action.c:1241
 msgid "<filters>"
 msgstr ""
 
-#: e2_action.c:1181
+#: e2_action.c:1242
 msgid "<handlers>"
 msgstr ""
 
-#: e2_action.c:1182
+#: e2_action.c:1243
 msgid "<line>"
 msgstr ""
 
-#: e2_action.c:1183
+#: e2_action.c:1244
 msgid "<menu>"
 msgstr ""
 
-#: e2_action.c:1185
+#: e2_action.c:1246
 msgid "activate"
 msgstr ""
 
-#: e2_action.c:1186
+#: e2_action.c:1247
 msgid "add"
 msgstr ""
 
-#: e2_action.c:1187
+#: e2_action.c:1248
 msgid "add_history"
 msgstr ""
 
-#: e2_action.c:1188
+#: e2_action.c:1249
 msgid "adjust_ratio"
 msgstr ""
 
-#: e2_action.c:1189
+#: e2_action.c:1250
 msgid "application"
 msgstr ""
 
-#: e2_action.c:1190 e2_config_dialog.c:2170 e2_config_dialog.c:2207
+#: e2_action.c:1251 e2_config_dialog.c:2149 e2_config_dialog.c:2186
 msgid "change"
 msgstr ""
 
-#: e2_action.c:1191 e2_alias.c:327
+#: e2_action.c:1252 e2_alias.c:306
 msgid "clear"
 msgstr ""
 
-#: e2_action.c:1192
+#: e2_action.c:1253
 msgid "clear_history"
 msgstr ""
 
-#: e2_action.c:1193
+#: e2_action.c:1254
 msgid "complete"
 msgstr ""
 
-#: e2_action.c:1194 e2_task.c:2151
+#: e2_action.c:1255 e2_task.c:1944
 msgid "copy"
 msgstr ""
 
-#: e2_action.c:1195
+#: e2_action.c:1256
 msgid "copy_as"
 msgstr ""
 
-#: e2_action.c:1196
+#: e2_action.c:1257
 msgid "copy_merge"
 msgstr ""
 
-#: e2_action.c:1197
+#: e2_action.c:1258
 msgid "copy_with_time"
 msgstr ""
 
-#: e2_action.c:1198
+#: e2_action.c:1259
 msgid "default"
 msgstr ""
 
-#: e2_action.c:1199
+#: e2_action.c:1260
 msgid "del_history"
 msgstr ""
 
-#: e2_action.c:1200
+#: e2_action.c:1261
 msgid "delete"
 msgstr ""
 
-#: e2_action.c:1201
+#: e2_action.c:1262
 msgid "edit"
 msgstr ""
 
-#: e2_action.c:1202
+#: e2_action.c:1263
 msgid "edit_again"
 msgstr ""
 
-#: e2_action.c:1203
+#: e2_action.c:1264
 msgid "filetype"
 msgstr ""
 
-#: e2_action.c:1204 e2_task.c:4534 e2p_find.c:4200
+#: e2_action.c:1265 e2_task.c:4316 e2p_find.c:3898
 msgid "find"
 msgstr ""
 
-#: e2_action.c:1205
+#: e2_action.c:1266
 msgid "focus"
 msgstr ""
 
-#: e2_action.c:1206
+#: e2_action.c:1267
 msgid "fullscreen"
 msgstr ""
 
-#: e2_action.c:1207
+#: e2_action.c:1268
 msgid "go_back"
 msgstr ""
 
-#: e2_action.c:1208
+#: e2_action.c:1269
 msgid "go_forward"
 msgstr ""
 
-#: e2_action.c:1209
+#: e2_action.c:1270
 msgid "go_up"
 msgstr ""
 
-#: e2_action.c:1210
+#: e2_action.c:1271
 msgid "goto_bottom"
 msgstr ""
 
-#: e2_action.c:1211
+#: e2_action.c:1272
 msgid "goto_top"
 msgstr ""
 
-#: e2_action.c:1213 e2_mkdir_dialog.c:1070
+#: e2_action.c:1274 e2_mkdir_dialog.c:988
 msgid "info"
 msgstr ""
 
-#: e2_action.c:1214
+#: e2_action.c:1275
 msgid "insert_selection"
 msgstr ""
 
-#: e2_action.c:1215
+#: e2_action.c:1276
 msgid "invert_selection"
 msgstr ""
 
-#: e2_action.c:1216
+#: e2_action.c:1277
 msgid "list"
 msgstr ""
 
-#: e2_action.c:1217
+#: e2_action.c:1278
 msgid "mirror"
 msgstr ""
 
-#: e2_action.c:1218
+#: e2_action.c:1279
 msgid "mkdir"
 msgstr ""
 
-#: e2_action.c:1219
+#: e2_action.c:1280
 msgid "mountpoints"
 msgstr ""
 
-#: e2_action.c:1220 e2_task.c:2727
+#: e2_action.c:1281 e2_task.c:2520
 msgid "move"
 msgstr ""
 
-#: e2_action.c:1221
+#: e2_action.c:1282
 msgid "move_as"
 msgstr ""
 
-#: e2_action.c:1222 e2_select_dir_dialog.c:41
+#: e2_action.c:1283 e2_select_dir_dialog.c:41
 msgid "open"
 msgstr ""
 
-#: e2_action.c:1223
+#: e2_action.c:1284
 msgid "open_in_other"
 msgstr ""
 
-#: e2_action.c:1224
+#: e2_action.c:1285
 msgid "open_with"
 msgstr ""
 
-#: e2_action.c:1225 e2p_find.c:3663
+#: e2_action.c:1286 e2p_find.c:3364
 msgid "owners"
 msgstr ""
 
-#: e2_action.c:1226
+#: e2_action.c:1287
 msgid "page_down"
 msgstr ""
 
-#: e2_action.c:1227
+#: e2_action.c:1288
 msgid "page_up"
 msgstr ""
 
-#: e2_action.c:1228 e2_permissions_dialog.c:314
+#: e2_action.c:1289 e2_permissions_dialog.c:306
 msgid "permissions"
 msgstr ""
 
-#: e2_action.c:1229
+#: e2_action.c:1290
 msgid "print"
 msgstr ""
 
-#: e2_action.c:1230 e2_alias.c:328
+#: e2_action.c:1291 e2_alias.c:307
 msgid "quit"
 msgstr ""
 
-#: e2_action.c:1231
+#: e2_action.c:1292
 msgid "refresh"
 msgstr ""
 
-#: e2_action.c:1232
+#: e2_action.c:1293
 msgid "refreshresume"
 msgstr ""
 
-#: e2_action.c:1233
+#: e2_action.c:1294
 msgid "refreshsuspend"
 msgstr ""
 
-#: e2_action.c:1234 e2_task.c:3372
+#: e2_action.c:1295 e2_task.c:3167
 msgid "rename"
 msgstr ""
 
-#: e2_action.c:1235
+#: e2_action.c:1296
 msgid "scroll_down"
 msgstr ""
 
-#: e2_action.c:1236
+#: e2_action.c:1297
 msgid "scroll_up"
 msgstr ""
 
-#: e2_action.c:1237 e2_option.c:1333
+#: e2_action.c:1298 e2_option.c:1391
 msgid "search"
 msgstr ""
 
-#: e2_action.c:1238
+#: e2_action.c:1299
 msgid "select_type"
 msgstr ""
 
-#: e2_action.c:1239
+#: e2_action.c:1300
 msgid "send"
 msgstr ""
 
-#: e2_action.c:1240
+#: e2_action.c:1301
 msgid "set"
 msgstr ""
 
-#: e2_action.c:1241
+#: e2_action.c:1302
 msgid "show"
 msgstr ""
 
-#: e2_action.c:1242
+#: e2_action.c:1303
 msgid "show_hidden"
 msgstr ""
 
-#: e2_action.c:1243
+#: e2_action.c:1304
 msgid "show_menu"
 msgstr ""
 
-#: e2_action.c:1244
+#: e2_action.c:1305
 msgid "sortaccesssed"
 msgstr ""
 
-#: e2_action.c:1245
+#: e2_action.c:1306
 msgid "sortchanged"
 msgstr ""
 
-#: e2_action.c:1246
+#: e2_action.c:1307
 msgid "sortext"
 msgstr ""
 
-#: e2_action.c:1247
+#: e2_action.c:1308
 msgid "sortgroup"
 msgstr ""
 
-#: e2_action.c:1248
+#: e2_action.c:1309
 msgid "sortmodified"
 msgstr ""
 
-#: e2_action.c:1249
+#: e2_action.c:1310
 msgid "sortname"
 msgstr ""
 
-#: e2_action.c:1250
+#: e2_action.c:1311
 msgid "sortpermission"
 msgstr ""
 
-#: e2_action.c:1251
+#: e2_action.c:1312
 msgid "sortsize"
 msgstr ""
 
-#: e2_action.c:1252
+#: e2_action.c:1313
 msgid "sortuser"
 msgstr ""
 
-#: e2_action.c:1253
+#: e2_action.c:1314
 msgid "switch"
 msgstr ""
 
-#: e2_action.c:1254
+#: e2_action.c:1315
 msgid "symlink"
 msgstr ""
 
-#: e2_action.c:1255
+#: e2_action.c:1316
 msgid "symlink_as"
 msgstr ""
 
-#: e2_action.c:1256
+#: e2_action.c:1317
 msgid "sync"
 msgstr ""
 
-#: e2_action.c:1257
+#: e2_action.c:1318
 msgid "toggle_direction"
 msgstr ""
 
-#: e2_action.c:1258
+#: e2_action.c:1319
 msgid "toggle_focus"
 msgstr ""
 
-#: e2_action.c:1259
+#: e2_action.c:1320
 msgid "toggle_select_all"
 msgstr ""
 
-#: e2_action.c:1260
+#: e2_action.c:1321
 msgid "toggle_selected"
 msgstr ""
 
-#: e2_action.c:1262
+#: e2_action.c:1323
 msgid "tree"
 msgstr ""
 
-#: e2_action.c:1264
+#: e2_action.c:1325
 msgid "unpack"
 msgstr ""
 
-#: e2_action.c:1266
+#: e2_action.c:1327
 msgid "untrash"
 msgstr ""
 
-#: e2_action.c:1268 e2_option.c:1338
+#: e2_action.c:1329 e2_option.c:1396
 msgid "view"
 msgstr ""
 
-#: e2_action.c:1269
+#: e2_action.c:1330
 msgid "view_again"
 msgstr ""
 
-#: e2_action.c:1270
+#: e2_action.c:1331
 msgid "view_at"
 msgstr ""
 
-#: e2_action.c:1272 e2_bookmark.c:441 e2_option_tree.c:1530
+#: e2_action.c:1333 e2_bookmark.c:443 e2_option_tree.c:1557
 msgid "child"
 msgstr ""
 
-#: e2_action.c:1273 e2_menu.c:851 e2_pane.c:1325 e2_pane.c:1477 e2_pane.c:1873
-#: e2_task.c:2263 e2p_clipnames.c:112
+#: e2_action.c:1334 e2_menu.c:910 e2_pane.c:1367 e2_pane.c:1520 e2_pane.c:1921
+#: e2_task.c:2056 e2p_clipnames.c:110
 msgid "ctrl"
 msgstr ""
 
-#: e2_action.c:1274
+#: e2_action.c:1335
 msgid "dirs"
 msgstr ""
 
-#: e2_action.c:1275
+#: e2_action.c:1336
 msgid "escape"
 msgstr ""
 
-#: e2_action.c:1276
+#: e2_action.c:1337
 msgid "expand"
 msgstr ""
 
-#: e2_action.c:1277 e2p_du.c:273
+#: e2_action.c:1338 e2p_du.c:211
 msgid "files"
 msgstr ""
 
-#: e2_action.c:1278
+#: e2_action.c:1339
 msgid "off"
 msgstr ""
 
-#: e2_action.c:1279
+#: e2_action.c:1340
 msgid "on"
 msgstr ""
 
-#: e2_action.c:1280
+#: e2_action.c:1341
 msgid "quote"
 msgstr ""
 
-#: e2_action.c:1281 e2_menu.c:845 e2_menu.c:851 e2p_clipnames.c:109
+#: e2_action.c:1342 e2_menu.c:904 e2_menu.c:910 e2p_clipnames.c:107
 msgid "shift"
 msgstr ""
 
-#: e2_action.c:1282
+#: e2_action.c:1343
 msgid "top"
 msgstr ""
 
-#: e2_action.c:1286
+#: e2_action.c:1347
 msgid "<spacemenu>"
 msgstr ""
 
-#: e2_action.c:1287
+#: e2_action.c:1348
 msgid "dummy"
 msgstr ""
 
-#: e2_action.c:1288
+#: e2_action.c:1349
 msgid "namespace"
 msgstr ""
 
-#: e2_action.c:1289
+#: e2_action.c:1350
 msgid "unpack_in_other"
 msgstr ""
 
-#: e2_action.c:1292
+#: e2_action.c:1353
 msgid "key"
 msgstr ""
 
-#: e2_action.c:1295
+#: e2_action.c:1356
 msgid "fake"
 msgstr ""
 
-#: e2_action.c:1298 e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_action.c:1359 e2_option__default.c:410 e2_toolbar.c:3317
 msgid "button"
 msgstr ""
 
@@ -970,7 +975,7 @@ msgstr ""
 msgid "Search actions"
 msgstr "文件动作"
 
-#: e2_action_search.c:504 e2_button.c:42 e2_icons.c:917 e2_icons.c:1170
+#: e2_action_search.c:504 e2_button.c:42 e2_icons.c:932 e2_icons.c:1185
 msgid "_Close"
 msgstr "关闭(_C)"
 
@@ -984,13 +989,13 @@ msgstr ""
 msgid "Clear search"
 msgstr "关闭(_C)"
 
-#: e2_action_search.c:534 e2_context_menu.c:490 e2_keybinding.c:1792
-#: e2_mousebinding.c:1846 e2_mousegesture.c:1327 e2_permissions_dialog.c:454
-#: e2_toolbar.c:3526 e2_toolbar.c:3598 e2_toolbar.c:3764
+#: e2_action_search.c:534 e2_context_menu.c:490 e2_keybinding.c:1829
+#: e2_mousebinding.c:1846 e2_mousegesture.c:1327 e2_permissions_dialog.c:434
+#: e2_toolbar.c:3400 e2_toolbar.c:3472 e2_toolbar.c:3638
 msgid "Action"
 msgstr "执行"
 
-#: e2_action_search.c:534 e2_filetype.c:982 e2_keybinding.c:1786
+#: e2_action_search.c:534 e2_filetype.c:982 e2_keybinding.c:1823
 #: e2_mousebinding.c:1834 e2_mousegesture.c:1319
 msgid "Category"
 msgstr "分类"
@@ -1008,186 +1013,186 @@ msgstr "文件扩展名"
 msgid "↑ / ↓: select action    Enter: run action    Esc: close"
 msgstr ""
 
-#: e2_alias.c:317
+#: e2_alias.c:296
 msgid "x"
 msgstr ""
 
-#: e2_alias.c:318 e2_alias.c:323 e2_toolbar.c:3566 e2p_upgrade.c:173
+#: e2_alias.c:297 e2_alias.c:302 e2_toolbar.c:3440 e2p_upgrade.c:177
 msgid "Done. Press enter "
 msgstr "完成. 按 enter "
 
-#: e2_alias.c:318
+#: e2_alias.c:297
 msgid "xx"
 msgstr ""
 
-#: e2_alias.c:330 e2_output.c:3125
+#: e2_alias.c:309 e2_output.c:2914
 msgid "keys"
 msgstr ""
 
-#: e2_alias.c:332 e2_output.c:3131
+#: e2_alias.c:311 e2_output.c:2920
 msgid "buttons"
 msgstr "按钮"
 
-#: e2_alias.c:334
+#: e2_alias.c:313
 msgid "e2ps"
 msgstr ""
 
-#: e2_alias.c:336
+#: e2_alias.c:315
 msgid "cns"
 msgstr ""
 
-#: e2_alias.c:359
+#: e2_alias.c:338
 msgid "Match"
 msgstr "匹配"
 
-#: e2_alias.c:362
+#: e2_alias.c:341
 msgid "Stop"
 msgstr "停止"
 
-#: e2_alias.c:364
+#: e2_alias.c:343
 msgid "Replace"
 msgstr "替换"
 
-#: e2_bookmark.c:439
+#: e2_bookmark.c:441
 msgid "Are you sure that you want to delete the bookmark"
 msgstr "要删除书签吗?"
 
-#: e2_bookmark.c:441 e2p_du.c:276
+#: e2_bookmark.c:443 e2p_du.c:214
 msgid "and"
 msgstr "并且"
 
-#: e2_bookmark.c:441 e2_bookmark.c:443 e2_dialog.c:1537 e2_dialog.c:1673
-#: e2_dialog.c:1679 e2_dialog.c:1772 e2_dialog.c:1813 e2_edit_dialog.c:782
-#: e2_edit_dialog.c:1012 e2_main.c:1002 e2_option_tree.c:1523
-#: e2_option_tree.c:1530 e2p_crypt.c:852 e2p_rename.c:1117
+#: e2_bookmark.c:443 e2_bookmark.c:445 e2_dialog.c:1549 e2_dialog.c:1685
+#: e2_dialog.c:1691 e2_dialog.c:1784 e2_dialog.c:1826 e2_edit_dialog.c:836
+#: e2_edit_dialog.c:1201 e2_main.c:1015 e2_option_tree.c:1550
+#: e2_option_tree.c:1557 e2p_crypt.c:828 e2p_rename.c:808
 msgid "confirm"
 msgstr "确认"
 
-#: e2_bookmark.c:548
+#: e2_bookmark.c:552
 msgid "_Add child"
 msgstr "新增子项(_A)"
 
-#: e2_bookmark.c:549
+#: e2_bookmark.c:553
 msgid "Bookmark the current directory a child of the selected item"
 msgstr "将当前文件夹作为选择项的子项加入书签"
 
-#: e2_bookmark.c:554
+#: e2_bookmark.c:558
 msgid "_Add after"
 msgstr "新增到后面(_A)"
 
-#: e2_bookmark.c:555
+#: e2_bookmark.c:559
 msgid "Bookmark the current directory after the selected item"
 msgstr "在选择项的后面加入当前文件夹"
 
-#: e2_bookmark.c:559 e2_button.c:57 e2_context_menu.c:429 e2_icons.c:923
-#: e2_icons.c:1176 e2p_unpack.c:778
+#: e2_bookmark.c:563 e2_button.c:57 e2_context_menu.c:429 e2_icons.c:938
+#: e2_icons.c:1191 e2p_unpack.c:706
 msgid "_Delete"
 msgstr "删除(_D)"
 
-#: e2_bookmark.c:560
+#: e2_bookmark.c:564
 msgid "Delete the selected bookmark, and its children if any"
 msgstr "删除选择的书签及其子项"
 
-#: e2_bookmark.c:764
+#: e2_bookmark.c:799
 msgid "_home"
 msgstr ""
 
-#: e2_bookmark.c:767
+#: e2_bookmark.c:802
 msgid "cdrom"
 msgstr ""
 
-#: e2_bookmark.c:769
+#: e2_bookmark.c:804
 msgid "root"
 msgstr ""
 
-#: e2_bookmark.c:770
+#: e2_bookmark.c:805
 msgid "Your home directory"
 msgstr "你的 home 文件夹"
 
-#: e2_bookmark.c:770
+#: e2_bookmark.c:805
 msgid "home"
 msgstr ""
 
-#: e2_bookmark.c:771
+#: e2_bookmark.c:806
 msgid "media"
 msgstr ""
 
-#: e2_bookmark.c:772
+#: e2_bookmark.c:807
 msgid "mnt"
 msgstr ""
 
-#: e2_bookmark.c:773
+#: e2_bookmark.c:808
 msgid "usr"
 msgstr ""
 
-#: e2_bookmark.c:774
+#: e2_bookmark.c:809
 msgid "usr/local"
 msgstr ""
 
-#: e2_bookmark.c:776
+#: e2_bookmark.c:811
 msgid "default trash directory"
 msgstr "缺省的回收站文件夹"
 
-#: e2_bookmark.c:794 e2_context_menu.c:481 e2_menu.c:1883 e2_plugins.c:1715
-#: e2_toolbar.c:3520 e2_toolbar.c:3592 e2_toolbar.c:3758
+#: e2_bookmark.c:829 e2_context_menu.c:481 e2_menu.c:1945 e2_plugins.c:1520
+#: e2_toolbar.c:3394 e2_toolbar.c:3466 e2_toolbar.c:3632
 msgid "Label"
 msgstr "标签"
 
-#: e2_bookmark.c:796 e2_context_menu.c:483 e2_filetype.c:989
-#: e2_filetype_dialog.c:1091 e2_menu.c:1881 e2_plugins.c:1717 e2_toolbar.c:3522
-#: e2_toolbar.c:3594 e2_toolbar.c:3760
+#: e2_bookmark.c:831 e2_context_menu.c:483 e2_filetype.c:989
+#: e2_filetype_dialog.c:1141 e2_menu.c:1943 e2_plugins.c:1522 e2_toolbar.c:3396
+#: e2_toolbar.c:3468 e2_toolbar.c:3634
 msgid "Icon"
 msgstr "图标"
 
-#: e2_bookmark.c:798 e2_menu.c:1885 e2_plugins.c:1719 e2_toolbar.c:3524
-#: e2_toolbar.c:3596 e2_toolbar.c:3762
+#: e2_bookmark.c:833 e2_menu.c:1947 e2_plugins.c:1524 e2_toolbar.c:3398
+#: e2_toolbar.c:3470 e2_toolbar.c:3636
 msgid "Tooltip"
 msgstr "提示"
 
-#: e2_bookmark.c:800
+#: e2_bookmark.c:835
 msgid "Path"
 msgstr "路径"
 
-#: e2_bookmark.c:808
+#: e2_bookmark.c:843
 msgid "open bookmark in other pane on middle-button click"
 msgstr "点击鼠标中键, 在另一个面板打开书签"
 
-#: e2_bookmark.c:809
+#: e2_bookmark.c:844
 msgid ""
 "Clicking the middle mouse button on a bookmark will open it in the other "
 "file pane"
 msgstr "点击鼠标中间, 在另一个面板打开书签 "
 
-#: e2_bookmark.c:813
+#: e2_bookmark.c:848
 msgid "focus file pane after opening a bookmark in it"
 msgstr "打开书签后, 激活面板"
 
-#: e2_bookmark.c:814
+#: e2_bookmark.c:849
 msgid ""
 "After opening a bookmark in the inactive file pane, that pane will become "
 "the active one"
 msgstr "在非活动面板打开书签, 该面板将被设置为当前面板 "
 
-#: e2_bookmark.c:820
+#: e2_bookmark.c:855
 msgid "confirm any delete of a selected bookmark"
 msgstr "删除所选择的书签时, 要求确认"
 
-#: e2_bookmark.c:821
+#: e2_bookmark.c:856
 msgid "You will be asked to confirm, before deleting any bookmark"
 msgstr "删除书签前, 要求确认"
 
-#: e2_bookmark.c:825
+#: e2_bookmark.c:860
 msgid "confirm any delete of multiple bookmarks"
 msgstr "删除多个书签时, 要求确认"
 
-#: e2_bookmark.c:826
+#: e2_bookmark.c:861
 msgid ""
 "You will be asked to confirm, before deleting any bookmark that has "
 "'children'"
 msgstr "如果要删除书签含有子项, 要求确认"
 
-#: e2_button.c:30 e2_button.c:59 e2_icons.c:913 e2_icons.c:1166
-#: e2p_upgrade.c:121
+#: e2_button.c:30 e2_button.c:59 e2_icons.c:928 e2_icons.c:1181
+#: e2p_upgrade.c:120
 msgid "_Cancel"
 msgstr "取消(_C)"
 
@@ -1199,7 +1204,7 @@ msgstr "确定(_T)"
 msgid "Change all unprocessed items"
 msgstr "改变所有未处理过的文件"
 
-#: e2_button.c:34 e2_icons.c:997 e2_icons.c:1250
+#: e2_button.c:34 e2_icons.c:1012 e2_icons.c:1265
 msgid "_All"
 msgstr "全部(_A)"
 
@@ -1207,26 +1212,26 @@ msgstr "全部(_A)"
 msgid "Abandon any changes"
 msgstr "放弃全部变更"
 
-#: e2_button.c:37 e2_icons.c:930 e2_icons.c:1183
+#: e2_button.c:37 e2_icons.c:945 e2_icons.c:1198
 msgid "_Discard"
 msgstr "放弃(_D)"
 
-#: e2_button.c:40 e2_icons.c:992 e2_icons.c:1245 e2_tree_dialog.c:1206
-#: e2p_thumbnail.c:1244
+#: e2_button.c:40 e2_icons.c:1007 e2_icons.c:1260 e2_tree_dialog.c:1187
+#: e2p_thumbnail.c:987
 msgid "_Refresh"
 msgstr "刷新(_R)"
 
-#: e2_button.c:44 e2_mkdir_dialog.c:1142
+#: e2_button.c:44 e2_mkdir_dialog.c:1059
 msgid "C_reate"
 msgstr "新建(_R)"
 
-#: e2_button.c:46 e2_icons.c:993 e2_icons.c:1246 e2_option_tree.c:1921
-#: e2_permissions_dialog.c:474
+#: e2_button.c:46 e2_icons.c:1008 e2_icons.c:1261 e2_option_tree.c:1941
+#: e2_permissions_dialog.c:454
 msgid "_Remove"
 msgstr "移除(_R)"
 
-#: e2_button.c:48 e2_icons.c:911 e2_icons.c:1164 e2p_config.c:1235
-#: e2p_config.c:1379 e2p_upgrade.c:112
+#: e2_button.c:48 e2_icons.c:926 e2_icons.c:1179 e2p_config.c:1154
+#: e2p_config.c:1298 e2p_upgrade.c:111
 msgid "_Apply"
 msgstr "应用(_A)"
 
@@ -1254,7 +1259,7 @@ msgstr "不改变这个文件"
 msgid "Do not change this"
 msgstr "不改变这个"
 
-#: e2_cache.c:618
+#: e2_cache.c:639
 #, c-format
 msgid ""
 "%sThis file stores runtime configuration data for %s.\n"
@@ -1265,7 +1270,7 @@ msgstr ""
 "%s 文件将被覆盖, 当 %s 关闭时.\n"
 "\n"
 
-#: e2_cache.c:856
+#: e2_cache.c:829
 #, c-format
 msgid "Cannot write cache file %s - %s"
 msgstr "无法写入缓冲文件 %s - %s"
@@ -1389,138 +1394,133 @@ msgid ""
 "path\n"
 msgstr "启动选项必须用 \"-\" or \"--\" 开始, 或者是一个正确的文件夹路径\n"
 
-#: e2_command.c:696 e2_command.c:1286 e2_command.c:1715
+#: e2_command.c:777 e2_command.c:1367 e2_command.c:1804
 msgid "returned"
 msgstr "返回"
 
-#: e2_command.c:857
+#: e2_command.c:938
 #, c-format
 msgid "Command '%s' - %s"
 msgstr "命令 '%s' - %s"
 
-#: e2_command.c:1181
+#: e2_command.c:1262
 #, c-format
 msgid "Error while launching '%s'"
 msgstr "执行命令 '%s' 时, 发生错误"
 
-#: e2_command.c:1207
+#: e2_command.c:1288
 msgid "Cannot find last child process"
 msgstr "没有找到最后的子进程"
 
-#: e2_command.c:1215
+#: e2_command.c:1296
 #, c-format
 msgid "Cannot find child process with pid %ld"
 msgstr "无法子进程 pid %ld "
 
-#: e2_command.c:1218
+#: e2_command.c:1299
 #, c-format
 msgid "Cannot communicate to process %ld"
 msgstr "无法与进程 %ld 通讯"
 
-#: e2_command.c:1233
+#: e2_command.c:1314
 msgid "Failed writing to child"
 msgstr "无法写子进程"
 
-#: e2_command.c:1723
+#: e2_command.c:1812
 #, c-format
 msgid "Strange error: could not run '%s'"
 msgstr "错误： 无法运行 '%s'"
 
-#: e2_command.c:1748
+#: e2_command.c:1872
 #, c-format
 msgid "The process with pid %ld is not our child"
 msgstr "进程 pid %ld 不是我们的子进程"
 
-#: e2_command.c:1768 e2_command.c:1786
+#: e2_command.c:1879 e2_command.c:1898
 #, c-format
 msgid "Failed writing to child: %s"
 msgstr "无法写子进程: %s"
 
-#: e2_command.c:2012
+#: e2_command.c:2128
 msgid "nothing is waiting"
 msgstr "没有正在等待的进程"
 
-#: e2_command.c:2016 e2_task.c:4648
+#: e2_command.c:2132 e2_task.c:4430
 msgid "task"
 msgstr "任务"
 
-#: e2_command.c:2036 e2_command.c:2141 e2_command.c:2209 e2_menu.c:1015
+#: e2_command.c:2152 e2_command.c:2257 e2_command.c:2325 e2_menu.c:1074
 msgid "<selected items>"
 msgstr "<选择文件>"
 
-#: e2_command.c:2110
+#: e2_command.c:2226
 msgid "nothing is running"
 msgstr "没有正在运行的进程"
 
-#: e2_command.c:2114
+#: e2_command.c:2230
 msgid " (pid)   task    directory"
 msgstr "(pid) 任务文件夹"
 
-#: e2_command.c:2183
+#: e2_command.c:2299
 msgid "task @ directory || result"
 msgstr "任务 @ 文件夹 || 结果"
 
-#: e2_command.c:2215 e2_command.c:2227
+#: e2_command.c:2331 e2_command.c:2343
 msgid "OK"
 msgstr "确定"
 
-#: e2_command.c:2215 e2_command.c:2230
+#: e2_command.c:2331 e2_command.c:2346
 msgid "error"
 msgstr "错误"
 
-#: e2_command.c:2451 e2_command.c:3135
+#: e2_command.c:2564 e2_command.c:3260
 #, c-format
 msgid "Failed parsing command '%s' - %s"
 msgstr "无法解析命令 '%s' - %s"
 
-#: e2_command.c:2620
-#, c-format
-msgid "Cannot run '%s'"
-msgstr "无法运行 '%s'"
-
-#: e2_command.c:2776 e2p_du.c:333
+#: e2_command.c:2895 e2p_du.c:318
 msgid "Failed to expand macros"
 msgstr "扩展宏失败"
 
-#: e2_command.c:2836
+#: e2_command.c:2961
 msgid "Invalid quoting in variable value"
 msgstr ""
 
-#: e2_command.c:3024
+#: e2_command.c:3149
 #, fuzzy
 msgid "cd requires one directory"
 msgstr "在当前面板的文件夹下"
 
-#: e2_command.c:3235
+#: e2_command.c:3363
 #, c-format
 msgid "Cannot send \"%s\" to a child process"
 msgstr "无法发送 \"%s\" 到子进程"
 
-#: e2_command.c:3457
+#: e2_command.c:3603
 msgid "x terminal emulator:"
 msgstr "X 终端仿真:"
 
-#: e2_command.c:3458
+#: e2_command.c:3604
 msgid ""
 "This is the external command/application that will be be run when emelFM2 is "
 "asked to open a terminal"
 msgstr "这是 emelFM2 用于打开终端的命令或者应用程序"
 
-#: e2_command.c:3461
+#: e2_command.c:3607
 msgid "use external file-viewer"
 msgstr "使用外部文件查看程序"
 
-#: e2_command.c:3462
+#: e2_command.c:3608
 msgid ""
 "If activated, the command entered below will be run to view file content, "
 "instead of launching the internal viewer"
 msgstr "下面这条命令将替代内部的文件查看程序"
 
-#: e2_command.c:3465
+#: e2_command.c:3611
 msgid "viewer command:"
 msgstr "查看:"
 
-#: e2_command.c:3466
+#: e2_command.c:3612
 msgid ""
 "This is a command to run an external application for viewing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1528,21 +1528,21 @@ msgstr ""
 "这条命令将运行一个外部的应用程序来查看文件内容.\n"
 "第一个被选择的文件将被作为第一个参数"
 
-#: e2_command.c:3470
+#: e2_command.c:3616
 msgid "use external file-editor"
 msgstr "使用外部编辑器"
 
-#: e2_command.c:3471
+#: e2_command.c:3617
 msgid ""
 "If activated, the command entered below will be run to edit file content, "
 "instead of launching the internal editor"
 msgstr "下面这条命令将替代内部的文件编辑程序"
 
-#: e2_command.c:3474
+#: e2_command.c:3620
 msgid "editor command:"
 msgstr "编辑:"
 
-#: e2_command.c:3475
+#: e2_command.c:3621
 msgid ""
 "This is a command to run an external application for editing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1550,53 +1550,53 @@ msgstr ""
 "这条命令将运行一个外部的应用程序来编辑文件内容.\n"
 "第一个被选择的文件将被作为第一个参数"
 
-#: e2_command.c:3479
+#: e2_command.c:3625
 msgid "use external encoding converter"
 msgstr "使用外部编码转换程序"
 
-#: e2_command.c:3480
+#: e2_command.c:3626
 msgid ""
 "If activated, the command entered below will be run, instead of using the "
 "internal conversion functions, to convert file character encoding when needed"
 msgstr "当需要转换文件字符编码时, 下面这条命令将替代内部的编码转换程序"
 
-#: e2_command.c:3483
+#: e2_command.c:3629
 msgid "File encoding:"
 msgstr "文件编码:"
 
-#: e2_command.c:3484
+#: e2_command.c:3630
 msgid "converter command:"
 msgstr "转换:"
 
-#: e2_command.c:3485
+#: e2_command.c:3631
 msgid ""
 "A command which runs an external application to convert text encoding to "
 "UTF-8"
 msgstr "运行外部程序, 转换字符编码为 UTF-8"
 
-#: e2_command.c:3489
+#: e2_command.c:3635
 msgid "use aliases"
 msgstr "使用别名"
 
-#: e2_command.c:3490
+#: e2_command.c:3636
 msgid "This is a general switch to turn on/off alias handling for commands"
 msgstr "打开/关闭命令的别名处理"
 
-#: e2_command.c:3493
+#: e2_command.c:3639
 msgid "interpret 'relative' paths"
 msgstr "解释'相对'路径 "
 
-#: e2_command.c:3494
+#: e2_command.c:3640
 msgid ""
 "This enables correct interpretation of paths containing '..' etc. These "
 "might be typed in, or attached to a button, say"
 msgstr "这将解释含有 '..' 的路径."
 
-#: e2_command.c:3498
+#: e2_command.c:3644
 msgid "watch priority"
 msgstr "观察优先级"
 
-#: e2_command.c:3499
+#: e2_command.c:3645
 msgid ""
 "The watch priority of commands influences how fast program\n"
 "output is read from i/o channels. A too-high priority might\n"
@@ -1608,176 +1608,176 @@ msgstr ""
 "的反应迟钝, 并且影响自动卷屏.\n"
 "(注意: 负值表示更高的优先级, 正值表示较低的优先级)"
 
-#: e2_command.c:3508
+#: e2_command.c:3654
 msgid "stop after timeout"
 msgstr "超时后停止"
 
-#: e2_command.c:3509
+#: e2_command.c:3655
 msgid ""
 "If activated, each file operation will be terminated if not finished within "
 "the time-interval set below"
 msgstr "当超过下面的时间设置后, 文件操作将被终端"
 
-#: e2_command.c:3512
+#: e2_command.c:3658
 msgid "timeout interval"
 msgstr "超时"
 
-#: e2_command.c:3513
+#: e2_command.c:3659
 msgid "The interval (seconds) allowed to complete any file operation"
 msgstr "允许完成文件操作的时间(秒)"
 
-#: e2_command.c:3516
+#: e2_command.c:3662
 msgid "confirm any delete"
 msgstr "删除前, 要求确认"
 
-#: e2_command.c:3517
+#: e2_command.c:3663
 msgid ""
 "If activated, you will be asked for confirmation before actually deleting "
 "anything"
 msgstr "在删除文件前, 要求确认"
 
-#: e2_command.c:3519
+#: e2_command.c:3665
 msgid "confirm any overwrite"
 msgstr "覆盖前, 要求确认"
 
-#: e2_command.c:3520
+#: e2_command.c:3666
 msgid ""
 "If activated, you will be asked for confirmation before actually overwriting "
 "anything"
 msgstr "在覆盖文件前, 要求确认"
 
-#: e2_command.c:3522
+#: e2_command.c:3668
 msgid "relative symlinks"
 msgstr "相对链接"
 
-#: e2_command.c:3523
+#: e2_command.c:3669
 msgid ""
 "This gives each created symlink a relative path to its source, like '../../"
 "<otherbranch>/<file>', instead of a full path referenced to /"
 msgstr ""
 "用基于根的完整路径代替链接中类似包含 '../../<文件夹>/<文件>' 的相对路径"
 
-#: e2_command_line.c:1025
+#: e2_command_line.c:1037
 msgid "all"
 msgstr "全部"
 
-#: e2_command_line.c:1033
+#: e2_command_line.c:1045
 msgid "mounts"
 msgstr "装载"
 
-#: e2_command_line.c:1046
+#: e2_command_line.c:1061
 msgid "shell"
 msgstr ""
 
-#: e2_command_line.c:1189
+#: e2_command_line.c:1203
 #, c-format
 msgid "Warning - process %s is not active"
 msgstr "警告 - 进程 %s 未激活"
 
-#: e2_command_line.c:1591
+#: e2_command_line.c:1605
 msgid "show last"
 msgstr "显示最后一次的命令"
 
-#: e2_command_line.c:1592
+#: e2_command_line.c:1606
 msgid ""
 "If activated, the last-entered command will be displayed, instead of an "
 "empty line"
 msgstr "显示最后一次输入的命令, 代替原来的空行"
 
-#: e2_command_line.c:1597
+#: e2_command_line.c:1611
 msgid "maximum number of history entries"
 msgstr "保存命令记录的条数"
 
-#: e2_command_line.c:1598
+#: e2_command_line.c:1612
 msgid ""
 "This is the largest number of command-line history entries that will be "
 "recorded. Set to 0 for no limit"
 msgstr "这是保存命令行记录条数的最大值. 0, 无限制."
 
-#: e2_command_line.c:1601
+#: e2_command_line.c:1615
 msgid "double entries"
 msgstr "记录多次"
 
-#: e2_command_line.c:1602
+#: e2_command_line.c:1616
 msgid "This allows entries to be recorded more than once in the history list"
 msgstr "允许历史记录中有重复的记录"
 
-#: e2_command_line.c:1605 e2_command_line.c:1658
+#: e2_command_line.c:1619 e2_command_line.c:1672
 msgid "cyclic list"
 msgstr "循环列表"
 
-#: e2_command_line.c:1606
+#: e2_command_line.c:1620
 msgid ""
 "When scanning the history list, cycle from either end around to the other "
 "end, instead of stopping"
 msgstr "扫描历史记录时, 到达文件尾部自动从头开始, 而不是停止"
 
-#: e2_command_line.c:1610 e2_command_line.c:1663
+#: e2_command_line.c:1624 e2_command_line.c:1677
 msgid "show as a menu"
 msgstr "显示为菜单"
 
-#: e2_command_line.c:1611
+#: e2_command_line.c:1625
 msgid ""
 "If activated, the history entries will be presented as a menu. For most "
 "Gtk+2 themes, this will not be as attractive as the list view"
 msgstr ""
 "历史命令将被显示为菜单. 在大多数 Gtk+2 主题中, 这并不比列表框更有吸引力"
 
-#: e2_command_line.c:1618
+#: e2_command_line.c:1632
 msgid "append space after unique items"
 msgstr "在文件名后添加空格"
 
-#: e2_command_line.c:1619
+#: e2_command_line.c:1633
 msgid ""
 "This appends a 'space' character to the end of a unique successful match of "
 "a file"
 msgstr "如果唯一匹配的文件, 在文件名后添加空格"
 
-#: e2_command_line.c:1626
+#: e2_command_line.c:1640
 msgid "show last entry"
 msgstr "显示最后一次的命令"
 
-#: e2_command_line.c:1627
+#: e2_command_line.c:1641
 msgid ""
 "If activated, the last-entered directory will be displayed, instead of an "
 "empty line"
 msgstr "显示最后的文件夹, 代替原来的空行"
 
-#: e2_command_line.c:1631
+#: e2_command_line.c:1645
 msgid "show pathname as a tooltip"
 msgstr "在提示信息中显示路径名"
 
-#: e2_command_line.c:1632
+#: e2_command_line.c:1646
 msgid ""
 "If activated, the full directory pathname will display as a tooltip. This is "
 "useful when the path is too long for the normal display"
 msgstr "完整的路径名将被显示在提示中. 路径名可能太长, 不适合常规显示"
 
-#: e2_command_line.c:1637
+#: e2_command_line.c:1651
 msgid "<Tab> only"
 msgstr "只有 <Tab>"
 
-#: e2_command_line.c:1637
+#: e2_command_line.c:1651
 msgid "inserted"
 msgstr "插入"
 
-#: e2_command_line.c:1637
+#: e2_command_line.c:1651
 msgid "selected"
 msgstr "已选择"
 
-#: e2_command_line.c:1638
+#: e2_command_line.c:1652
 msgid "directory path completion"
 msgstr "补全文件夹路径"
 
-#: e2_command_line.c:1639
+#: e2_command_line.c:1653
 msgid "This determines the mode of completion when keying a directory-path"
 msgstr "键入时, 补全文件夹路径"
 
-#: e2_command_line.c:1644
+#: e2_command_line.c:1658
 msgid "auto update"
 msgstr "自动更新"
 
-#: e2_command_line.c:1645
+#: e2_command_line.c:1659
 msgid ""
 "If activated, all opened directories will be added to pane history, "
 "otherwise, manual addition is needed"
@@ -1785,153 +1785,153 @@ msgstr ""
 "如果激活该选项, 所有打开过的文件夹都将被加入面板的历史记录. 否则, 需要手工添"
 "加."
 
-#: e2_command_line.c:1648
+#: e2_command_line.c:1662
 msgid "maximum number of entries"
 msgstr "历史的记录最多保存"
 
-#: e2_command_line.c:1649
+#: e2_command_line.c:1663
 msgid ""
 "This is the largest number of directory-line history entries that will be "
 "retained"
 msgstr "记录文件夹历史的最大条数"
 
-#: e2_command_line.c:1653
+#: e2_command_line.c:1667
 msgid "repeated entries"
 msgstr "允许重复记录"
 
-#: e2_command_line.c:1654
+#: e2_command_line.c:1668
 msgid "Allows entries to be recorded more than once in the history list"
 msgstr "允许历史记录中有重复的记录"
 
-#: e2_command_line.c:1659
+#: e2_command_line.c:1673
 msgid ""
 "When scanning a history list, cycle from either end around to the other end, "
 "instead of stopping"
 msgstr "扫描历史记录时, 到达文件尾部自动从头开始, 而不是停止"
 
-#: e2_command_line.c:1664
+#: e2_command_line.c:1678
 msgid ""
 "If activated, the directory line history will be presented as a menu. For "
 "most for most Gtk+2 themes, this will not be as attractive as the list view"
 msgstr ""
 "文件夹记录将被显示为菜单. 在大多数 Gtk+2 主题中, 这并不比列表框更有吸引力"
 
-#: e2_command_quoting.c:71
+#: e2_command_quoting.c:72
 msgid "Invalid Unicode escape in ANSI-C quoted string"
 msgstr ""
 
-#: e2_command_quoting.c:102
+#: e2_command_quoting.c:103
 msgid "Unterminated ANSI-C quoted string"
 msgstr ""
 
-#: e2_config_dialog.c:190 e2_config_dialog.c:1980
+#: e2_config_dialog.c:212 e2_config_dialog.c:1959
 msgid "configuration"
 msgstr "配置"
 
-#: e2_config_dialog.c:302 e2_option_tree_context_menu.c:301
+#: e2_config_dialog.c:324 e2_option_tree_context_menu.c:301
 msgid "_Expand"
 msgstr "展开(_E)"
 
-#: e2_config_dialog.c:303
+#: e2_config_dialog.c:325
 msgid "Expand all rows"
 msgstr "展开所有的行"
 
-#: e2_config_dialog.c:304 e2_option_tree_context_menu.c:305
-#: e2_tree_dialog.c:1204
+#: e2_config_dialog.c:326 e2_option_tree_context_menu.c:305
+#: e2_tree_dialog.c:1185
 msgid "C_ollapse"
 msgstr "折叠(_O)"
 
-#: e2_config_dialog.c:305
+#: e2_config_dialog.c:327
 msgid "Collapse all rows"
 msgstr "折叠所有的行"
 
-#: e2_config_dialog.c:820
+#: e2_config_dialog.c:844
 msgid "Reverting to default configuration cannot be undone"
 msgstr "恢复到缺省配置, 不可撤销"
 
-#: e2_config_dialog.c:1141
+#: e2_config_dialog.c:1123
 msgid "Select and continue"
 msgstr "选择并继续"
 
-#: e2_config_dialog.c:1146
+#: e2_config_dialog.c:1128
 msgid "choose plugin"
 msgstr "选择插件"
 
-#: e2_config_dialog.c:1279
+#: e2_config_dialog.c:1261
 #, c-format
 msgid "Choose font: %s"
 msgstr "选择字体: %s"
 
-#: e2_config_dialog.c:1359
+#: e2_config_dialog.c:1341
 msgid "abcd efgh ABCD EFGH"
 msgstr "abcd efgh ABCD EFGH 示范文字"
 
-#: e2_config_dialog.c:1359
+#: e2_config_dialog.c:1341
 msgid "example:"
 msgstr "例如:"
 
-#: e2_config_dialog.c:1474
+#: e2_config_dialog.c:1456
 msgid "Color data are not stored there"
 msgstr "颜色配置没有被保存过"
 
-#: e2_config_dialog.c:1494 e2_config_dialog.c:1503
+#: e2_config_dialog.c:1476 e2_config_dialog.c:1485
 msgid "The current color descriptor is not valid"
 msgstr "当前的颜色配置不正确"
 
-#: e2_config_dialog.c:1510 e2_config_dialog.c:1518
+#: e2_config_dialog.c:1492 e2_config_dialog.c:1500
 msgid "Set filetype color"
 msgstr "设置不同文件类型的颜色"
 
-#: e2_config_dialog.c:1653
+#: e2_config_dialog.c:1635
 #, c-format
 msgid "Choose color: %s"
 msgstr "选择颜色: %s"
 
-#: e2_config_dialog.c:1745
+#: e2_config_dialog.c:1727
 msgid "abCD"
 msgstr "abCD 示范文字"
 
-#: e2_config_dialog.c:1745
+#: e2_config_dialog.c:1727
 msgid "currently:"
 msgstr "当前:"
 
-#: e2_config_dialog.c:2029 e2_filetype_dialog.c:1022
+#: e2_config_dialog.c:2008 e2_filetype_dialog.c:1072
 msgid "Categories"
 msgstr "分类"
 
-#: e2_config_dialog.c:2171
+#: e2_config_dialog.c:2150
 msgid "Click to open a font select dialog"
 msgstr "点击打开字体选取对话框"
 
-#: e2_config_dialog.c:2208
+#: e2_config_dialog.c:2187
 msgid "Click to open a color selection dialog"
 msgstr "点击打开颜色选取对话框"
 
-#: e2_config_dialog.c:2331
+#: e2_config_dialog.c:2310
 msgid "De_fault"
 msgstr "缺省(_F)"
 
-#: e2_config_dialog.c:2332
+#: e2_config_dialog.c:2311
 msgid "Revert all options to their default settings"
 msgstr "恢复所有的选项为缺省的设置"
 
-#: e2_config_dialog.c:2337
+#: e2_config_dialog.c:2316
 msgid "_Basic"
 msgstr "基本(_B)"
 
-#: e2_config_dialog.c:2338
+#: e2_config_dialog.c:2317
 msgid "Display only the basic configuration options"
 msgstr "只显示基本配置选项"
 
-#: e2_config_dialog.c:2344
+#: e2_config_dialog.c:2323
 msgid "Ad_vanced"
 msgstr "高级(_V)"
 
-#: e2_config_dialog.c:2345
+#: e2_config_dialog.c:2324
 msgid "Display all configuration options"
 msgstr "显示所有配置选项"
 
-#: e2_context_menu.c:418 e2p_thumbnail.c:1229
+#: e2_context_menu.c:418 e2p_thumbnail.c:971
 msgid "Open _with.."
 msgstr "打开, 其它(_W).."
 
@@ -1943,26 +1943,26 @@ msgstr "信息(_I)"
 msgid "_Actions"
 msgstr "动作(_A)"
 
-#: e2_context_menu.c:425 e2_dnd.c:827 e2_file_info_dialog.c:343
-#: e2_filetype_dialog.c:734 e2_icons.c:921 e2_icons.c:1174
-#: e2_option_tree_context_menu.c:287 e2_output.c:1802 e2_terminal.c:464
-#: e2_toolbar.c:3485 e2_tree_dialog.c:1200 e2_view_dialog.c:1097
+#: e2_context_menu.c:425 e2_dnd.c:912 e2_file_info_dialog.c:303
+#: e2_filetype_dialog.c:787 e2_icons.c:936 e2_icons.c:1189
+#: e2_option_tree_context_menu.c:287 e2_output.c:1600 e2_terminal.c:500
+#: e2_toolbar.c:3359 e2_tree_dialog.c:1181 e2_view_dialog.c:1126
 msgid "_Copy"
 msgstr "复制(_C)"
 
-#: e2_context_menu.c:426 e2_dnd.c:833 e2_toolbar.c:3487
+#: e2_context_menu.c:426 e2_dnd.c:918 e2_toolbar.c:3361
 msgid "_Move"
 msgstr "移动(_M)"
 
-#: e2_context_menu.c:427 e2_dnd.c:839 e2_toolbar.c:3489
+#: e2_context_menu.c:427 e2_dnd.c:924 e2_toolbar.c:3363
 msgid "_Link"
 msgstr "链接(_L)"
 
-#: e2_context_menu.c:428 e2_toolbar.c:3493
+#: e2_context_menu.c:428 e2_toolbar.c:3367
 msgid "_Trash"
 msgstr "回收站(_T)"
 
-#: e2_context_menu.c:431 e2p_rename.c:1993
+#: e2_context_menu.c:431 e2p_rename.c:1713
 msgid "_Rename.."
 msgstr "更名(_R).."
 
@@ -2058,7 +2058,7 @@ msgstr "空闲空间百分比"
 msgid "_Edit user commands.."
 msgstr "编辑用户命令(_E)"
 
-#: e2_context_menu.c:455 e2_toolbar.c:3495
+#: e2_context_menu.c:455 e2_toolbar.c:3369
 msgid "Ma_ke dir.."
 msgstr "新建文件夹(_K).."
 
@@ -2066,19 +2066,19 @@ msgstr "新建文件夹(_K).."
 msgid "_Bookmarks"
 msgstr "标签(_B)"
 
-#: e2_context_menu.c:458 e2_toolbar.c:3652 e2_toolbar.c:3717
+#: e2_context_menu.c:458 e2_toolbar.c:3526 e2_toolbar.c:3591
 msgid "Add _top"
 msgstr "新增到顶端(_T)"
 
-#: e2_context_menu.c:460 e2_toolbar.c:3656 e2_toolbar.c:3721
+#: e2_context_menu.c:460 e2_toolbar.c:3530 e2_toolbar.c:3595
 msgid "Add _bottom"
 msgstr "新增到底端(_T)"
 
-#: e2_context_menu.c:462 e2p_upgrade.c:335
+#: e2_context_menu.c:462 e2p_upgrade.c:338
 msgid "_Edit bookmarks.."
 msgstr "管理书签(_E).."
 
-#: e2_context_menu.c:463 e2p_upgrade.c:336
+#: e2_context_menu.c:463 e2p_upgrade.c:339
 msgid "_History"
 msgstr "历史(_H)"
 
@@ -2094,56 +2094,77 @@ msgstr ""
 msgid "Ctrl"
 msgstr ""
 
-#: e2_context_menu.c:493 e2_keybinding.c:1796 e2_mousebinding.c:1849
-#: e2_mousegesture.c:1330 e2_toolbar.c:3529 e2_toolbar.c:3601 e2_toolbar.c:3767
+#: e2_context_menu.c:493 e2_keybinding.c:1833 e2_mousebinding.c:1849
+#: e2_mousegesture.c:1330 e2_toolbar.c:3403 e2_toolbar.c:3475 e2_toolbar.c:3641
 msgid "Argument"
 msgstr "参数"
 
-#: e2_date_filter_dialog.c:80
+#: e2_date_filter_dialog.c:144
 msgid "hour"
 msgstr "时"
 
-#: e2_date_filter_dialog.c:82
+#: e2_date_filter_dialog.c:144 e2p_find.c:404
+msgid "hours"
+msgstr "时"
+
+#: e2_date_filter_dialog.c:145
 msgid "day"
 msgstr "日"
 
-#: e2_date_filter_dialog.c:84
+#: e2_date_filter_dialog.c:145 e2p_find.c:405
+msgid "days"
+msgstr "日"
+
+#: e2_date_filter_dialog.c:146
 msgid "month"
 msgstr "月"
 
-#: e2_date_filter_dialog.c:86
+#: e2_date_filter_dialog.c:146 e2p_find.c:406
+msgid "months"
+msgstr "月"
+
+#: e2_date_filter_dialog.c:147
 msgid "year"
 msgstr "年"
 
-#: e2_date_filter_dialog.c:347
+#: e2_date_filter_dialog.c:147 e2p_find.c:407
+msgid "years"
+msgstr "年"
+
+#: e2_date_filter_dialog.c:209 e2p_glob.c:428 e2p_timeset.c:418
+#, c-format
+msgid "Cannot interpret date-time %s"
+msgstr "%s 日期或者时间不正确"
+
+#: e2_date_filter_dialog.c:380
 msgid "Display only the items:"
 msgstr "只显示文件:"
 
-#: e2_date_filter_dialog.c:347
+#: e2_date_filter_dialog.c:380
 msgid "date filter"
 msgstr "日期"
 
-#: e2_date_filter_dialog.c:360 e2p_glob.c:613
+#: e2_date_filter_dialog.c:393 e2p_glob.c:611
 msgid "accessed since"
 msgstr "在其后访问"
 
-#: e2_date_filter_dialog.c:360 e2p_glob.c:613
+#: e2_date_filter_dialog.c:393 e2p_glob.c:611
 msgid "modified before"
 msgstr "在之前编辑"
 
-#: e2_date_filter_dialog.c:360 e2p_glob.c:613
+#: e2_date_filter_dialog.c:393 e2p_glob.c:611
 msgid "modified since"
 msgstr "在其后编辑"
 
-#: e2_date_filter_dialog.c:361 e2p_glob.c:614
+#: e2_date_filter_dialog.c:394 e2p_glob.c:612
 msgid "accessed before"
 msgstr "在之前访问"
 
-#: e2_date_filter_dialog.c:361 e2p_glob.c:614
+#: e2_date_filter_dialog.c:394 e2p_glob.c:612
 msgid "changed before"
 msgstr "在之前改变"
 
-#: e2_date_filter_dialog.c:361 e2p_glob.c:614
+#: e2_date_filter_dialog.c:394 e2p_glob.c:612
 msgid "changed since"
 msgstr "在其后改变"
 
@@ -2157,52 +2178,52 @@ msgstr "装载设备时发生错误: %s"
 msgid "Error unmounting device: %s"
 msgstr "卸载设备时发生错误: %s"
 
-#: e2_dialog.c:1021 e2_tree_dialog.c:1675
+#: e2_dialog.c:1036 e2_tree_dialog.c:1643
 msgid "_Hidden"
 msgstr "隐藏(_H)"
 
-#: e2_dialog.c:1023
+#: e2_dialog.c:1038
 msgid "Toggle display of hidden items"
 msgstr "显示/隐藏文件夹"
 
-#: e2_dialog.c:1171
+#: e2_dialog.c:1186
 msgid "user input"
 msgstr "用户输入"
 
-#: e2_dialog.c:1309
+#: e2_dialog.c:1321
 msgid "You don't have authority to change anything"
 msgstr "没有足够的权限做任何修改"
 
-#: e2_dialog.c:1340
+#: e2_dialog.c:1352
 msgid "You don't have authority to do this"
 msgstr "没有足够的权限"
 
-#: e2_dialog.c:1537
+#: e2_dialog.c:1549
 #, c-format
 msgid "Are you sure you want to delete <b>%s</b>?"
 msgstr "确定要删除 <b>%s</b> 吗?"
 
-#: e2_dialog.c:1553
+#: e2_dialog.c:1565
 msgid "Delete items without further confirmation"
 msgstr "删除文件,  不再确认"
 
-#: e2_dialog.c:1575
+#: e2_dialog.c:1587
 msgid "Retain this item"
 msgstr "保留这个文件"
 
-#: e2_dialog.c:1650
+#: e2_dialog.c:1662
 msgid "older"
 msgstr "老的"
 
-#: e2_dialog.c:1652
+#: e2_dialog.c:1664
 msgid "newer"
 msgstr "新的"
 
-#: e2_dialog.c:1661
+#: e2_dialog.c:1673
 msgid "existing"
 msgstr "已存在"
 
-#: e2_dialog.c:1673
+#: e2_dialog.c:1685
 #, c-format
 msgid ""
 "Remove all contents of %s\n"
@@ -2211,7 +2232,7 @@ msgstr ""
 "删除所有的内容 %s\n"
 "<b>%s</b> ?"
 
-#: e2_dialog.c:1679
+#: e2_dialog.c:1691
 #, c-format
 msgid ""
 "Overwrite %s <b>%s</b>\n"
@@ -2220,520 +2241,519 @@ msgstr ""
 "覆盖 %s <b>%s</b>\n"
 " %s ?"
 
-#: e2_dialog.c:1684
+#: e2_dialog.c:1696
 #, fuzzy
 msgid "Overwrite confirmation"
 msgstr "确认"
 
-#: e2_dialog.c:1708
+#: e2_dialog.c:1720
 msgid "Overwrite any existing item without further confirmation"
 msgstr "覆盖已经存在的文件, 不需进一步的确认"
 
-#: e2_dialog.c:1717
+#: e2_dialog.c:1729
 msgid "_Merge"
 msgstr ""
 
-#: e2_dialog.c:1718
+#: e2_dialog.c:1730
 #, fuzzy
 msgid ""
 "Keep existing items, and add only missing items to existing directories, "
 "without further confirmation"
 msgstr "覆盖已经存在的文件, 不需进一步的确认"
 
-#: e2_dialog.c:1726
+#: e2_dialog.c:1738
 msgid "Keep a_ll"
 msgstr ""
 
-#: e2_dialog.c:1727
+#: e2_dialog.c:1739
 #, fuzzy
 msgid "Keep this and any other existing item without further confirmation"
 msgstr "覆盖已经存在的文件, 不需进一步的确认"
 
-#: e2_dialog.c:1740 e2_edit_dialog.c:1702 e2_icons.c:937 e2_icons.c:1190
+#: e2_dialog.c:1752 e2_edit_dialog.c:1893 e2_icons.c:952 e2_icons.c:1205
 msgid "_Replace"
 msgstr "替换(_R)"
 
-#: e2_dialog.c:1813
+#: e2_dialog.c:1826
 #, c-format
 msgid "%s is taking a long time. Continue waiting ?"
 msgstr "%s 已经运行了较长的时间, 继续等待吗 ?"
 
-#: e2_dialog.c:1816
+#: e2_dialog.c:1829
 msgid "_Quiet"
 msgstr "静默(_Q)"
 
-#: e2_dialog.c:1818
+#: e2_dialog.c:1831
 msgid "Don't ask any more"
 msgstr "不再询问"
 
-#: e2_dialog.c:1824 e2_icons.c:969 e2_icons.c:1003 e2_icons.c:1222
-#: e2_icons.c:1256 e2p_find.c:4232 e2p_rename.c:1946
+#: e2_dialog.c:1837 e2_icons.c:984 e2_icons.c:1018 e2_icons.c:1237
+#: e2_icons.c:1271 e2p_find.c:3929 e2p_rename.c:1657
 msgid "_Stop"
 msgstr "停止(_S)"
 
-#: e2_dialog.c:1825
+#: e2_dialog.c:1838
 #, c-format
 msgid "Cancel the %s"
 msgstr "取消 %s"
 
-#: e2_dialog.c:1831
+#: e2_dialog.c:1844
 msgid "_Wait"
 msgstr "等待(_W)"
 
-#: e2_dialog.c:1832
+#: e2_dialog.c:1845
 msgid "Wait some more"
 msgstr "等待"
 
-#: e2_dialog.c:1854
+#: e2_dialog.c:1867
 msgid "center"
 msgstr "中间"
 
-#: e2_dialog.c:1854
+#: e2_dialog.c:1867
 msgid "mouse"
 msgstr "鼠标"
 
-#: e2_dialog.c:1854 e2_output.c:4424 e2_toolbar.c:3407
+#: e2_dialog.c:1867 e2_output.c:3848 e2_toolbar.c:3281
 msgid "none"
 msgstr "无"
 
-#: e2_dialog.c:1855
+#: e2_dialog.c:1868
 msgid "always center"
 msgstr "总是中间"
 
-#: e2_dialog.c:1855
+#: e2_dialog.c:1868
 msgid "center on parent"
 msgstr "父窗口的中间"
 
-#: e2_dialog.c:1857
+#: e2_dialog.c:1870
 msgid "dialog position"
 msgstr "对话框的位置"
 
-#: e2_dialog.c:1858
+#: e2_dialog.c:1871
 msgid "This determines the position where dialog windows will pop up"
 msgstr "决定弹出对话框的位置"
 
-#: e2_dnd.c:850
+#: e2_dnd.c:935
 msgid "C_ancel"
 msgstr "取消(_A)"
 
-#: e2_edit_dialog.c:122 e2_edit_dialog.c:364
+#: e2_edit_dialog.c:148 e2_edit_dialog.c:402
 msgid "file save as"
 msgstr "另存为"
 
-#: e2_edit_dialog.c:250
+#: e2_edit_dialog.c:320
 #, c-format
 msgid "Cannot save %s in its original encoding %s. Reverting to UTF-8"
 msgstr "无法保存文件 %s 且保持原来的编码 %s, 转换成 UTF-8"
 
-#: e2_edit_dialog.c:257
+#: e2_edit_dialog.c:323
 #, c-format
 msgid "Encoding conversion failed for %s"
 msgstr "编码转换失败 '%s'"
 
-#: e2_edit_dialog.c:333
+#: e2_edit_dialog.c:370
 #, c-format
 msgid "Original encoding of '%s' is unknown, now saved as UTF-8"
 msgstr "原来的编码 '%s' 未知, 现在以 UTF-8 保存"
 
-#: e2_edit_dialog.c:447 e2_edit_dialog.c:933
+#: e2_edit_dialog.c:489 e2_edit_dialog.c:1113
 msgid "Re_vert"
 msgstr "取消所有修改(_V)"
 
-#: e2_edit_dialog.c:447
+#: e2_edit_dialog.c:489
 msgid "Reverting to saved version cannot be undone"
 msgstr "复原到已保存的版本, 不能被测小"
 
-#: e2_edit_dialog.c:515
+#: e2_edit_dialog.c:563
 #, c-format
 msgid "Cannot initialize spell checking: %s"
 msgstr "无法初始化拼写检查: %s"
 
-#: e2_edit_dialog.c:566
+#: e2_edit_dialog.c:614
 msgid "choose language"
 msgstr "选择语言"
 
-#: e2_edit_dialog.c:567
+#: e2_edit_dialog.c:615
 msgid "Enter the spell-checker language (like en_CA):"
 msgstr "输入拼写检查的语言(如 en_CA):"
 
-#: e2_edit_dialog.c:577
+#: e2_edit_dialog.c:625
 #, c-format
 msgid "Cannot set speller language to %s (%s)"
 msgstr "无法设置语法检查 %s (%s)"
 
-#: e2_edit_dialog.c:782
+#: e2_edit_dialog.c:836
 msgid "Replace this one ?"
 msgstr "替换吗 ?"
 
-#: e2_edit_dialog.c:909
+#: e2_edit_dialog.c:1089
 msgid "Spelling suggestions"
 msgstr "语法建议"
 
-#: e2_edit_dialog.c:916 e2_edit_dialog.c:1029 e2_edit_dialog.c:1724
-#: e2_icons.c:996 e2_icons.c:1249 e2p_config.c:1169
+#: e2_edit_dialog.c:1096 e2_edit_dialog.c:1222 e2_edit_dialog.c:1915
+#: e2_icons.c:1011 e2_icons.c:1264 e2p_config.c:1087
 msgid "_Save"
 msgstr "保存(_S)"
 
-#: e2_edit_dialog.c:917
+#: e2_edit_dialog.c:1097
 msgid "Save the file"
 msgstr "保存文件"
 
-#: e2_edit_dialog.c:919
+#: e2_edit_dialog.c:1099
 msgid "Save as.."
 msgstr "另存为.."
 
-#: e2_edit_dialog.c:920
+#: e2_edit_dialog.c:1100
 msgid "Save the file with a new name"
 msgstr "用新的文件名保存文件"
 
-#: e2_edit_dialog.c:922
+#: e2_edit_dialog.c:1102
 msgid "Save se_lection.."
 msgstr "保存选择的(_L)"
 
-#: e2_edit_dialog.c:923
+#: e2_edit_dialog.c:1103
 msgid "Save the selected text"
 msgstr "保存所选的文字"
 
-#: e2_edit_dialog.c:928 e2_view_dialog.c:1103
+#: e2_edit_dialog.c:1108 e2_view_dialog.c:1132
 msgid "Print file"
 msgstr "打印文件"
 
-#: e2_edit_dialog.c:928 e2_view_dialog.c:1103
+#: e2_edit_dialog.c:1108 e2_view_dialog.c:1132
 msgid "Print selected text"
 msgstr "打印所选的文字"
 
-#: e2_edit_dialog.c:929 e2_view_dialog.c:1104
+#: e2_edit_dialog.c:1109 e2_view_dialog.c:1133
 msgid "_Print.."
 msgstr "打印(_P).."
 
-#: e2_edit_dialog.c:934
+#: e2_edit_dialog.c:1114
 msgid "Reload the file being edited"
 msgstr "重载被编辑的文件"
 
-#: e2_edit_dialog.c:937 e2_toolbar.c:3558 e2p_find.c:4277
+#: e2_edit_dialog.c:1117 e2_toolbar.c:3432 e2p_find.c:3973
 msgid "_Find.."
 msgstr "查找(_F).."
 
-#: e2_edit_dialog.c:938
+#: e2_edit_dialog.c:1118
 msgid "Find matching text"
 msgstr "查找"
 
-#: e2_edit_dialog.c:939
+#: e2_edit_dialog.c:1119
 msgid "_Replace.."
 msgstr "替换(_R).."
 
-#: e2_edit_dialog.c:940
+#: e2_edit_dialog.c:1120
 msgid "Find and replace matching text"
 msgstr "查找并替换"
 
-#: e2_edit_dialog.c:942 e2_edit_dialog.c:1777 e2_output.c:1757
-#: e2_view_dialog.c:1974
+#: e2_edit_dialog.c:1122 e2_edit_dialog.c:1971 e2_output.c:1555
+#: e2_view_dialog.c:2006
 msgid "_Hide"
 msgstr "隐藏(_H)"
 
-#: e2_edit_dialog.c:943 e2_view_dialog.c:1982
+#: e2_edit_dialog.c:1123 e2_view_dialog.c:2014
 msgid "Hide the search options bar"
 msgstr "隐藏查找选项"
 
-#: e2_edit_dialog.c:946 e2_edit_dialog.c:1782 e2_icons.c:1007 e2_icons.c:1260
+#: e2_edit_dialog.c:1126 e2_edit_dialog.c:1976 e2_icons.c:1022 e2_icons.c:1275
 msgid "_Undo"
 msgstr "撤销(_U)"
 
-#: e2_edit_dialog.c:947
+#: e2_edit_dialog.c:1127
 msgid "Undo last change"
 msgstr "撤销最后一次的修改"
 
-#: e2_edit_dialog.c:951 e2_edit_dialog.c:1788
+#: e2_edit_dialog.c:1131 e2_edit_dialog.c:1982
 msgid "Re_do"
 msgstr "重做(_D)"
 
-#: e2_edit_dialog.c:952
+#: e2_edit_dialog.c:1132
 msgid "Reverse last undo"
 msgstr "恢复最后一次的撤销"
 
-#: e2_edit_dialog.c:957
+#: e2_edit_dialog.c:1137
 msgid "_Check spelling"
 msgstr "拼写检查(_C)"
 
-#: e2_edit_dialog.c:958
+#: e2_edit_dialog.c:1138
 msgid "Flag mis-spelt words"
 msgstr "标记拼写错误的词"
 
-#: e2_edit_dialog.c:960
+#: e2_edit_dialog.c:1140
 msgid "_Clear spellcheck"
 msgstr "清除拼写检查(_C)"
 
-#: e2_edit_dialog.c:961
+#: e2_edit_dialog.c:1141
 msgid "Remove all spell-check flags"
 msgstr "删除所有的拼写检查标记"
 
-#: e2_edit_dialog.c:966
+#: e2_edit_dialog.c:1146
 msgid "_Language.."
 msgstr "语言(_L).."
 
-#: e2_edit_dialog.c:967
+#: e2_edit_dialog.c:1147
 msgid "Set spell-checker language"
 msgstr "设置拼写检查的语言"
 
-#: e2_edit_dialog.c:971
+#: e2_edit_dialog.c:1151
 msgid "_Wrap"
 msgstr "折行(_W)"
 
-#: e2_edit_dialog.c:974 e2_view_dialog.c:1985
+#: e2_edit_dialog.c:1154 e2_view_dialog.c:2017
 msgid "If activated, text in the window will be word-wrapped"
 msgstr "自动折行窗口中的文字"
 
-#: e2_edit_dialog.c:977
+#: e2_edit_dialog.c:1157
 msgid "Se_ttings"
 msgstr "设置(_T)"
 
-#: e2_edit_dialog.c:978 e2_view_dialog.c:1110
+#: e2_edit_dialog.c:1158 e2_view_dialog.c:1139
 msgid "Open the configuration dialog at the options page"
 msgstr "在选项页打开配置对话框"
 
-#: e2_edit_dialog.c:1012
+#: e2_edit_dialog.c:1202
 msgid "Save modified file ?"
 msgstr "保存编辑过的文件 ?"
 
-#: e2_edit_dialog.c:1018 e2_filetype.c:716 e2_filetype.c:751 e2_filetype.c:949
-#: e2_filetype_dialog.c:1283 e2_icons.c:934 e2_icons.c:1187 e2_output.c:1810
+#: e2_edit_dialog.c:1211 e2_filetype.c:716 e2_filetype.c:751 e2_filetype.c:949
+#: e2_filetype_dialog.c:1340 e2_icons.c:949 e2_icons.c:1202 e2_output.c:1608
 msgid "_Edit"
 msgstr "编辑(_E)"
 
-#: e2_edit_dialog.c:1020
+#: e2_edit_dialog.c:1213
 msgid "Resume editing"
 msgstr "继续编辑"
 
-#: e2_edit_dialog.c:1558
+#: e2_edit_dialog.c:1764
 msgid "editing file"
 msgstr "正在编辑文件"
 
-#: e2_edit_dialog.c:1686
+#: e2_edit_dialog.c:1877
 msgid "Replacements"
 msgstr "替换"
 
-#: e2_edit_dialog.c:1690
+#: e2_edit_dialog.c:1881
 msgid "If activated, the next match will be sought after each replacement"
 msgstr "替换后继续查找下一个"
 
-#: e2_edit_dialog.c:1690
+#: e2_edit_dialog.c:1881
 msgid "r_epeat"
 msgstr "重复(_E)"
 
-#: e2_edit_dialog.c:1693
+#: e2_edit_dialog.c:1884
 msgid "If activated, all matches will be replaced at once"
 msgstr "所有找到的内容将被立刻替换"
 
-#: e2_edit_dialog.c:1693
+#: e2_edit_dialog.c:1884
 msgid "_all"
 msgstr "全部(_A)"
 
-#: e2_edit_dialog.c:1696
+#: e2_edit_dialog.c:1887
 msgid "If activated, confirmation will be sought when \"replacing all\""
 msgstr "\"替换全部\" 时, 要求确认"
 
-#: e2_edit_dialog.c:1696
+#: e2_edit_dialog.c:1887
 msgid "co_nfirm"
 msgstr "确认(_N)"
 
-#: e2_edit_dialog.c:1710
+#: e2_edit_dialog.c:1901
 msgid "Replace this match"
 msgstr "替换找到的"
 
-#: e2_edit_dialog.c:1712 e2_icons.c:938 e2_icons.c:1191 e2_output.c:1749
-#: e2_terminal.c:469 e2_view_dialog.c:1989 e2p_find.c:4241
+#: e2_edit_dialog.c:1903 e2_icons.c:953 e2_icons.c:1206 e2_output.c:1547
+#: e2_terminal.c:505 e2_view_dialog.c:2021 e2p_find.c:3938
 msgid "_Find"
 msgstr "查找(_F)"
 
-#: e2_edit_dialog.c:1720 e2_view_dialog.c:2004
+#: e2_edit_dialog.c:1911 e2_view_dialog.c:2036
 msgid "Find the next match"
 msgstr "查找下一个"
 
-#: e2_edit_dialog.c:1739 e2_edit_dialog.c:1754 e2_view_dialog.c:2018
-#: e2_view_dialog.c:2039
+#: e2_edit_dialog.c:1930 e2_edit_dialog.c:1945 e2_view_dialog.c:2050
+#: e2_view_dialog.c:2071
 msgid "not found"
 msgstr "未找到"
 
-#: e2_edit_dialog.c:2004
+#: e2_edit_dialog.c:2222
 msgid "backup when saving"
 msgstr "保存时备份"
 
-#: e2_edit_dialog.c:2005
+#: e2_edit_dialog.c:2223
 msgid ""
 "When saving an edited file, an existing file with the same name will be "
 "renamed"
 msgstr "当保存已修改过的文件时, 已存在的同名文件将被更名"
 
-#: e2_file_info_dialog.c:285 e2_file_info_dialog.c:288
-#: e2_file_info_dialog.c:629 e2_file_info_dialog.c:675
-#: e2_file_info_dialog.c:697
+#: e2_file_info_dialog.c:245 e2_file_info_dialog.c:248
+#: e2_file_info_dialog.c:744
 msgid "Type:"
 msgstr "类型:"
 
-#: e2_file_info_dialog.c:292
+#: e2_file_info_dialog.c:252
 msgid "Item:"
 msgstr "文件:"
 
-#: e2_file_info_dialog.c:299 e2_file_info_dialog.c:304
-#: e2_file_info_dialog.c:830 e2_file_info_dialog.c:834
-#: e2_file_info_dialog.c:840
+#: e2_file_info_dialog.c:259 e2_file_info_dialog.c:264
+#: e2_file_info_dialog.c:777 e2_file_info_dialog.c:781
+#: e2_file_info_dialog.c:787
 msgid "Mime:"
 msgstr "关联:"
 
-#: e2_file_info_dialog.c:304 e2_file_info_dialog.c:830 e2_viewer.c:589
+#: e2_file_info_dialog.c:264 e2_file_info_dialog.c:777 e2_viewer.c:629
 msgid "Encoding:"
 msgstr "编码:"
 
-#: e2_file_info_dialog.c:313 e2_file_info_dialog.c:854
+#: e2_file_info_dialog.c:273 e2_file_info_dialog.c:801
 msgid "Size:"
 msgstr "大小:"
 
-#: e2_file_info_dialog.c:314 e2_file_info_dialog.c:870
+#: e2_file_info_dialog.c:274 e2_file_info_dialog.c:817
 msgid "User:"
 msgstr "用户:"
 
-#: e2_file_info_dialog.c:315 e2_file_info_dialog.c:878
+#: e2_file_info_dialog.c:275 e2_file_info_dialog.c:824
 msgid "Group:"
 msgstr "用户组"
 
-#: e2_file_info_dialog.c:316 e2_file_info_dialog.c:890
+#: e2_file_info_dialog.c:276 e2_file_info_dialog.c:835
 msgid "Permissions:"
 msgstr "权限"
 
-#: e2_file_info_dialog.c:317 e2_file_info_dialog.c:905
+#: e2_file_info_dialog.c:277 e2_file_info_dialog.c:848
 msgid "Accessed:"
 msgstr "已访问:"
 
-#: e2_file_info_dialog.c:318 e2_file_info_dialog.c:914
+#: e2_file_info_dialog.c:278 e2_file_info_dialog.c:855
 msgid "Content modified:"
 msgstr "内容已修改:"
 
-#: e2_file_info_dialog.c:319 e2_file_info_dialog.c:923
+#: e2_file_info_dialog.c:279 e2_file_info_dialog.c:862
 msgid "Property changed:"
 msgstr "属性改变:"
 
-#: e2_file_info_dialog.c:344
+#: e2_file_info_dialog.c:304
 msgid "Copy displayed data"
 msgstr "复制已显示的数据"
 
-#: e2_file_info_dialog.c:518
-msgid "file info"
-msgstr "文件信息"
-
-#: e2_file_info_dialog.c:544
+#: e2_file_info_dialog.c:460
 msgid "Virtual file"
 msgstr "虚拟文件"
 
-#: e2_file_info_dialog.c:560 e2_file_info_dialog.c:695 e2_utf8.c:413
+#: e2_file_info_dialog.c:473 e2_file_info_dialog.c:513 e2_utf8.c:413
 #: e2_utf8.c:443 e2_utf8.c:502
 msgid "Unknown"
 msgstr "未知"
 
-#: e2_file_info_dialog.c:644 e2p_crypt.c:4040
+#: e2_file_info_dialog.c:481 e2p_crypt.c:3745
 msgid "Directory"
 msgstr "文件夹"
 
-#: e2_file_info_dialog.c:655
+#: e2_file_info_dialog.c:492
 #, c-format
 msgid "%s containing %s item(s) which occupy %s byte(s)"
 msgstr "%s 包含的 %s 文件的大小为 %s 字节"
 
-#: e2_file_info_dialog.c:660
+#: e2_file_info_dialog.c:497
 msgid "empty"
 msgstr "空"
 
-#: e2_file_info_dialog.c:685
+#: e2_file_info_dialog.c:503
 msgid "Symbolic Link"
 msgstr "符号链接"
 
-#: e2_file_info_dialog.c:687
+#: e2_file_info_dialog.c:505
 msgid "Character Device"
 msgstr "字符设备"
 
-#: e2_file_info_dialog.c:689
+#: e2_file_info_dialog.c:507
 msgid "Block Device"
 msgstr "块设备"
 
-#: e2_file_info_dialog.c:691
+#: e2_file_info_dialog.c:509
 msgid "FIFO Pipe"
 msgstr "FIFO管道"
 
-#: e2_file_info_dialog.c:693
+#: e2_file_info_dialog.c:511
 msgid "Socket"
 msgstr "网络套接字"
 
-#: e2_file_info_dialog.c:720
+#: e2_file_info_dialog.c:543
 #, c-format
 msgid "to %s"
 msgstr "到 %s"
 
-#: e2_file_info_dialog.c:769
+#: e2_file_info_dialog.c:562
 msgid "(which is <b>missing</b>)"
 msgstr "(<b>丢失的</b>)"
 
-#: e2_file_info_dialog.c:771
+#: e2_file_info_dialog.c:570
 msgid "(which is <b>itself</b>)"
 msgstr "(<b>自身的</b>)"
 
-#: e2_file_info_dialog.c:790
+#: e2_file_info_dialog.c:589
 #, c-format
 msgid "and ultimately to %s"
 msgstr "并且最终到 %s"
 
-#: e2_file_info_dialog.c:804
+#: e2_file_info_dialog.c:600
 msgid "(Cannot resolve the link)"
 msgstr "(无法解析的链接)"
 
-#: e2_file_info_dialog.c:857
+#: e2_file_info_dialog.c:703
+msgid "file info"
+msgstr "文件信息"
+
+#: e2_file_info_dialog.c:804
 #, c-format
 msgid "%s bytes"
 msgstr "%s 字节"
 
-#: e2_file_info_dialog.c:908
+#: e2_file_info_dialog.c:851
 msgid "Item was last opened, run, read etc"
 msgstr "文件的最后一次打开, 运行, 读取等"
 
-#: e2_file_info_dialog.c:917
+#: e2_file_info_dialog.c:858
 msgid "Item content was last changed"
 msgstr "文件的最后一次修改"
 
-#: e2_file_info_dialog.c:927
+#: e2_file_info_dialog.c:866
 msgid "Item name, permission, owner, etc was last changed"
 msgstr "文件名, 权限, 所有者等的最后一次修改"
 
-#: e2_file_info_dialog.c:973
+#: e2_file_info_dialog.c:908
 msgid "file information"
 msgstr "文件信息"
 
-#: e2_file_info_dialog.c:974
+#: e2_file_info_dialog.c:909
 msgid "displayed date/time format"
 msgstr "日期/时间的显示格式"
 
-#: e2_file_info_dialog.c:975
+#: e2_file_info_dialog.c:910
 msgid ""
 "Pattern provided to strftime() to format date/time strings in the dialog"
 msgstr "由 strftime() 解释的用于显示对话框中日期/时间的格式字符串"
 
-#: e2_filestore.c:1219 e2_toolbar.c:2113
+#: e2_filestore.c:1208 e2_toolbar.c:2062
 msgid "k"
 msgstr ""
 
-#: e2_filestore.c:1224 e2_toolbar.c:2118
+#: e2_filestore.c:1213 e2_toolbar.c:2067
 msgid "M"
 msgstr ""
 
-#: e2_filestore.c:1627 e2_pane.c:624
+#: e2_filestore.c:1591 e2_pane.c:622
 #, c-format
 msgid "Cannot access %s, going to %s instead"
 msgstr "无法访问 %s, 用 %s 代替"
 
-#: e2_filetype.c:124 e2_filetype.c:500 e2_filetype.c:700 e2_menu.c:1733
-#: e2_output.c:1460 e2_task.c:4368 e2_task_backend.c:1990
+#: e2_filetype.c:124 e2_filetype.c:500 e2_filetype.c:700 e2_menu.c:1795
+#: e2_output.c:1264 e2_task.c:4150 e2_task_backend.c:2499
 msgid "<directory>"
 msgstr "<文件夹>"
 
-#: e2_filetype.c:125 e2_filetype.c:506 e2_filetype.c:708 e2_menu.c:1814
-#: e2_output.c:1508 e2_task.c:4374
+#: e2_filetype.c:125 e2_filetype.c:506 e2_filetype.c:708 e2_menu.c:1876
+#: e2_output.c:1312 e2_task.c:4156
 msgid "<executable>"
 msgstr "<可执行文件>"
 
@@ -2741,14 +2761,14 @@ msgstr "<可执行文件>"
 msgid "<none>"
 msgstr "<无>"
 
-#: e2_filetype.c:698 e2p_du.c:274
+#: e2_filetype.c:698 e2p_du.c:212
 msgid "directories"
 msgstr "文件夹"
 
 #: e2_filetype.c:702 e2_filetype.c:817 e2_filetype.c:831 e2_filetype.c:846
 #: e2_filetype.c:860 e2_filetype.c:874 e2_filetype.c:887 e2_filetype.c:900
-#: e2_filetype.c:935 e2_filetype_dialog.c:1296 e2_icons.c:975 e2_icons.c:1228
-#: e2_output.c:1813 e2_view_dialog.c:772
+#: e2_filetype.c:935 e2_filetype_dialog.c:1353 e2_icons.c:990 e2_icons.c:1243
+#: e2_output.c:1611 e2_view_dialog.c:801
 msgid "_Open"
 msgstr "打开(_O)"
 
@@ -2770,7 +2790,7 @@ msgstr "卸载(_U)"
 msgid "executables"
 msgstr "可执行文件"
 
-#: e2_filetype.c:712 e2_filetype_dialog.c:1293
+#: e2_filetype.c:712 e2_filetype_dialog.c:1350
 msgid "_Run"
 msgstr "运行(_R)"
 
@@ -2782,7 +2802,7 @@ msgstr "编辑, 其它(_W).."
 msgid "Editor command:"
 msgstr "输入编辑命令:"
 
-#: e2_filetype.c:717 e2p_find.c:351
+#: e2_filetype.c:717 e2p_find.c:368
 msgid "office documents"
 msgstr "office 文档"
 
@@ -2865,7 +2885,7 @@ msgid "gzip tarballs"
 msgstr ""
 
 #: e2_filetype.c:828 e2_filetype.c:843 e2_filetype.c:857 e2_filetype.c:871
-#: e2_filetype.c:884 e2p_unpack.c:985
+#: e2_filetype.c:884 e2p_unpack.c:908
 msgid "_Unpack"
 msgstr "解压缩(_U)"
 
@@ -2926,7 +2946,7 @@ msgstr "目标文件"
 msgid "_View symbols"
 msgstr "查看符号(_V)"
 
-#: e2_filetype.c:987 e2_menu.c:1887
+#: e2_filetype.c:987 e2_menu.c:1949
 msgid "Command"
 msgstr "命令"
 
@@ -2939,114 +2959,114 @@ msgid ""
 "This causes text-case to always be ignored when matching a file-extension"
 msgstr "导致匹配文件扩展名时, 忽略大小写"
 
-#: e2_filetype_dialog.c:457
+#: e2_filetype_dialog.c:513
 msgid "new"
 msgstr "新的"
 
-#: e2_filetype_dialog.c:732 e2_option_tree_context_menu.c:282
+#: e2_filetype_dialog.c:785 e2_option_tree_context_menu.c:282
 msgid "Cu_t"
 msgstr "剪切(_T)"
 
-#: e2_filetype_dialog.c:733
+#: e2_filetype_dialog.c:786
 msgid "Cut selected row(s)"
 msgstr "剪切所选择的行(_S)"
 
-#: e2_filetype_dialog.c:735
+#: e2_filetype_dialog.c:788
 msgid "Copy selected row(s)"
 msgstr "复制所选择的行"
 
-#: e2_filetype_dialog.c:740 e2_icons.c:981 e2_icons.c:1234
-#: e2_option_tree_context_menu.c:291 e2_terminal.c:467
+#: e2_filetype_dialog.c:793 e2_icons.c:996 e2_icons.c:1249
+#: e2_option_tree_context_menu.c:291 e2_terminal.c:503
 msgid "_Paste"
 msgstr "粘贴(_P)"
 
-#: e2_filetype_dialog.c:741 e2_option_tree_context_menu.c:292
+#: e2_filetype_dialog.c:794 e2_option_tree_context_menu.c:292
 msgid "Paste previously copied or cut row(s) after current row"
 msgstr "在当前行的后面粘贴原来复制的内容"
 
-#: e2_filetype_dialog.c:745 e2_filetype_dialog.c:1167 e2_icons.c:910
-#: e2_icons.c:1163 e2_option_tree.c:1934 e2_option_tree_context_menu.c:315
-#: e2_permissions_dialog.c:470
+#: e2_filetype_dialog.c:798 e2_filetype_dialog.c:1224 e2_icons.c:925
+#: e2_icons.c:1178 e2_option_tree.c:1954 e2_option_tree_context_menu.c:315
+#: e2_permissions_dialog.c:450
 msgid "_Add"
 msgstr "新增(_A)"
 
-#: e2_filetype_dialog.c:746 e2_option_tree_context_menu.c:316
+#: e2_filetype_dialog.c:799 e2_option_tree_context_menu.c:316
 msgid "Add a row after the current one"
 msgstr "在输出面板上增加一个新的 TAB"
 
-#: e2_filetype_dialog.c:748 e2_filetype_dialog.c:1156 e2_icons.c:948
-#: e2_icons.c:1201 e2_option_tree.c:1944 e2_option_tree_context_menu.c:343
-#: e2_toolbar.c:428 e2_toolbar.c:3671 e2_toolbar.c:3732 e2_toolbar.c:3738
+#: e2_filetype_dialog.c:801 e2_filetype_dialog.c:1213 e2_icons.c:963
+#: e2_icons.c:1216 e2_option_tree.c:1964 e2_option_tree_context_menu.c:343
+#: e2_toolbar.c:428 e2_toolbar.c:3545 e2_toolbar.c:3606 e2_toolbar.c:3612
 msgid "_Up"
 msgstr "向上(_U)"
 
-#: e2_filetype_dialog.c:749 e2_option_tree_context_menu.c:344
+#: e2_filetype_dialog.c:802 e2_option_tree_context_menu.c:344
 msgid "Move selected row up"
 msgstr "向上移动所选择的行"
 
-#: e2_filetype_dialog.c:750 e2_filetype_dialog.c:1161 e2_icons.c:942
-#: e2_icons.c:1195 e2_option_tree.c:1941 e2_option_tree_context_menu.c:346
+#: e2_filetype_dialog.c:803 e2_filetype_dialog.c:1218 e2_icons.c:957
+#: e2_icons.c:1210 e2_option_tree.c:1961 e2_option_tree_context_menu.c:346
 #: e2_toolbar.c:430
 msgid "_Down"
 msgstr "向下(_D)"
 
-#: e2_filetype_dialog.c:751 e2_option_tree_context_menu.c:347
+#: e2_filetype_dialog.c:804 e2_option_tree_context_menu.c:347
 msgid "Move selected row down"
 msgstr "向下移动所选择的行"
 
-#: e2_filetype_dialog.c:833 e2_option_tree.c:1268
+#: e2_filetype_dialog.c:886 e2_option_tree.c:1291
 #, c-format
 msgid "select icon for %s"
 msgstr "选择 %s 的图标"
 
-#: e2_filetype_dialog.c:971
+#: e2_filetype_dialog.c:1021
 msgid "edit filetypes"
 msgstr "编辑文件类型"
 
-#: e2_filetype_dialog.c:1052
+#: e2_filetype_dialog.c:1102
 msgid "Extensions"
 msgstr "文件扩展名"
 
-#: e2_filetype_dialog.c:1076
+#: e2_filetype_dialog.c:1126
 msgid "Labels"
 msgstr "标签"
 
-#: e2_filetype_dialog.c:1085
+#: e2_filetype_dialog.c:1135
 msgid "Commands"
 msgstr "命令"
 
-#: e2_filetype_dialog.c:1157 e2_option_tree.c:1945
+#: e2_filetype_dialog.c:1214 e2_option_tree.c:1965
 msgid "Move the selected row one place up"
 msgstr "移动选择的行到上面"
 
-#: e2_filetype_dialog.c:1163 e2_option_tree.c:1942
+#: e2_filetype_dialog.c:1220 e2_option_tree.c:1962
 msgid "Move the selected row one place down"
 msgstr "移动选择的行到下面"
 
-#: e2_filetype_dialog.c:1169
+#: e2_filetype_dialog.c:1226
 msgid "Add a row after the currently selected one"
 msgstr "新增行到当前所选行的后面"
 
-#: e2_filetype_dialog.c:1173 e2_option_tree.c:1964
+#: e2_filetype_dialog.c:1230 e2_option_tree.c:1984
 #, fuzzy
 msgid "Auto _icons"
 msgstr "图标"
 
-#: e2_filetype_dialog.c:1175
+#: e2_filetype_dialog.c:1232
 msgid ""
 "Fill empty command icons in this category from installed applications and "
 "the current icon theme"
 msgstr ""
 
-#: e2_filetype_dialog.c:1256
+#: e2_filetype_dialog.c:1313
 msgid "ambiguous filetype"
 msgstr "不清楚的文件类型"
 
-#: e2_filetype_dialog.c:1256
+#: e2_filetype_dialog.c:1313
 msgid "unrecognised filetype"
 msgstr "未知的文件类型"
 
-#: e2_filetype_dialog.c:1260
+#: e2_filetype_dialog.c:1317
 #, c-format
 msgid ""
 "What would you like to do with\n"
@@ -3056,37 +3076,37 @@ msgstr ""
 "想对 <b>%s</b> 进行什么操作\n"
 "在 %s 里?"
 
-#: e2_filetype_dialog.c:1268
+#: e2_filetype_dialog.c:1325
 msgid "_Add.."
 msgstr "新增(_A).."
 
-#: e2_filetype_dialog.c:1269
+#: e2_filetype_dialog.c:1326
 msgid ""
 "Create a new filetype for this extension, or add it to an existing filetype"
 msgstr "为这个扩展名新建一个新的文件类型, 或者把它增加到已经存在的文件类型中"
 
-#: e2_filetype_dialog.c:1284
+#: e2_filetype_dialog.c:1341
 msgid "Edit the file"
 msgstr "编辑文件"
 
-#: e2_filetype_dialog.c:1294
+#: e2_filetype_dialog.c:1351
 msgid "Execute the item"
 msgstr "运行文件"
 
-#: e2_filetype_dialog.c:1297
+#: e2_filetype_dialog.c:1354
 msgid "Open with the default application"
 msgstr "用缺省程序打开"
 
-#: e2_filetype_dialog.c:1301
+#: e2_filetype_dialog.c:1358
 msgid "_Open.."
 msgstr "打开(_O).."
 
-#: e2_filetype_dialog.c:1302
+#: e2_filetype_dialog.c:1359
 msgid "Enter a command with which to open the file"
 msgstr "输入用于打开这个文件的命令"
 
-#: e2_fileview.c:132 e2_ownership_dialog.c:345 e2_permissions_dialog.c:327
-#: e2_plugins.c:1722 e2p_crypt.c:4047 e2p_timeset.c:802
+#: e2_fileview.c:132 e2_ownership_dialog.c:327 e2_permissions_dialog.c:317
+#: e2_plugins.c:1527 e2p_crypt.c:3752 e2p_timeset.c:760
 msgid "Filename"
 msgstr "文件"
 
@@ -3098,7 +3118,7 @@ msgstr "扩展名"
 msgid "Size"
 msgstr "大小"
 
-#: e2_fileview.c:137 e2_ownership_dialog.c:365 e2_permissions_dialog.c:398
+#: e2_fileview.c:137 e2_ownership_dialog.c:349 e2_permissions_dialog.c:378
 msgid "Permissions"
 msgstr "权限"
 
@@ -3106,8 +3126,8 @@ msgstr "权限"
 msgid "Owner"
 msgstr "所有者"
 
-#: e2_fileview.c:139 e2_ownership_dialog.c:407 e2_permissions_dialog.c:361
-#: e2_permissions_dialog.c:424
+#: e2_fileview.c:139 e2_ownership_dialog.c:384 e2_permissions_dialog.c:347
+#: e2_permissions_dialog.c:404
 msgid "Group"
 msgstr "用户组"
 
@@ -3115,7 +3135,7 @@ msgstr "用户组"
 msgid "Modified"
 msgstr "修改日期"
 
-#: e2_fileview.c:141 e2p_timeset.c:827
+#: e2_fileview.c:141 e2p_timeset.c:785
 msgid "Accessed"
 msgstr "访问"
 
@@ -3135,115 +3155,117 @@ msgstr ""
 msgid "Flexible"
 msgstr ""
 
-#: e2_fs.c:798
+#: e2_fs.c:848 e2p_find.c:2457
 #, c-format
 msgid "'%s' is not a directory"
 msgstr "'%s' 不是文件夹"
 
-#: e2_fs.c:807
+#: e2_fs.c:857
 #, c-format
 msgid "Cannot access directory '%s' - No permission"
 msgstr "无法访问文件夹 %s - 无权限"
 
-#: e2_fs.c:816
+#: e2_fs.c:866
 #, c-format
 msgid "Directory '%s' does not exist"
 msgstr "文件夹 '%s' 不存在"
 
-#: e2_fs.c:1598 e2_fs.c:1736
+#: e2_fs.c:1649 e2_fs.c:1787
 msgid "Reading directory data"
 msgstr "正在读取文件夹数据"
 
-#: e2_fs.c:1599
+#: e2_fs.c:1650
 msgid "directory read"
 msgstr "读文件夹"
 
-#: e2_fs.c:2461
+#: e2_fs.c:2494
 #, c-format
 msgid "Cannot open '%s' for writing - %s"
 msgstr "无法打开文件 '%s' 写入 - %s"
 
-#: e2_fs.c:2506
+#: e2_fs.c:2561
 #, c-format
 msgid "Error writing file '%s' - %s"
 msgstr "发生写错误, 文件  '%s' - %s"
 
-#: e2_fs.c:2604 e2_fs.c:2642 e2_fs.c:2695 e2_fs.c:3119 e2_view_dialog.c:654
-#: e2p_config.c:693 e2p_crypt.c:2922 e2p_dircmp.c:443
+#: e2_fs.c:2659 e2_fs.c:2697 e2_fs.c:2750 e2_fs.c:3233 e2_view_dialog.c:672
+#: e2p_config.c:609 e2p_crypt.c:2786 e2p_dircmp.c:119 e2p_dircmp.c:126
 #, c-format
 msgid "Error reading file %s"
 msgstr "读取文件 %s 时, 发生错误"
 
-#: e2_fs.c:2677 e2_fs.c:3070 e2_fs_walk.c:308 e2_fs_walk.c:470 e2_fs_walk.c:699
-#: e2_output.c:1563 e2_task_backend.c:1237
+#: e2_fs.c:2732 e2_fs.c:3184 e2_fs_walk.c:292 e2_fs_walk.c:474 e2_fs_walk.c:701
+#: e2_output.c:1366 e2_task_backend.c:1392
 #, c-format
 msgid "Cannot get information about %s"
 msgstr "无法获取 %s 的信息"
 
-#: e2_fs.c:2685
+#: e2_fs.c:2740
 #, c-format
 msgid "Cannot open file %s"
 msgstr "无法打开文件 %s"
 
-#: e2_fs.c:2847 e2_fs.c:3130 e2p_crypt.c:2954 e2p_shred.c:250
+#: e2_fs.c:2950 e2_fs.c:3244 e2_fs.c:3264 e2_task_backend.c:2144
+#: e2p_crypt.c:1837 e2p_crypt.c:1839 e2p_crypt.c:2212 e2p_crypt.c:2215
+#: e2p_crypt.c:2818
 #, c-format
 msgid "Error writing file %s"
 msgstr "写文件 %s 发生错误"
 
-#: e2_fs.c:3045 e2p_dircmp.c:403
+#: e2_fs.c:3158 e2p_dircmp.c:84
 #, c-format
 msgid "Cannot open '%s' for reading"
 msgstr "无法读文件'%s'"
 
-#: e2_fs.c:3059
+#: e2_fs.c:3173
 #, c-format
 msgid "Cannot create file %s"
 msgstr "无法新建文件 %s"
 
-#: e2_fs.c:3193
+#: e2_fs.c:3317
 #, c-format
 msgid "Cannot open pipe for command '%s'"
 msgstr "无法打开命令管道'%s'"
 
-#: e2_fs.c:3240
+#: e2_fs.c:3365
 #, fuzzy, c-format
 msgid "Command %s failed: error reading output"
 msgstr "执行命令 %s 失败: 内存不足"
 
-#: e2_fs.c:3258
+#: e2_fs.c:3383
 #, c-format
 msgid "Command %s failed: not enough memory"
 msgstr "执行命令 %s 失败: 内存不足"
 
-#: e2_fs.c:3383
+#: e2_fs.c:3508
 msgid "-rwxrwxrwx"
 msgstr ""
 
-#: e2_fs.c:3388
+#: e2_fs.c:3513
 msgid "ldbcfs"
 msgstr ""
 
-#: e2_fs.c:3393
+#: e2_fs.c:3518
 msgid "TtSs"
 msgstr ""
 
-#: e2_fs_walk.c:175
+#: e2_fs_walk.c:186
 #, c-format
 msgid "Cannot change anything in %s"
 msgstr "不能改变 %s"
 
-#: e2_fs_walk.c:175 e2_fs_walk.c:651 e2_task_backend.c:106 e2p_find.c:2143
-#: e2p_find.c:2791 e2p_timeset.c:363
+#: e2_fs_walk.c:186 e2_fs_walk.c:652 e2_task_backend.c:108 e2p_crypt.c:2256
+#: e2p_crypt.c:2259 e2p_timeset.c:337
 #, c-format
 msgid "Cannot change permissions of %s"
 msgstr "无法修改 %s 的所有权"
 
-#: e2_fs_walk.c:330 e2_fs_walk.c:338
+#: e2_fs_walk.c:314 e2_fs_walk.c:335
 #, c-format
 msgid "Directory %s not opened"
 msgstr "文件夹 %s 未打开"
 
-#: e2_fs_walk.c:385 e2_task_backend.c:1501
+#: e2_fs_walk.c:384 e2_task_backend.c:1678
 #, c-format
 msgid "Cannot open directory %s"
 msgstr "无法打开文件夹 %s"
@@ -3260,7 +3282,7 @@ msgstr "显示鼠标手势"
 msgid "Comma-separated grid-positions, each 1-9"
 msgstr "以逗号分割的网格, 从 1 到 9"
 
-#: e2_gesture_dialog.c:588 e2p_find.c:4230
+#: e2_gesture_dialog.c:588 e2p_find.c:3927
 msgid "Clea_r"
 msgstr "清空(_R)"
 
@@ -3269,299 +3291,299 @@ msgstr "清空(_R)"
 msgid "Cannot auto-mount device '%s' at '%s'"
 msgstr "无法自动装载设备 %s - %s"
 
-#: e2_icons.c:909 e2_icons.c:1162
+#: e2_icons.c:924 e2_icons.c:1177
 msgid "_About"
 msgstr "关于(_A)"
 
-#: e2_icons.c:912 e2_icons.c:1165
+#: e2_icons.c:927 e2_icons.c:1180
 msgid "_Bold"
 msgstr "粗体(_B)"
 
-#: e2_icons.c:916 e2_icons.c:1169
+#: e2_icons.c:931 e2_icons.c:1184
 msgid "_Clear"
 msgstr "清空(_C)"
 
-#: e2_icons.c:919 e2_icons.c:1172
+#: e2_icons.c:934 e2_icons.c:1187
 msgid "_Connect"
 msgstr "连接(_C)"
 
-#: e2_icons.c:920 e2_icons.c:1173
+#: e2_icons.c:935 e2_icons.c:1188
 msgid "_Convert"
 msgstr "转换(_C)"
 
-#: e2_icons.c:922 e2_icons.c:1175
+#: e2_icons.c:937 e2_icons.c:1190
 msgid "_Cut"
 msgstr "剪切(_C)"
 
-#: e2_icons.c:929 e2_icons.c:1182
+#: e2_icons.c:944 e2_icons.c:1197
 msgid "_Directory"
 msgstr "文件夹(_D)"
 
-#: e2_icons.c:931 e2_icons.c:1184
+#: e2_icons.c:946 e2_icons.c:1199
 msgid "_Disconnect"
 msgstr "中断连接(_D)"
 
-#: e2_icons.c:935 e2_icons.c:1188
+#: e2_icons.c:950 e2_icons.c:1203
 msgid "_Execute"
 msgstr "执行(_E)"
 
-#: e2_icons.c:936 e2_icons.c:1189
+#: e2_icons.c:951 e2_icons.c:1204
 msgid "_File"
 msgstr "文件(_F)"
 
-#: e2_icons.c:940 e2_icons.c:1193
+#: e2_icons.c:955 e2_icons.c:1208
 msgid "_Fullscreen"
 msgstr "全屏(_F)"
 
-#: e2_icons.c:941 e2_icons.c:1194 e2_toolbar.c:3670 e2_toolbar.c:3731
-#: e2_toolbar.c:3739
+#: e2_icons.c:956 e2_icons.c:1209 e2_toolbar.c:3544 e2_toolbar.c:3605
+#: e2_toolbar.c:3613
 msgid "_Back"
 msgstr "后退(_B)"
 
-#: e2_icons.c:943 e2_icons.c:962 e2_icons.c:1196 e2_icons.c:1215
-#: e2_toolbar.c:3672 e2_toolbar.c:3733 e2_toolbar.c:3737
+#: e2_icons.c:958 e2_icons.c:977 e2_icons.c:1211 e2_icons.c:1230
+#: e2_toolbar.c:3546 e2_toolbar.c:3607 e2_toolbar.c:3611
 msgid "_Forward"
 msgstr "前进(_F)"
 
-#: e2_icons.c:944 e2_icons.c:1197
+#: e2_icons.c:959 e2_icons.c:1212
 msgid "_Bottom"
 msgstr "底端(_T)"
 
-#: e2_icons.c:945 e2_icons.c:1198
+#: e2_icons.c:960 e2_icons.c:1213
 msgid "_First"
 msgstr "第一个(_F)"
 
-#: e2_icons.c:946 e2_icons.c:1199
+#: e2_icons.c:961 e2_icons.c:1214
 msgid "_Last"
 msgstr "最后一个(_L)"
 
-#: e2_icons.c:947 e2_icons.c:1200
+#: e2_icons.c:962 e2_icons.c:1215
 msgid "_Top"
 msgstr "顶端(_T)"
 
-#: e2_icons.c:950 e2_icons.c:1203 e2_option_tree.c:1967 e2_toolbar.c:3573
-#: e2p_find.c:4223 e2p_rename.c:1944
+#: e2_icons.c:965 e2_icons.c:1218 e2_option_tree.c:1987 e2_toolbar.c:3447
+#: e2p_find.c:3920 e2p_rename.c:1655
 msgid "_Help"
 msgstr "帮助(_H)"
 
-#: e2_icons.c:951 e2_icons.c:1204
+#: e2_icons.c:966 e2_icons.c:1219
 msgid "_Home"
 msgstr ""
 
-#: e2_icons.c:952 e2_icons.c:1205
+#: e2_icons.c:967 e2_icons.c:1220
 msgid "_Indent"
 msgstr "缩进(_I)"
 
-#: e2_icons.c:953 e2_icons.c:1206
+#: e2_icons.c:968 e2_icons.c:1221
 msgid "_Index"
 msgstr "排序(_I)"
 
-#: e2_icons.c:954 e2_icons.c:1207
+#: e2_icons.c:969 e2_icons.c:1222
 msgid "_Information"
 msgstr "信息(_F)"
 
-#: e2_icons.c:955 e2_icons.c:1208
+#: e2_icons.c:970 e2_icons.c:1223
 msgid "_Italic"
 msgstr "斜体(_I)"
 
-#: e2_icons.c:956 e2_icons.c:1209
+#: e2_icons.c:971 e2_icons.c:1224
 msgid "_Goto"
 msgstr "转到(_G)"
 
-#: e2_icons.c:957 e2_icons.c:1210
+#: e2_icons.c:972 e2_icons.c:1225
 msgid "_Centre"
 msgstr "居中(_C)"
 
-#: e2_icons.c:958 e2_icons.c:1211
+#: e2_icons.c:973 e2_icons.c:1226
 msgid "_Fill"
 msgstr "填充(_F)"
 
-#: e2_icons.c:959 e2_icons.c:1212 e2_toolbar.c:435
+#: e2_icons.c:974 e2_icons.c:1227 e2_toolbar.c:435
 msgid "_Left"
 msgstr "向左(_L)"
 
-#: e2_icons.c:960 e2_icons.c:1213 e2_toolbar.c:437
+#: e2_icons.c:975 e2_icons.c:1228 e2_toolbar.c:437
 msgid "_Right"
 msgstr "向右(_R)"
 
-#: e2_icons.c:963 e2_icons.c:1216
+#: e2_icons.c:978 e2_icons.c:1231
 msgid "_Next"
 msgstr "下一个(_N)"
 
-#: e2_icons.c:964 e2_icons.c:1217 e2_task_progress.c:202
+#: e2_icons.c:979 e2_icons.c:1232 e2_task_progress.c:202
 msgid "_Pause"
 msgstr "暂停(_P)"
 
-#: e2_icons.c:965 e2_icons.c:1218
+#: e2_icons.c:980 e2_icons.c:1233
 msgid "_Play"
 msgstr "播放(_P)"
 
-#: e2_icons.c:966 e2_icons.c:1219
+#: e2_icons.c:981 e2_icons.c:1234
 msgid "_Previous"
 msgstr "前一个(_P)"
 
-#: e2_icons.c:967 e2_icons.c:1220
+#: e2_icons.c:982 e2_icons.c:1235
 msgid "_Record"
 msgstr "记录(_R)"
 
-#: e2_icons.c:968 e2_icons.c:1221
+#: e2_icons.c:983 e2_icons.c:1236
 msgid "Re_wind"
 msgstr ""
 
-#: e2_icons.c:971 e2_icons.c:1224
+#: e2_icons.c:986 e2_icons.c:1239
 msgid "_Network"
 msgstr "网络(_N)"
 
-#: e2_icons.c:972 e2_icons.c:1225
+#: e2_icons.c:987 e2_icons.c:1240
 msgid "_New"
 msgstr "新建(_N)"
 
-#: e2_icons.c:973 e2_icons.c:1226
+#: e2_icons.c:988 e2_icons.c:1241
 msgid "_No"
 msgstr "否(_N)"
 
-#: e2_icons.c:974 e2_icons.c:1227
+#: e2_icons.c:989 e2_icons.c:1242
 msgid "_OK"
 msgstr "_OK"
 
-#: e2_icons.c:976 e2_icons.c:1229
+#: e2_icons.c:991 e2_icons.c:1244
 msgid "_Landscape"
 msgstr "竖排(_L)"
 
-#: e2_icons.c:977 e2_icons.c:1230
+#: e2_icons.c:992 e2_icons.c:1245
 msgid "_Portrait"
 msgstr "横排(_P)"
 
-#: e2_icons.c:982 e2_icons.c:1235
+#: e2_icons.c:997 e2_icons.c:1250
 msgid "_Preferences"
 msgstr "配置(_P)"
 
-#: e2_icons.c:984 e2_icons.c:1237
+#: e2_icons.c:999 e2_icons.c:1252
 msgid "_Print"
 msgstr "打印(_P)"
 
-#: e2_icons.c:986 e2_icons.c:1239
+#: e2_icons.c:1001 e2_icons.c:1254
 msgid "Pre_view"
 msgstr "预览(_V)"
 
-#: e2_icons.c:987 e2_icons.c:1240
+#: e2_icons.c:1002 e2_icons.c:1255
 msgid "_Report"
 msgstr "报告(_R)"
 
-#: e2_icons.c:989 e2_icons.c:1242
+#: e2_icons.c:1004 e2_icons.c:1257
 msgid "_Properties"
 msgstr "属性(_P)"
 
-#: e2_icons.c:990 e2_icons.c:1243 e2_main.c:1007 e2_toolbar.c:3575
-#: e2_tray.c:415
+#: e2_icons.c:1005 e2_icons.c:1258 e2_main.c:1020 e2_toolbar.c:3449
+#: e2_tray.c:419
 msgid "_Quit"
 msgstr "退出(_Q)"
 
-#: e2_icons.c:991 e2_icons.c:1244
+#: e2_icons.c:1006 e2_icons.c:1259
 msgid "_Redo"
 msgstr "重做(_R)"
 
-#: e2_icons.c:994 e2_icons.c:1247
+#: e2_icons.c:1009 e2_icons.c:1262
 msgid "_Revert"
 msgstr "取消修改(_V)"
 
-#: e2_icons.c:995 e2_icons.c:1248
+#: e2_icons.c:1010 e2_icons.c:1263
 msgid "_Save_as"
 msgstr "保存为(_S)"
 
-#: e2_icons.c:998 e2_icons.c:1251
+#: e2_icons.c:1013 e2_icons.c:1266
 msgid "_Color"
 msgstr "颜色(_C)"
 
-#: e2_icons.c:999 e2_icons.c:1252
+#: e2_icons.c:1014 e2_icons.c:1267
 msgid "_Font"
 msgstr "字体(_F)"
 
-#: e2_icons.c:1000 e2_icons.c:1253
+#: e2_icons.c:1015 e2_icons.c:1268
 msgid "Sort_asc"
 msgstr "顺序"
 
-#: e2_icons.c:1001 e2_icons.c:1254
+#: e2_icons.c:1016 e2_icons.c:1269
 msgid "Sort_desc"
 msgstr "逆序"
 
-#: e2_icons.c:1002 e2_icons.c:1255
+#: e2_icons.c:1017 e2_icons.c:1270
 msgid "_Spell"
 msgstr "拼写(_S)"
 
-#: e2_icons.c:1004 e2_icons.c:1257
+#: e2_icons.c:1019 e2_icons.c:1272
 msgid "_Strikeout"
 msgstr "删除线(_S)"
 
-#: e2_icons.c:1005 e2_icons.c:1258
+#: e2_icons.c:1020 e2_icons.c:1273
 msgid "_Undelete"
 msgstr "恢复删除(_D)"
 
-#: e2_icons.c:1006 e2_icons.c:1259
+#: e2_icons.c:1021 e2_icons.c:1274
 msgid "_Underline"
 msgstr "下划线(_U)"
 
-#: e2_icons.c:1008 e2_icons.c:1261
+#: e2_icons.c:1023 e2_icons.c:1276
 msgid "_Outdent"
 msgstr "缩进(_O)"
 
-#: e2_icons.c:1009 e2_icons.c:1262
+#: e2_icons.c:1024 e2_icons.c:1277
 msgid "_Yes"
 msgstr "是(_Y)"
 
-#: e2_icons.c:1010 e2_icons.c:1263
+#: e2_icons.c:1025 e2_icons.c:1278
 msgid "_Original"
 msgstr "原始(_K)"
 
-#: e2_icons.c:1011 e2_icons.c:1264
+#: e2_icons.c:1026 e2_icons.c:1279
 msgid "_Fit"
 msgstr "适合(_F)"
 
-#: e2_icons.c:1012 e2_icons.c:1265
+#: e2_icons.c:1027 e2_icons.c:1280
 msgid "Zoom_in"
 msgstr "放大"
 
-#: e2_icons.c:1013 e2_icons.c:1266
+#: e2_icons.c:1028 e2_icons.c:1281
 msgid "Zoom_out"
 msgstr "缩小"
 
-#: e2_keybinding.c:1428
+#: e2_keybinding.c:1459
 #, c-format
 msgid "Cannot find a key binding named %s"
 msgstr "无法找到名为 %s 的快捷键"
 
-#: e2_keybinding.c:1440 e2_option.c:1316
+#: e2_keybinding.c:1471 e2_option.c:1374
 msgid "key bindings"
 msgstr "快捷键"
 
-#: e2_keybinding.c:1692
+#: e2_keybinding.c:1729
 msgid "Now press one of h,m,d\\n"
 msgstr "现在请按 h,m,d 中的一个"
 
-#: e2_keybinding.c:1788
+#: e2_keybinding.c:1825
 msgid "Key"
 msgstr "键"
 
-#: e2_keybinding.c:1790
+#: e2_keybinding.c:1827
 msgid "Continue"
 msgstr "继续"
 
-#: e2_keybinding.c:1805
+#: e2_keybinding.c:1842
 msgid "chained keybindings timeout (ms)"
 msgstr "组合键的延迟时间(ms)"
 
-#: e2_keybinding.c:1806
+#: e2_keybinding.c:1843
 msgid ""
 "This sets the time limit (in milliseconds) for accepting 'chained' "
 "keybindings"
 msgstr "设置组合键的延迟时间, 以毫秒为单位"
 
-#: e2_main.c:351
+#: e2_main.c:363
 #, c-format
 msgid "Your current locale is '%s'.\n"
 msgstr "你现在的区域设置是 '%s'.\n"
 
-#: e2_main.c:353
+#: e2_main.c:365
 #, c-format
 msgid ""
 "You have set the environment variable G_BROKEN_FILENAMES, which\n"
@@ -3576,7 +3598,7 @@ msgstr ""
 "但是, 你并未设置系统本地化参数.\n"
 "请设置环境变量 LANG 或者 LC_CTYPE !\n"
 
-#: e2_main.c:361
+#: e2_main.c:373
 #, c-format
 msgid ""
 "(Note: There is a command line option -i/--ignore-problems, but use it\n"
@@ -3585,7 +3607,7 @@ msgstr ""
 "(注意: 使用命令选项 -i/--ignore-problems, 讲忽略错误\n"
 "可能存在风险!)\n"
 
-#: e2_main.c:366
+#: e2_main.c:378
 #, c-format
 msgid ""
 "%s will ignore locale problems when reading filenames because\n"
@@ -3598,205 +3620,205 @@ msgstr ""
 "其他各种问题. 建议使用环境变量 LANG or LC_CTYPE\n"
 "设置系统本地化参数.\n"
 
-#: e2_main.c:740
+#: e2_main.c:750
 msgid "emelFM2"
 msgstr ""
 
-#: e2_main.c:1002
+#: e2_main.c:1015
 #, c-format
 msgid "%u process(es) are running"
 msgstr "%u 进程正在运行"
 
-#: e2_main.c:1004
+#: e2_main.c:1017
 msgid "_Continue"
 msgstr "继续(_C)"
 
-#: e2_main.c:1005
+#: e2_main.c:1018
 msgid "Continue working"
 msgstr "继续工作"
 
-#: e2_menu.c:327
+#: e2_menu.c:332
 msgid "Missing _image"
 msgstr "未找到图片(_I)"
 
-#: e2_menu.c:843
+#: e2_menu.c:902
 #, fuzzy
 msgid "Copy full _paths"
 msgstr "折叠所有路径"
 
-#: e2_menu.c:844
+#: e2_menu.c:903
 #, fuzzy
 msgid "Copy the full path of each selected item to the clipboard"
 msgstr "复制所选文件的路径或者文件名到剪贴板"
 
-#: e2_menu.c:849
+#: e2_menu.c:908
 msgid "Copy full paths (one per _line)"
 msgstr ""
 
-#: e2_menu.c:850
+#: e2_menu.c:909
 #, fuzzy
 msgid "Copy the full path of each selected item to the clipboard, one per line"
 msgstr "复制所选文件的路径或者文件名到剪贴板"
 
-#: e2_menu.c:855
+#: e2_menu.c:914
 #, fuzzy
 msgid "Copy full paths (Bash-_quoted)"
 msgstr "折叠所有路径"
 
-#: e2_menu.c:856
+#: e2_menu.c:915
 msgid "Copy full paths quoted for Bash, separated by spaces"
 msgstr ""
 
-#: e2_menu.c:861
+#: e2_menu.c:920
 #, fuzzy
 msgid "Copy full paths (Bash-quoted, one per l_ine)"
 msgstr "复制所选文件的路径或者文件名到剪贴板"
 
-#: e2_menu.c:862
+#: e2_menu.c:921
 #, fuzzy
 msgid "Copy full paths quoted for Bash, one per line"
 msgstr "复制所选文件的路径或者文件名到剪贴板"
 
-#: e2_menu.c:1069
+#: e2_menu.c:1128
 msgid "no children"
 msgstr "无子项"
 
-#: e2_menu.c:1092
+#: e2_menu.c:1151
 msgid "_Name filter"
 msgstr "文件名过滤(_N)"
 
-#: e2_menu.c:1094
+#: e2_menu.c:1153
 msgid "_Size filter"
 msgstr "文件大小过滤(_S).."
 
-#: e2_menu.c:1096
+#: e2_menu.c:1155
 msgid "_Date filter"
 msgstr "日期过滤(_D)"
 
-#: e2_menu.c:1099
+#: e2_menu.c:1158
 msgid "_Directories too"
 msgstr "也包括文件夹(_D)"
 
-#: e2_menu.c:1106
+#: e2_menu.c:1165
 msgid "_Remove all filters"
 msgstr "删除所有过滤条件(_R)"
 
-#: e2_menu.c:1878 e2_plugins.c:1713
+#: e2_menu.c:1940 e2_plugins.c:1518
 msgid "Menu"
 msgstr "菜单"
 
-#: e2_mkdir_dialog.c:52
+#: e2_mkdir_dialog.c:75
 msgid "new directory"
 msgstr "新文件夹"
 
-#: e2_mkdir_dialog.c:328 e2_option__default.c:217
+#: e2_mkdir_dialog.c:247 e2_option__default.c:215
 msgid "yes"
 msgstr "是"
 
-#: e2_mkdir_dialog.c:333 e2_option__default.c:217
+#: e2_mkdir_dialog.c:252 e2_option__default.c:215
 msgid "no"
 msgstr "否"
 
-#: e2_mkdir_dialog.c:419
+#: e2_mkdir_dialog.c:340
 #, c-format
 msgid "cannot write to '%s' - %s"
 msgstr "无法写入 '%s' - %s"
 
-#: e2_mkdir_dialog.c:427
+#: e2_mkdir_dialog.c:348
 #, c-format
 msgid "cannot write to parent directory - %s"
 msgstr "无法写入父文件夹 - %s"
 
-#: e2_mkdir_dialog.c:435
+#: e2_mkdir_dialog.c:356
 #, c-format
 msgid "only '%s' exists - %s"
 msgstr "只存在 '%s' - %s"
 
-#: e2_mkdir_dialog.c:465
+#: e2_mkdir_dialog.c:386
 msgid "the directory already exists"
 msgstr "文件夹已存在"
 
-#: e2_mkdir_dialog.c:467
+#: e2_mkdir_dialog.c:388
 msgid "something is in the way"
 msgstr "被阻止"
 
-#: e2_mkdir_dialog.c:478
+#: e2_mkdir_dialog.c:399
 msgid "but it's unwise to use wildcard char(s)"
 msgstr "但是不建议使用通配符"
 
-#: e2_mkdir_dialog.c:481
+#: e2_mkdir_dialog.c:402
 msgid "directories will be created"
 msgstr "文件夹将被建立"
 
-#: e2_mkdir_dialog.c:684 e2_mkdir_dialog.c:730 e2_task_backend.c:850
+#: e2_mkdir_dialog.c:601 e2_mkdir_dialog.c:648 e2_task_backend.c:1004
 #, c-format
 msgid "Cannot create directory %s"
 msgstr "无法新建文件夹 %s"
 
-#: e2_mkdir_dialog.c:1057
+#: e2_mkdir_dialog.c:975
 msgid "What is the new directory's name?"
 msgstr "新文件夹的名称 ?"
 
-#: e2_mkdir_dialog.c:1057
+#: e2_mkdir_dialog.c:975
 msgid "create directory"
 msgstr "新建文件夹"
 
-#: e2_mkdir_dialog.c:1092
+#: e2_mkdir_dialog.c:1010
 msgid "<small>parent directory:</small>"
 msgstr "<small>父文件夹:</small>"
 
-#: e2_mkdir_dialog.c:1099
+#: e2_mkdir_dialog.c:1017
 msgid "<small>creation possible:</small>"
 msgstr "<small>建立:</small>"
 
-#: e2_mkdir_dialog.c:1133
+#: e2_mkdir_dialog.c:1050
 msgid "Create and continue"
 msgstr "新建并继续"
 
-#: e2_mkdir_dialog.c:1218
+#: e2_mkdir_dialog.c:1135
 msgid "open info frame"
 msgstr "打开信息框"
 
-#: e2_mkdir_dialog.c:1219
+#: e2_mkdir_dialog.c:1136
 msgid ""
 "This causes make-directory dialogs to start with extra information displayed"
 msgstr "新建文件夹对话框时, 显示额外的信息"
 
-#: e2_mkdir_dialog.c:1222
+#: e2_mkdir_dialog.c:1139
 msgid "follow active-pane directory"
 msgstr "在当前面板的文件夹下"
 
-#: e2_mkdir_dialog.c:1223
+#: e2_mkdir_dialog.c:1140
 msgid ""
 "This makes the parent directory for new directories the same as the one in "
 "the active pane, even if the latter changes"
 msgstr "新的文件夹将被建立在当前面板的目录下"
 
-#: e2_mkdir_dialog.c:1227
+#: e2_mkdir_dialog.c:1144
 msgid "suggest directory name"
 msgstr "建议文件夹名"
 
-#: e2_mkdir_dialog.c:1228
+#: e2_mkdir_dialog.c:1145
 msgid ""
 "This presents a suggested name for each new directory, based on the last-"
 "created directory with an increasing number appended"
 msgstr "建议新的文件夹名, 一般使用最后一次建立的文件夹名, 添加一个递增的数字"
 
-#: e2_mkdir_dialog.c:1232
+#: e2_mkdir_dialog.c:1149
 msgid "show last directory name"
 msgstr "显示最后的文件夹名"
 
-#: e2_mkdir_dialog.c:1233
+#: e2_mkdir_dialog.c:1150
 msgid ""
 "This causes the name of the last-created directory to be shown in the entry "
 "field, after opening the dialog or when creating another directory"
 msgstr "在打开对话框或者建立另一个文件夹时, 最后建立的文件夹名将被显示在输入框"
 
-#: e2_mkdir_dialog.c:1236
+#: e2_mkdir_dialog.c:1153
 msgid "replicate changes"
 msgstr "同步修改"
 
-#: e2_mkdir_dialog.c:1237
+#: e2_mkdir_dialog.c:1154
 msgid ""
 "This causes option-changes to be replicated in other mkdir dialogs. "
 "Otherwise such changes will be confined to the current dialog"
@@ -3839,7 +3861,7 @@ msgstr "识别"
 msgid "Sequence"
 msgstr "顺序"
 
-#: e2_name_filter_dialog.c:64 e2p_glob.c:369
+#: e2_name_filter_dialog.c:64 e2p_glob.c:368
 msgid "Invalid filename pattern"
 msgstr "无效的文件名匹配条件"
 
@@ -3851,7 +3873,7 @@ msgstr "只显示文件名类似:"
 msgid "name filter"
 msgstr "文件名过滤"
 
-#: e2_name_filter_dialog.c:229 e2p_glob.c:535
+#: e2_name_filter_dialog.c:229 e2p_glob.c:533
 msgid "example: *~,*.?"
 msgstr "例如: *~,*.?"
 
@@ -3867,16 +3889,16 @@ msgstr "选择 不 匹配的文件"
 msgid "Case sensitive"
 msgstr "大小写敏感"
 
-#: e2_option.c:190
+#: e2_option.c:198
 #, c-format
 msgid "Cannot create trash directory %s"
 msgstr "无法建立回收站文件夹 %s"
 
-#: e2_option.c:486
+#: e2_option.c:504
 msgid "Configuration data re-loaded"
 msgstr "重新应用配置数据"
 
-#: e2_option.c:811
+#: e2_option.c:867
 #, c-format
 msgid ""
 "# This is the %s configuration data file.\n"
@@ -3889,734 +3911,734 @@ msgid ""
 "\n"
 msgstr ""
 
-#: e2_option.c:909
+#: e2_option.c:964
 #, c-format
 msgid "Cannot write config file %s - %s"
 msgstr "无法写入配置文件 %s - %s"
 
-#: e2_option.c:1294
+#: e2_option.c:1352
 msgid "aliases"
 msgstr "别名"
 
-#: e2_option.c:1295
+#: e2_option.c:1353
 msgid "bookmarks"
 msgstr "书签"
 
-#: e2_option.c:1296
+#: e2_option.c:1354
 msgid "colors"
 msgstr "颜色"
 
-#: e2_option.c:1297
+#: e2_option.c:1355
 msgid "columns"
 msgstr "列"
 
-#: e2_option.c:1298
+#: e2_option.c:1356
 msgid "command toolbar"
 msgstr "命令工具栏"
 
-#: e2_option.c:1299
+#: e2_option.c:1357
 msgid "command line"
 msgstr "命令行"
 
-#: e2_option.c:1301
+#: e2_option.c:1359
 msgid "confirmation"
 msgstr "确认"
 
-#: e2_option.c:1302
+#: e2_option.c:1360
 msgid "context menu"
 msgstr "上下文菜单"
 
-#: e2_option.c:1303
+#: e2_option.c:1361
 msgid "custom menus"
 msgstr "自定义菜单"
 
-#: e2_option.c:1305
+#: e2_option.c:1363
 msgid "dialogs"
 msgstr "对话框"
 
-#: e2_option.c:1306
+#: e2_option.c:1364
 msgid "directory lines"
 msgstr "文件夹"
 
-#: e2_option.c:1307
+#: e2_option.c:1365
 msgid "extensions"
 msgstr "文件扩展名"
 
-#: e2_option.c:1308
+#: e2_option.c:1366
 msgid "file actions"
 msgstr "文件动作"
 
-#: e2_option.c:1309
+#: e2_option.c:1367
 msgid "filetypes"
 msgstr "文件类型"
 
-#: e2_option.c:1310
+#: e2_option.c:1368
 msgid "fonts"
 msgstr "字体"
 
-#: e2_option.c:1311
+#: e2_option.c:1369
 msgid "general"
 msgstr "普通"
 
-#: e2_option.c:1313 e2p_config.c:1354 e2p_config.c:1391 e2p_config.c:1418
+#: e2_option.c:1371 e2p_config.c:1273 e2p_config.c:1310 e2p_config.c:1337
 msgid "icons"
 msgstr "图标"
 
-#: e2_option.c:1314
+#: e2_option.c:1372
 msgid "interface"
 msgstr "接口"
 
-#: e2_option.c:1315
+#: e2_option.c:1373
 msgid "item types"
 msgstr "文件类型"
 
-#: e2_option.c:1317
+#: e2_option.c:1375
 msgid "main"
 msgstr "主要的"
 
-#: e2_option.c:1318
+#: e2_option.c:1376
 msgid "make directory"
 msgstr "新建文件夹"
 
-#: e2_option.c:1320
+#: e2_option.c:1378
 msgid "miscellaneous"
 msgstr "其它"
 
-#: e2_option.c:1321
+#: e2_option.c:1379
 msgid "options"
 msgstr "选项"
 
-#: e2_option.c:1323
+#: e2_option.c:1381
 msgid "pane 1"
 msgstr "面板1"
 
-#: e2_option.c:1324
+#: e2_option.c:1382
 msgid "pane1 toolbar"
 msgstr "面板1 工具栏"
 
-#: e2_option.c:1325
+#: e2_option.c:1383
 msgid "pane 2"
 msgstr "面板2"
 
-#: e2_option.c:1326
+#: e2_option.c:1384
 msgid "pane2 toolbar"
 msgstr "面板2 工具栏"
 
-#: e2_option.c:1328
+#: e2_option.c:1386
 msgid "plugins"
 msgstr "插件"
 
-#: e2_option.c:1330
+#: e2_option.c:1388
 msgid "pointer buttons"
 msgstr "按钮"
 
-#: e2_option.c:1332
+#: e2_option.c:1390
 msgid "position"
 msgstr "位置"
 
-#: e2_option.c:1334
+#: e2_option.c:1392
 msgid "startup"
 msgstr "启动"
 
-#: e2_option.c:1335
+#: e2_option.c:1393
 msgid "style"
 msgstr "风格"
 
-#: e2_option.c:1336
+#: e2_option.c:1394
 msgid "tab completion"
 msgstr "TAB 补全"
 
-#: e2_option.c:1337
+#: e2_option.c:1395
 msgid "task toolbar"
 msgstr "任务工具栏"
 
-#: e2_option__default.c:41
-msgid "strftime() format provided below"
-msgstr "以下为用于 strftime() 的格式字符串"
-
-#: e2_option__default.c:75
+#: e2_option__default.c:73
 msgid "show all options in config dialogs"
 msgstr "在配置会话框中显示所有的选项"
 
-#: e2_option__default.c:79
+#: e2_option__default.c:77
 msgid "allow only one instance"
 msgstr ""
 
-#: e2_option__default.c:80
+#: e2_option__default.c:78
 msgid ""
 "Starting emelFM2 again with this configuration brings the existing window to "
 "the front"
 msgstr ""
 
-#: e2_option__default.c:84
+#: e2_option__default.c:82
 #, fuzzy
 msgid "show tray icon"
 msgstr "显示 %s 列"
 
-#: e2_option__default.c:85
+#: e2_option__default.c:83
 msgid "Show the application icon in the desktop tray"
 msgstr ""
 
-#: e2_option__default.c:89
+#: e2_option__default.c:87
 msgid "tray icon behaviour"
 msgstr ""
 
-#: e2_option__default.c:90
+#: e2_option__default.c:88
 msgid ""
 "X11: left click shows or hides the window, right click opens the menu. XFCE/"
 "GNOME: left click opens the menu; the desktop handles right click. Requires "
 "a StatusNotifier/indicator host and libdbusmenu-glib."
 msgstr ""
 
-#: e2_option__default.c:93
+#: e2_option__default.c:91
 msgid "animate tray icon when input is needed"
 msgstr ""
 
-#: e2_option__default.c:94
+#: e2_option__default.c:92
 msgid ""
 "Gently pulse a small dot three times, then keep it visible until pending "
 "questions are answered. Does not open windows or take focus."
 msgstr ""
 
-#: e2_option__default.c:98
+#: e2_option__default.c:96
 msgid "notify when a hidden operation needs attention"
 msgstr ""
 
-#: e2_option__default.c:99
+#: e2_option__default.c:97
 msgid ""
 "Show one quiet desktop notification for pending questions. Windows stay "
 "hidden until you choose Review."
 msgstr ""
 
-#: e2_option__default.c:104
+#: e2_option__default.c:102
 msgid "reload config on external change"
 msgstr "重载配置, 当配置文件被外部编辑器改变时"
 
-#: e2_option__default.c:105
+#: e2_option__default.c:103
 msgid ""
 "This enables automatic reloading of the configuration data for this program, "
 "if that data is changed by another program instance"
 msgstr "自动重载配置数据, 如果数据文件被另一个程序修改"
 
-#: e2_option__default.c:116
+#: e2_option__default.c:114
 msgid "document containing usage advice"
 msgstr "包含参数建议的文档"
 
-#: e2_option__default.c:117
+#: e2_option__default.c:115
 msgid "This document is opened from the help dialog usage page"
 msgstr "可以在参数帮助页打开的文档"
 
-#: e2_option__default.c:124
+#: e2_option__default.c:122
 msgid "document containing configuration advice"
 msgstr "包含配置建议的文档"
 
-#: e2_option__default.c:125
+#: e2_option__default.c:123
 msgid "This document is opened from the help dialog configuration page"
 msgstr "可以在配置帮助页打开的文档"
 
-#: e2_option__default.c:130
+#: e2_option__default.c:128
 msgid "warn about running processes when shutting down"
 msgstr "运行中的进程被关闭时发出警告"
 
-#: e2_option__default.c:131
+#: e2_option__default.c:129
 msgid "This enables a reminder about incomplete commands and actions"
 msgstr "提醒未完成的命令或者动作"
 
-#: e2_option__default.c:134
+#: e2_option__default.c:132
 msgid "running commands survive shutdown"
 msgstr "允许命令在程序关闭后继续运行"
 
-#: e2_option__default.c:135
+#: e2_option__default.c:133
 msgid ""
 "If activated, commands that are still running will not be terminated at end "
 "of emelFM2 session"
 msgstr "命令将继续运行, 即使 emelFM2 关闭以后"
 
-#: e2_option__default.c:151
+#: e2_option__default.c:149
 msgid "Use modern flat appearance (restart required)"
 msgstr ""
 
-#: e2_option__default.c:152
+#: e2_option__default.c:150
 msgid ""
 "Flatten controls and use symbolic icons while preserving theme colors, "
 "custom icons and fonts. Restart the application to apply."
 msgstr ""
 
-#: e2_option__default.c:156
+#: e2_option__default.c:154
 msgid "enable tabs"
 msgstr ""
 
-#: e2_option__default.c:157
+#: e2_option__default.c:155
 msgid ""
 "Each tab contains two file panes and their navigation bars. Ctrl+N opens a "
 "new tab with the current folders."
 msgstr ""
 
-#: e2_option__default.c:160
+#: e2_option__default.c:158
 msgid "opacity"
 msgstr "不透明"
 
-#: e2_option__default.c:161
+#: e2_option__default.c:159
 msgid "Window translucence, 30 (faint) to 100 (opaque)"
 msgstr "窗口半透明, 30 (微弱) 到100 (不透明)"
 
-#: e2_option__default.c:166
+#: e2_option__default.c:164
 msgid "'go up' on middle-button click"
 msgstr "定义鼠标中键为 '转到上一级文件夹'"
 
-#: e2_option__default.c:167
+#: e2_option__default.c:165
 msgid ""
 "This is a faster alternative to double clicking '..' or clicking the 'go up' "
 "button"
 msgstr "比在 '..' 上双击鼠标或者点击 '转到上一级文件夹' 按钮更快的一种替代方式"
 
-#: e2_option__default.c:170
+#: e2_option__default.c:168
 msgid "match windows (TM) right-click behaviour"
 msgstr "使用 windows (TM) 右键功能"
 
-#: e2_option__default.c:171
+#: e2_option__default.c:169
 msgid ""
 "If activated, clicking the right mouse button will also select the row where "
 "the mouse cursor is"
 msgstr "点击右键可以选择鼠标所在的当前行"
 
-#: e2_option__default.c:174
+#: e2_option__default.c:172
 msgid "advanced windows (TM) right-click behaviour"
 msgstr "高级 windows (TM) 右键功能"
 
-#: e2_option__default.c:175
+#: e2_option__default.c:173
 msgid ""
 "If activated, clicking on a free area will not clear the current selection"
 msgstr "在空白区域点击右键, 不会取消当前选择"
 
-#: e2_option__default.c:182
+#: e2_option__default.c:180
 msgid "menu popup delay (ms)"
 msgstr "菜单弹出延迟 (ms)"
 
-#: e2_option__default.c:183
+#: e2_option__default.c:181
 msgid ""
 "The delay (in milliseconds) after the mouse pointer arrives at a menu item, "
 "before any submenu will pop up"
 msgstr "鼠标指向菜单项到子菜单弹出之间的延迟时间(毫秒)"
 
-#: e2_option__default.c:186
+#: e2_option__default.c:184
 msgid "menu popdown delay (ms)"
 msgstr "菜单消隐延迟(ms)"
 
-#: e2_option__default.c:187
+#: e2_option__default.c:185
 msgid ""
 "The delay (in milliseconds) after the mouse pointer leaves a menu item, "
 "before popping down an activated submenu"
 msgstr "鼠标离开菜单项到子菜单消隐之间的延迟时间(毫秒)"
 
-#: e2_option__default.c:192
+#: e2_option__default.c:190
 #, fuzzy
 msgid "active pane directory"
 msgstr "在当前面板的文件夹下"
 
-#: e2_option__default.c:192
+#: e2_option__default.c:190
 msgid "fixed"
 msgstr ""
 
-#: e2_option__default.c:192
+#: e2_option__default.c:190
 #, fuzzy
 msgid "pane1 directory"
 msgstr "新文件夹"
 
-#: e2_option__default.c:192
+#: e2_option__default.c:190
 #, fuzzy
 msgid "pane2 directory"
 msgstr "新文件夹"
 
-#: e2_option__default.c:193
+#: e2_option__default.c:191
 #, fuzzy
 msgid "main window title"
 msgstr "主窗口"
 
-#: e2_option__default.c:194
+#: e2_option__default.c:192
 msgid "Show the application name only or append a pane directory"
 msgstr ""
 
-#: e2_option__default.c:201
+#: e2_option__default.c:199
 msgid "bottom-left"
 msgstr "左下"
 
-#: e2_option__default.c:201
+#: e2_option__default.c:199
 msgid "bottom-right"
 msgstr "右下"
 
-#: e2_option__default.c:201
+#: e2_option__default.c:199
 msgid "top-left"
 msgstr "左上"
 
-#: e2_option__default.c:201
+#: e2_option__default.c:199
 msgid "top-right"
 msgstr "右上"
 
-#: e2_option__default.c:202
+#: e2_option__default.c:200
 msgid "scrollbar position"
 msgstr "滚动条位置"
 
-#: e2_option__default.c:203
+#: e2_option__default.c:201
 msgid "The default (bottom-right) should be ok for most users"
 msgstr "缺省值 (右下) 适合多数用户的需要"
 
-#: e2_option__default.c:207
+#: e2_option__default.c:205
 msgid "use icons directory"
 msgstr "使用图标文件夹"
 
-#: e2_option__default.c:208
+#: e2_option__default.c:206
 msgid ""
 "If activated, icon files in the directory shown below will be used for "
 "toolbars etc"
 msgstr "如果激活这个选项, 工具栏等将使用以下目录中的图表文件"
 
-#: e2_option__default.c:212
+#: e2_option__default.c:210
 msgid "icons directory"
 msgstr "图标文件夹"
 
-#: e2_option__default.c:213
+#: e2_option__default.c:211
 msgid "The directory from which icon files will be retrieved"
 msgstr "用来提取图标的文件夹"
 
-#: e2_option__default.c:217 e2_option__default.c:407 e2_option__default.c:416
-#: e2_toolbar.c:3433 e2_toolbar.c:3443
+#: e2_option__default.c:215 e2_option__default.c:401 e2_option__default.c:410
+#: e2_toolbar.c:3307 e2_toolbar.c:3317
 msgid "theme"
 msgstr "主题"
 
-#: e2_option__default.c:218
+#: e2_option__default.c:216
 msgid "show icons in dialog buttons"
 msgstr "在对话框按钮上使用图标"
 
-#: e2_option__default.c:219 e2_option__default.c:223
+#: e2_option__default.c:217 e2_option__default.c:221
 msgid "Show an icon as well as a label"
 msgstr "显示图标以及标签"
 
-#: e2_option__default.c:222
+#: e2_option__default.c:220
 msgid "show icons in menus"
 msgstr "在菜单中使用图标"
 
-#: e2_option__default.c:246
+#: e2_option__default.c:244
 msgid "auto refresh"
 msgstr "自动刷新"
 
-#: e2_option__default.c:247
+#: e2_option__default.c:245
 msgid "Automatically check for and display file-list changes"
 msgstr "自动检查并显示最新的文件列表"
 
-#: e2_option__default.c:250
+#: e2_option__default.c:248
 msgid "focus the pane after completing a directory entry"
 msgstr "完成文件夹输入后, 激活面板"
 
-#: e2_option__default.c:251
+#: e2_option__default.c:249
 msgid ""
 "After a directory-line is activated, make the pane containing it the active "
 "one"
 msgstr "进入新的文件夹后, 激活面板并显示"
 
-#: e2_option__default.c:255
+#: e2_option__default.c:253
 msgid "select first item in newly-opened directories"
 msgstr "打开新的文件夹时选择第一个文件"
 
-#: e2_option__default.c:256
+#: e2_option__default.c:254
 msgid ""
 "Select the first item in a file-list when a directory is first displayed in "
 "a session"
 msgstr "当首次显示文件夹时, 选择文件列表上的第一个文件"
 
-#: e2_option__default.c:260
+#: e2_option__default.c:258
 msgid "persistent goto history"
 msgstr "保留跳转过的文件夹的历史记录"
 
-#: e2_option__default.c:261
+#: e2_option__default.c:259
 msgid ""
 "Save \"goto buttons\" opened-directories data for use in the next session"
 msgstr "保存用跳转按钮打开过的文件夹, 下次运行程序仍可使用"
 
-#: e2_option__default.c:267
+#: e2_option__default.c:265
 msgid "use horizontal panes"
 msgstr "使用水平面板"
 
-#: e2_option__default.c:268
+#: e2_option__default.c:266
 msgid "Horizontal (vertical-stacked) panes present more columns at once"
 msgstr "水平面板(垂直叠加)可以一次显示更多的列"
 
-#: e2_option__default.c:276
+#: e2_option__default.c:274
 msgid "bold name header"
 msgstr "标题栏加粗"
 
-#: e2_option__default.c:276
+#: e2_option__default.c:274
 msgid "colored headers"
 msgstr "标题栏加色"
 
-#: e2_option__default.c:276
+#: e2_option__default.c:274
 msgid "sensitivity"
 msgstr "敏感"
 
-#: e2_option__default.c:277
+#: e2_option__default.c:275
 msgid "type of indicator for active pane"
 msgstr "标示激活面板"
 
-#: e2_option__default.c:278
+#: e2_option__default.c:276
 msgid ""
 "This determines how the active pane is indicated on-screen. Some GTK themes "
 "do not allow column-header re-coloring"
 msgstr "决定如何标示屏幕上激活的面板. 一些 GTK 主题不允许改变标题头的颜色"
 
-#: e2_option__default.c:288
+#: e2_option__default.c:286
 msgid "single toolbar"
 msgstr "单个面板"
 
-#: e2_option__default.c:289
+#: e2_option__default.c:287
 msgid "Show toolbar in active pane only"
 msgstr "只在激活的面板中显示工具栏"
 
-#: e2_option__default.c:294
+#: e2_option__default.c:292
 msgid "banded background"
 msgstr "当前行使用背景色"
 
-#: e2_option__default.c:295
+#: e2_option__default.c:293
 msgid "If activated, lines in file lists will alternate background color"
 msgstr "文件列表中的当前行将使用不同的背景色"
 
-#: e2_option__default.c:299 e2_output.c:4439 e2_view_dialog.c:2380
+#: e2_option__default.c:297 e2_output.c:3863 e2_view_dialog.c:2407
 msgid "use custom font"
 msgstr "使用自定义字体"
 
-#: e2_option__default.c:300 e2_output.c:4440 e2_view_dialog.c:2381
+#: e2_option__default.c:298 e2_output.c:3864 e2_view_dialog.c:2408
 msgid ""
 "If activated, the font specified below will be used, instead of the theme "
 "default"
 msgstr "使用下面指定的字体代替主题的缺省字体"
 
-#: e2_option__default.c:303
+#: e2_option__default.c:301
 msgid "custom font"
 msgstr "自定义字体"
 
-#: e2_option__default.c:304
+#: e2_option__default.c:302
 msgid "This is the font used for flle pane text"
 msgstr "定义输出面板中的字体"
 
-#: e2_option__default.c:313
+#: e2_option__default.c:306
 msgid "Default: May 20 09:11"
 msgstr "缺省: 五月 20 09:11"
 
-#: e2_option__default.c:314
+#: e2_option__default.c:307
 msgid "American: 05/20/04 09:11"
 msgstr "美式: 05/20/04 09:11"
 
-#: e2_option__default.c:314
+#: e2_option__default.c:307
 msgid "Standard: 20/05/04 09:11"
 msgstr "标准: 20/05/04 09:11"
 
-#: e2_option__default.c:315
+#: e2_option__default.c:308
 msgid "LC_TIME locale specified"
 msgstr "参照 LC_TIME"
 
-#: e2_option__default.c:316
+#: e2_option__default.c:309
+msgid "strftime() format provided below"
+msgstr "以下为用于 strftime() 的格式字符串"
+
+#: e2_option__default.c:310
 msgid "date format"
 msgstr "日期格式"
 
-#: e2_option__default.c:317
+#: e2_option__default.c:311
 msgid "This determines the format of all dates displayed in the panes"
 msgstr "在面板中日期的显示格式"
 
-#: e2_option__default.c:321
+#: e2_option__default.c:315
 msgid "custom date/time format string:"
 msgstr "自定义日期/时间格式"
 
-#: e2_option__default.c:322
+#: e2_option__default.c:316
 msgid "Format string interpreted by strftime() to present file date/time"
 msgstr "由 strftime() 解释的用于显示文件日期/时间的格式字符串"
 
-#: e2_option__default.c:326
+#: e2_option__default.c:320
 msgid "condensed"
 msgstr "简明"
 
-#: e2_option__default.c:326
+#: e2_option__default.c:320
 msgid "exact"
 msgstr "精确"
 
-#: e2_option__default.c:327
+#: e2_option__default.c:321
 msgid "size format"
 msgstr "文件大小的显示格式"
 
-#: e2_option__default.c:328
+#: e2_option__default.c:322
 msgid ""
 "Displayed item-sizes can be 'condensed' to show kB, MB where appropriate"
 msgstr "选择适当的单位如 kB, MB, 以简明地显示文件大小"
 
-#: e2_option__default.c:332
+#: e2_option__default.c:326
 msgid "show parent directory entry '..' in file lists"
 msgstr "在文件列表中显示 '..' 代表父文件夹"
 
-#: e2_option__default.c:333
+#: e2_option__default.c:327
 msgid "This slows status-line updates"
 msgstr "状态栏更新变缓"
 
-#: e2_option__default.c:335
+#: e2_option__default.c:329
 msgid "directories first"
 msgstr "先显示文件夹"
 
-#: e2_option__default.c:336
+#: e2_option__default.c:330
 msgid "This places directories ahead of other items in file lists"
 msgstr "在文件列表中把文件夹现在前面"
 
-#: e2_option__default.c:339
+#: e2_option__default.c:333
 msgid "filename sort is case sensitive"
 msgstr "文件名排序根据大小写"
 
-#: e2_option__default.c:340
+#: e2_option__default.c:334
 msgid ""
 "This places all the capitalised file/directory names ahead of the others, if "
 "your LANG_C suports that"
 msgstr "有大写字母的文件名将被排列在前面, 如果 LANG_C 允许这样的话"
 
-#: e2_option__default.c:349
+#: e2_option__default.c:343
 msgid "executable"
 msgstr "可执行文件"
 
-#: e2_option__default.c:350
+#: e2_option__default.c:344
 msgid "Executable file names are listed in this color"
 msgstr "可执行文件的显示颜色"
 
-#: e2_option__default.c:352 e2p_du.c:274 e2p_find.c:3617
+#: e2_option__default.c:346 e2p_du.c:212 e2p_find.c:3318
 msgid "directory"
 msgstr "文件夹"
 
-#: e2_option__default.c:353
+#: e2_option__default.c:347
 msgid "Directory names are listed in this color"
 msgstr "文件夹的显示颜色"
 
-#: e2_option__default.c:355 e2p_find.c:3619
+#: e2_option__default.c:349 e2p_find.c:3320
 msgid "symbolic link"
 msgstr "符号链接"
 
-#: e2_option__default.c:356
+#: e2_option__default.c:350
 msgid "Symbolic link names are listed in this color"
 msgstr "符号链接的显示颜色"
 
-#: e2_option__default.c:358
+#: e2_option__default.c:352
 msgid "device"
 msgstr "设备"
 
-#: e2_option__default.c:359
+#: e2_option__default.c:353
 msgid "Device names are listed in this color"
 msgstr "设备名的显示颜色"
 
-#: e2_option__default.c:361 e2p_find.c:3643
+#: e2_option__default.c:355 e2p_find.c:3344
 msgid "socket"
 msgstr "网络套接字"
 
-#: e2_option__default.c:362
+#: e2_option__default.c:356
 msgid "Sockets are listed in this color"
 msgstr "网络套接字的显示颜色"
 
-#: e2_option__default.c:364
+#: e2_option__default.c:358
 #, fuzzy
 msgid "custom regular file color"
 msgstr "自定义背景颜色"
 
-#: e2_option__default.c:365
+#: e2_option__default.c:359
 #, fuzzy
 msgid "If enabled, regular files will be listed in the color below"
 msgstr "可执行文件的显示颜色"
 
-#: e2_option__default.c:367
+#: e2_option__default.c:361
 #, fuzzy
 msgid "regular file"
 msgstr "普通"
 
-#: e2_option__default.c:368
+#: e2_option__default.c:362
 #, fuzzy
 msgid "Regular file names are listed in this color"
 msgstr "可执行文件的显示颜色"
 
-#: e2_option__default.c:373
+#: e2_option__default.c:367
 msgid "custom background color"
 msgstr "自定义背景颜色"
 
-#: e2_option__default.c:374
+#: e2_option__default.c:368
 msgid "If enabled, the color specified below will be used for background"
 msgstr "使用下面指定的颜色作为背景色"
 
-#: e2_option__default.c:377 e2_view_dialog.c:2408
+#: e2_option__default.c:371 e2_view_dialog.c:2435
 msgid "background color"
 msgstr "背景色"
 
-#: e2_option__default.c:378
+#: e2_option__default.c:372
 msgid "Background color used instead of theme color"
 msgstr "代替主题背景色的颜色"
 
-#: e2_option__default.c:382
+#: e2_option__default.c:376
 msgid "active pane header color"
 msgstr "激活面板标题头的颜色"
 
-#: e2_option__default.c:383
+#: e2_option__default.c:377
 msgid ""
 "This color is used for the background of column headers in the active pane"
 msgstr "激活面板列标题的背景色"
 
-#: e2_option__default.c:385
+#: e2_option__default.c:379
 msgid "highlight color"
 msgstr "高亮"
 
-#: e2_option__default.c:386
+#: e2_option__default.c:380
 msgid ""
 "This color is used for the background of highlighed item-names and other text"
 msgstr "高亮显示的文件名或者其它文本的背景色"
 
-#: e2_option__default.c:407 e2_toolbar.c:3433
+#: e2_option__default.c:401 e2_toolbar.c:3307
 msgid "icon above label"
 msgstr "图标在文字上面"
 
-#: e2_option__default.c:407 e2_toolbar.c:3433
+#: e2_option__default.c:401 e2_toolbar.c:3307
 msgid "icon beside label"
 msgstr "图标在文字旁边"
 
-#: e2_option__default.c:407 e2_toolbar.c:3433
+#: e2_option__default.c:401 e2_toolbar.c:3307
 msgid "icon only"
 msgstr "仅图标"
 
-#: e2_option__default.c:407 e2_toolbar.c:3433
+#: e2_option__default.c:401 e2_toolbar.c:3307
 msgid "label only"
 msgstr "仅文字"
 
-#: e2_option__default.c:408 e2_toolbar.c:3434
+#: e2_option__default.c:402 e2_toolbar.c:3308
 #, c-format
 msgid "'%s' uses the Gtk default, '%s' leaves most space for other things"
 msgstr "'%s' 为 Gtk 缺省设置, '%s' 为其它按钮留下更多的显示空间"
 
-#: e2_option__default.c:410
+#: e2_option__default.c:404
 msgid "toolbars button style"
 msgstr "工具栏按钮风格"
 
-#: e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_option__default.c:410 e2_toolbar.c:3317
 msgid "dnd"
 msgstr "拖曳"
 
-#: e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_option__default.c:410 e2_toolbar.c:3317
 msgid "menu"
 msgstr "菜单"
 
-#: e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_option__default.c:410 e2_toolbar.c:3317
 msgid "toolbar large"
 msgstr "大图标"
 
-#: e2_option__default.c:416 e2_toolbar.c:3443
+#: e2_option__default.c:410 e2_toolbar.c:3317
 msgid "toolbar small"
 msgstr "小图标"
 
-#: e2_option__default.c:417 e2_toolbar.c:3444
+#: e2_option__default.c:411 e2_toolbar.c:3318
 #, c-format
 msgid "'%s' uses the Gtk default, '%s' is smallest, '%s' is largest"
 msgstr "'%s' 使用 Gtk 缺省风格, '%s' 最小, '%s' 最大"
 
-#: e2_option__default.c:419
+#: e2_option__default.c:413
 msgid "toolbars icon size"
 msgstr "工具栏图标大小"
 
-#: e2_option_tree.c:195 e2_option_tree.c:925
+#: e2_option_tree.c:197 e2_option_tree.c:945
 msgid "Press key"
 msgstr "按键盘上键"
 
@@ -4634,82 +4656,82 @@ msgstr "组合键被设置为 '%s'"
 msgid "Press button"
 msgstr "按鼠标键"
 
-#: e2_option_tree.c:674
+#: e2_option_tree.c:676
 #, c-format
 msgid "%s is assigned to '%s'"
 msgstr "%s 被设置为 '%s'"
 
-#: e2_option_tree.c:1523
+#: e2_option_tree.c:1550
 #, c-format
 msgid ""
 "Are you sure that you want to delete this row and <b>%d</b> other related "
 "%s ?"
 msgstr "确定要删除这一行和 <b>%d</b> 以及相关的 %s 吗?"
 
-#: e2_option_tree.c:1523
+#: e2_option_tree.c:1550
 msgid "action"
 msgstr "动作"
 
-#: e2_option_tree.c:1530
+#: e2_option_tree.c:1557
 #, c-format
 msgid "Are you sure that you want to delete this row and <b>%d</b> %s?"
 msgstr "确定要删除这一行和 <b>%d</b> %s 吗?"
 
-#: e2_option_tree.c:1922
+#: e2_option_tree.c:1942
 msgid "Remove the selected row"
 msgstr "删除所选择的行"
 
-#: e2_option_tree.c:1925 e2_option_tree_context_menu.c:338
+#: e2_option_tree.c:1945 e2_option_tree_context_menu.c:338
 msgid "_Select"
 msgstr "选择(_S)"
 
-#: e2_option_tree.c:1926 e2_option_tree_context_menu.c:339
+#: e2_option_tree.c:1946 e2_option_tree_context_menu.c:339
 msgid "Select one or more plugins to be added"
 msgstr "选择一个或者多个要增加的插件"
 
-#: e2_option_tree.c:1931
+#: e2_option_tree.c:1951
 msgid "_Child"
 msgstr "子项(_C)"
 
-#: e2_option_tree.c:1932
+#: e2_option_tree.c:1952
 msgid "Add a child row to the currently selected one"
 msgstr "新增子项到所选择的行"
 
-#: e2_option_tree.c:1935
+#: e2_option_tree.c:1955
 msgid "Add a row after the currently selected row in the tree"
 msgstr "新增行到当前选择行的后面"
 
-#: e2_option_tree.c:1950
+#: e2_option_tree.c:1970
 msgid "Tra_nslate"
 msgstr "翻译(_N)"
 
-#: e2_option_tree.c:1951
+#: e2_option_tree.c:1971
 msgid "Set all single-letter bindings to current locale"
 msgstr "按照当前本地化参数设置所有的单键绑定"
 
-#: e2_option_tree.c:1955
+#: e2_option_tree.c:1975
 msgid "Re_plicate"
 msgstr "重复(_P)"
 
-#: e2_option_tree.c:1956
+#: e2_option_tree.c:1976
 msgid "Import data of the other toolbar"
 msgstr "从其它的工具栏导入数据"
 
-#: e2_option_tree.c:1960
+#: e2_option_tree.c:1980
 msgid "Co_lor"
 msgstr "颜色(_L)"
 
-#: e2_option_tree.c:1961
+#: e2_option_tree.c:1981
 msgid "Show color-selection dialog"
 msgstr "显示颜色选取对话框"
 
-#: e2_option_tree.c:1965
+#: e2_option_tree.c:1985
 msgid ""
 "Fill empty command icons from installed applications and the current icon "
 "theme"
 msgstr ""
 
-#: e2_option_tree.c:1968
+#: e2_option_tree.c:1988
 msgid "Get help on this option"
 msgstr "获取这个选项的帮助信息"
 
@@ -4769,704 +4791,724 @@ msgstr "菜单中不显示(_E)"
 msgid "Hide all listed plugins from menu"
 msgstr "在菜单中隐藏所有的插件"
 
-#: e2_output.c:1260
+#: e2_output.c:1076
 #, c-format
 msgid "Cannot find any output from process %s"
 msgstr "进程 %s 无输出信息"
 
-#: e2_output.c:1750
+#: e2_output.c:1548
 msgid "Find text in the command log"
 msgstr ""
 
-#: e2_output.c:1751 e2_terminal.c:486
+#: e2_output.c:1549 e2_terminal.c:522
 #, fuzzy
 msgid "_Hide tools"
 msgstr "隐藏(_H)"
 
-#: e2_output.c:1752 e2_terminal.c:487
+#: e2_output.c:1550 e2_terminal.c:523
 #, fuzzy
 msgid "Return to the file list"
 msgstr "读取文件"
 
-#: e2_output.c:1753
+#: e2_output.c:1551
 msgid "_Expand / restore view"
 msgstr ""
 
-#: e2_output.c:1754 e2_terminal.c:489
+#: e2_output.c:1552 e2_terminal.c:525
 msgid "Expand this view, or restore the file lists and both tools areas"
 msgstr ""
 
-#: e2_output.c:1758
+#: e2_output.c:1556
 msgid "Do not show the output pane"
 msgstr "不显示到输出面板"
 
-#: e2_output.c:1761
+#: e2_output.c:1559
 msgid "_Toggle full"
 msgstr "全窗口(_T)"
 
-#: e2_output.c:1764
+#: e2_output.c:1562
 msgid "Toggle output pane size to/from the full window size"
 msgstr "切换输出面板的大小到全窗口"
 
-#: e2_output.c:1772
+#: e2_output.c:1570
 msgid "_New tab"
 msgstr "新 TAB(_N)"
 
-#: e2_output.c:1773
+#: e2_output.c:1571
 msgid "Add another tab for the output pane"
 msgstr "在输出面板上增加一个新的 TAB"
 
-#: e2_output.c:1776
+#: e2_output.c:1574
 msgid "_Remove tab"
 msgstr "移除 TAB(_R)"
 
-#: e2_output.c:1777
+#: e2_output.c:1575
 msgid "Close this this tab"
 msgstr "关闭这个 TAB"
 
-#: e2_output.c:1786
+#: e2_output.c:1584
 msgid "_Attach"
 msgstr "附着(_A)"
 
-#: e2_output.c:1787
+#: e2_output.c:1585
 msgid "Move this tab back to output pane"
 msgstr "将这个 TAB 移动到输出面板后面"
 
-#: e2_output.c:1794 e2_output.c:1798
+#: e2_output.c:1592 e2_output.c:1596
 msgid "C_lear"
 msgstr "清空(_L)"
 
-#: e2_output.c:1795 e2_output.c:1799
+#: e2_output.c:1593 e2_output.c:1597
 msgid "Clear this tab"
 msgstr "清空这个 TAB 的内容"
 
-#: e2_output.c:1803 e2_view_dialog.c:1098
+#: e2_output.c:1601 e2_view_dialog.c:1127
 msgid "Copy selected text"
 msgstr "复制所选的文字"
 
-#: e2_output.c:1811
+#: e2_output.c:1609
 msgid "Edit the tab contents"
 msgstr "修改 TAB 里的内同"
 
-#: e2_output.c:1853
+#: e2_output.c:1651
 msgid "Co_mmand output"
 msgstr "命令输出(_M)"
 
-#: e2_output.c:1854
+#: e2_output.c:1652
 msgid "Show output from a completed command"
 msgstr "显示已完成的命令的输出"
 
-#: e2_output.c:1867 e2_view_dialog.c:1109
+#: e2_output.c:1665 e2_view_dialog.c:1138
 msgid "_Settings"
 msgstr "设置(_S)"
 
-#: e2_output.c:1880
+#: e2_output.c:1678
 msgid "_Other"
 msgstr "其它(_O)"
 
-#: e2_output.c:1881
+#: e2_output.c:1679
 msgid "Open the configuration dialog at the output options page"
 msgstr "打开输出选项的配置对话框"
 
-#: e2_output.c:2290
+#: e2_output.c:2069
 msgid ""
 "\n"
 "--- Merged command log ---\n"
 msgstr ""
 
-#: e2_output.c:2971
+#: e2_output.c:2760
 msgid "output tabs"
 msgstr "输出 TAB"
 
-#: e2_output.c:3554
+#: e2_output.c:3343
 msgid "-- end-of-output --"
 msgstr "-- 输出完 --"
 
-#: e2_output.c:4390
+#: e2_output.c:3814
 msgid "show output pane when a new message appears"
 msgstr "有新的信息时, 显示输出面板"
 
-#: e2_output.c:4391
+#: e2_output.c:3815
 msgid "This will ensure you don't miss any messages"
 msgstr "这将避免遗漏任何信息"
 
-#: e2_output.c:4398
+#: e2_output.c:3822
 msgid "show output pane if the command line is focused"
 msgstr "当命令行获取焦点时, 显示输出信息"
 
-#: e2_output.c:4399
+#: e2_output.c:3823
 msgid ""
 "This causes the output pane to be opened when you are about enter a command"
 msgstr "当你输入命令时, 输出面板将被打开"
 
-#: e2_output.c:4403
+#: e2_output.c:3827
 msgid "hide output pane if the command line is unfocused"
 msgstr "当命令行失去焦点时, 隐藏输出面板"
 
-#: e2_output.c:4404
+#: e2_output.c:3828
 msgid ""
 "This causes the output pane to be closed when you move focus away from the "
 "command line"
 msgstr "当焦点移出命令行时, 输出面板将被自动关闭"
 
-#: e2_output.c:4407
+#: e2_output.c:3831
 msgid "show commands"
 msgstr "显示命令"
 
-#: e2_output.c:4408
+#: e2_output.c:3832
 msgid "This echoes the commands that are run and their exit value"
 msgstr "显示命令的运行和返回值"
 
-#: e2_output.c:4410
+#: e2_output.c:3834
 msgid "scroll to new output"
 msgstr "自动滚动"
 
-#: e2_output.c:4411
+#: e2_output.c:3835
 msgid ""
 "This will automatically scroll the output pane content, to show new "
 "message(s)"
 msgstr "自动滚动输出面板的内容, 显示新信息"
 
-#: e2_output.c:4413
+#: e2_output.c:3837
 msgid "only scroll when really following"
 msgstr "跟随时滚动"
 
-#: e2_output.c:4414
+#: e2_output.c:3838
 msgid ""
 "This stops automatic pane scrolling to new output if you've manually "
 "scrolled away"
 msgstr "手工滚动后, 将停止自动滚动"
 
-#: e2_output.c:4417
+#: e2_output.c:3841
 msgid "only scroll when new output is at the end"
 msgstr "新的输出完成后, 再滚动"
 
-#: e2_output.c:4418
+#: e2_output.c:3842
 msgid ""
 "This stops pane scrolling if a different process has displayed text after "
 "the current insert position"
 msgstr "停止面板滚动, 如果在当前插入位置, 有另一个不同的进程显示字符"
 
-#: e2_output.c:4421
+#: e2_output.c:3845
 msgid "auto-selection boundary characters"
 msgstr "自动选择边界字符"
 
-#: e2_output.c:4422
+#: e2_output.c:3846
 msgid ""
 "Character(s), usually punctuation, any of which will set a boundary for auto-"
 "selected text"
 msgstr "字符, 通常是标点符号, 其中的任何一个都被设置成自动选择文字时的边界"
 
-#: e2_output.c:4424
+#: e2_output.c:3848
 msgid "everywhere"
 msgstr "任何地方"
 
-#: e2_output.c:4424
+#: e2_output.c:3848
 msgid "words"
 msgstr "断词"
 
-#: e2_output.c:4426
+#: e2_output.c:3850
 msgid "line wrap mode"
 msgstr "折行"
 
-#: e2_output.c:4427
+#: e2_output.c:3851
 #, fuzzy
 msgid ""
 "If mode is 'none', a horizontal scrollbar will be available. Mode 'words' "
 "wraps between words, splitting words only when they are wider than the pane"
 msgstr "如果模式为'无', 将使用水平滚动条. 模式'断词'时, 折行仅用于两个单词之间"
 
-#: e2_output.c:4430
+#: e2_output.c:3854
 msgid "left margin (pixels)"
 msgstr "左边距(像素)"
 
-#: e2_output.c:4431
+#: e2_output.c:3855
 msgid "This is the left margin between the output-pane edge and the text in it"
 msgstr "输出面板边框与字符之间的左边距"
 
-#: e2_output.c:4434
+#: e2_output.c:3858
 msgid "right margin (pixels)"
 msgstr "右边距(像素)"
 
-#: e2_output.c:4435
+#: e2_output.c:3859
 msgid ""
 "This is the right margin between the output-pane edge and the text in it"
 msgstr "输出面板边框与字符之间的右边距"
 
-#: e2_output.c:4443
+#: e2_output.c:3867
 msgid "custom output font"
 msgstr "自定义输出字体"
 
-#: e2_output.c:4444
+#: e2_output.c:3868
 msgid "This is the font used for text in the output pane"
 msgstr "定义输出面板中文字的字体"
 
-#: e2_output.c:4449
+#: e2_output.c:3873
 msgid "positive color"
 msgstr "颜色(正)"
 
-#: e2_output.c:4450
+#: e2_output.c:3874
 msgid ""
 "This color is used for messages about successful operations or other "
 "'positive events'"
 msgstr "用于成功的操作或者其它正面事件的信息的颜色"
 
-#: e2_output.c:4453
+#: e2_output.c:3877
 msgid "negative color"
 msgstr "颜色(反)"
 
-#: e2_output.c:4454
+#: e2_output.c:3878
 msgid ""
 "This color is used for errors, warnings and other messages that should grab "
 "attention"
 msgstr "这个颜色用于错误, 警告和其它需要引起注意的信息"
 
-#: e2_output.c:4457
+#: e2_output.c:3881
 msgid "commands color"
 msgstr "命令文本颜色"
 
-#: e2_output.c:4458
+#: e2_output.c:3882
 msgid "This color is used for echoing issued commands"
 msgstr "这个颜色用于命令返回信息"
 
-#: e2_output.c:4461
+#: e2_output.c:3885
 msgid "unimportant color"
 msgstr "颜色(不重要)"
 
-#: e2_output.c:4462
+#: e2_output.c:3886
 msgid ""
 "This color is used for messages of minor importance or other miscellaneous "
 "events"
 msgstr "用于一般操作或者其它杂项事件的信息的颜色"
 
-#: e2_ownership_dialog.c:334
+#: e2_ownership_dialog.c:87
+#, fuzzy, c-format
+msgid "Unknown user '%s'"
+msgstr "无法运行 '%s'"
+
+#: e2_ownership_dialog.c:122
+#, fuzzy, c-format
+msgid "Unknown group '%s'"
+msgstr "无法运行 '%s'"
+
+#: e2_ownership_dialog.c:318
 msgid "ownership"
 msgstr "所有者"
 
-#: e2_ownership_dialog.c:345 e2_permissions_dialog.c:327 e2p_timeset.c:802
+#: e2_ownership_dialog.c:327 e2_permissions_dialog.c:317 e2p_timeset.c:760
 msgid "Directory name"
 msgstr "文件夹名"
 
-#: e2_ownership_dialog.c:387 e2_permissions_dialog.c:340
-#: e2_permissions_dialog.c:414
+#: e2_ownership_dialog.c:369 e2_permissions_dialog.c:332
+#: e2_permissions_dialog.c:394
 msgid "User"
 msgstr "用户"
 
-#: e2_ownership_dialog.c:433
+#: e2_ownership_dialog.c:410
 msgid "_Recurse"
 msgstr "含子文件夹(_R)"
 
-#: e2_pane.c:1758 e2_task.c:2241 e2_task.c:2433 e2_task.c:3306
+#: e2_pane.c:1806 e2_task.c:2034 e2_task.c:2226 e2_task.c:3101
 msgid "No trash directory is available"
 msgstr "无可用的回收站文件夹"
 
-#: e2_pane.c:1884
+#: e2_pane.c:1932
 msgid "_Edit places"
 msgstr "编辑位置(_E)"
 
-#: e2_pane.c:2263
+#: e2_pane.c:2311
 msgid "both"
 msgstr "两个面板"
 
-#: e2_pane.c:2705
+#: e2_pane.c:2753
 msgid "At startup, show a specific directory in this pane"
 msgstr "启动时, 在这个面板显示指定的文件夹"
 
-#: e2_pane.c:2706
+#: e2_pane.c:2754
 msgid ""
 "This causes the directory named below, instead of the last-opened directory, "
 "to be shown at session start"
 msgstr "启动时显示的下面定义的文件夹, 而不是用最后打开的文件夹"
 
-#: e2_pane.c:2711
+#: e2_pane.c:2759
 #, c-format
 msgid "pane %d startup directory:"
 msgstr "面板 %d 的启动文件夹:"
 
-#: e2_pane.c:2713
+#: e2_pane.c:2761
 msgid "This is the directory to show in this pane, at session start"
 msgstr "这个文件夹将在程序启动时显示"
 
-#: e2_pane.c:2721
+#: e2_pane.c:2769
 msgid "this pane is like pane 2"
 msgstr "跟面板2 一样"
 
-#: e2_pane.c:2723 e2_pane.c:2733
+#: e2_pane.c:2771 e2_pane.c:2781
 #, c-format
 msgid ""
 "This makes pane %d options (other than toolbar placement and content) apply "
 "to pane %d"
 msgstr "这使面板 %d 的选项(不包括工具栏的放置选项和内容)应用到面板 %d"
 
-#: e2_pane.c:2731
+#: e2_pane.c:2779
 msgid "this pane is like pane 1"
 msgstr "跟面板1 一样"
 
-#: e2_pane.c:2744
+#: e2_pane.c:2792
 #, c-format
 msgid "show %s column"
 msgstr "显示 %s 列"
 
-#: e2_pane.c:2745
+#: e2_pane.c:2793
 #, c-format
 msgid "This causes the the named column to be displayed in pane %d (duh ...)"
 msgstr "选择的列将被显示在面板 %d (duh ...)"
 
-#: e2_password_dialog.c:188 e2p_crypt.c:4074
+#: e2_password_dialog.c:188 e2p_crypt.c:3784
 msgid "Enter password:"
 msgstr "输入口令:"
 
-#: e2_password_dialog.c:278 e2p_crypt.c:4096
+#: e2_password_dialog.c:279 e2p_crypt.c:3806
 msgid "Confirm password:"
 msgstr "确认口令:"
 
-#: e2_password_dialog.c:342
+#: e2_password_dialog.c:343
 msgid "Entered passwords are different"
 msgstr "输入的命令不一致"
 
-#: e2_permissions_dialog.c:388
+#: e2_permissions_dialog.c:368
 msgid "currently"
 msgstr "当前值"
 
-#: e2_permissions_dialog.c:409
+#: e2_permissions_dialog.c:389
 msgid "Read"
 msgstr "读"
 
-#: e2_permissions_dialog.c:410
+#: e2_permissions_dialog.c:390
 msgid "Write"
 msgstr "写"
 
-#: e2_permissions_dialog.c:411
+#: e2_permissions_dialog.c:391
 msgid "Exec"
 msgstr "执行"
 
-#: e2_permissions_dialog.c:412
+#: e2_permissions_dialog.c:392
 msgid "Special"
 msgstr "特殊"
 
-#: e2_permissions_dialog.c:421
+#: e2_permissions_dialog.c:401
 msgid "Set UID"
 msgstr "设置 UID"
 
-#: e2_permissions_dialog.c:431
+#: e2_permissions_dialog.c:411
 msgid "Set GID"
 msgstr "设置 GID"
 
-#: e2_permissions_dialog.c:434
+#: e2_permissions_dialog.c:414
 msgid "Other"
 msgstr "其它"
 
-#: e2_permissions_dialog.c:441
+#: e2_permissions_dialog.c:421
 msgid "Sticky"
 msgstr "延伸"
 
-#: e2_permissions_dialog.c:466 e2p_timeset.c:869 e2p_timeset.c:871
-#: e2p_timeset.c:873
+#: e2_permissions_dialog.c:446 e2p_timeset.c:821 e2p_timeset.c:823
+#: e2p_timeset.c:825
 msgid "_Set"
 msgstr "设置(_S)"
 
-#: e2_permissions_dialog.c:482 e2p_timeset.c:875
+#: e2_permissions_dialog.c:462 e2p_timeset.c:827
 msgid "R_ecurse:"
 msgstr "含子文件夹(_E):"
 
-#: e2_permissions_dialog.c:486
+#: e2_permissions_dialog.c:466
 msgid ""
 "If activated, changes will be applied to selected items and also their "
 "descendents, if such items match your choice of \"directories\" and/or "
 "\"others\" (anything not a directory)"
 msgstr "将改变应用到所选择的文件, 文件夹, 和子文件夹"
 
-#: e2_permissions_dialog.c:489
+#: e2_permissions_dialog.c:469
 msgid "d_irectories"
 msgstr "文件夹(_I)"
 
-#: e2_permissions_dialog.c:492
+#: e2_permissions_dialog.c:472
 msgid "o_thers"
 msgstr "其它(_T)"
 
-#: e2_plugins.c:1022
-msgid "Cannot unload plugin"
-msgstr "不能卸载插件"
-
-#: e2_plugins.c:1711
+#: e2_plugins.c:1516
 msgid "Loaded"
 msgstr "已装载"
 
-#: e2_plugins.c:1724
+#: e2_plugins.c:1529
 msgid "Location"
 msgstr "定位"
 
-#: e2_print.c:573
+#: e2_print.c:479
 msgid "Add page _header"
 msgstr "新增页标题(_H)"
 
-#: e2_print.c:578
+#: e2_print.c:484
 msgid "_Wrap text"
 msgstr "折行(_W)"
 
-#: e2_print.c:583
+#: e2_print.c:489
 msgid "_Double-space lines"
 msgstr "双倍行间距(_D)"
 
-#: e2_print.c:588
+#: e2_print.c:494
 msgid "_Invert colours"
 msgstr "颜色反相(_I)"
 
-#: e2_print.c:598
+#: e2_print.c:504
 msgid "Tab size"
 msgstr "TAB 大小"
 
-#: e2_print.c:606
+#: e2_print.c:512
 msgid "spaces"
 msgstr "间隔"
 
-#: e2_print.c:1268
+#: e2_print.c:846
 msgid "Preferences"
 msgstr "配置"
 
-#: e2_select_image_dialog.c:1288
+#: e2_select_image_dialog.c:613
+#, c-format
+msgid "Some icons in %s are not shown, because there are too many items"
+msgstr ""
+
+#: e2_select_image_dialog.c:1323
 msgid "Choose icons directory"
 msgstr "选择图标文件夹"
 
-#: e2_select_image_dialog.c:1303
+#: e2_select_image_dialog.c:1338
 msgid "_other"
 msgstr "其它(_O)"
 
-#: e2_select_image_dialog.c:1307
+#: e2_select_image_dialog.c:1342
 msgid "_stock"
 msgstr "已有(_S)"
 
-#: e2_select_image_dialog.c:1315
+#: e2_select_image_dialog.c:1350
 msgid "Remove the current icon"
 msgstr "移除当前图标"
 
-#: e2_size_filter_dialog.c:180
+#: e2_size_filter_dialog.c:196
 msgid "Display only the items which are:"
 msgstr "只显示如下的文件"
 
-#: e2_size_filter_dialog.c:180
+#: e2_size_filter_dialog.c:196
 msgid "size filter"
 msgstr "按文件大小选择"
 
-#: e2_size_filter_dialog.c:192 e2p_glob.c:558
+#: e2_size_filter_dialog.c:208 e2p_glob.c:556
 msgid "bigger than"
 msgstr "大于"
 
-#: e2_size_filter_dialog.c:192 e2p_glob.c:558
+#: e2_size_filter_dialog.c:208 e2p_glob.c:556
 msgid "equal to"
 msgstr "等于"
 
-#: e2_size_filter_dialog.c:192 e2p_glob.c:558
+#: e2_size_filter_dialog.c:208 e2p_glob.c:556
 msgid "smaller than"
 msgstr "小于"
 
-#: e2_size_filter_dialog.c:231 e2p_find.c:3342 e2p_glob.c:599
+#: e2_size_filter_dialog.c:247 e2p_find.c:3043 e2p_glob.c:597
 msgid "Mbytes"
 msgstr "兆"
 
-#: e2_size_filter_dialog.c:231 e2p_du.c:224 e2p_find.c:3338 e2p_glob.c:599
+#: e2_size_filter_dialog.c:247 e2p_du.c:201 e2p_find.c:3039 e2p_glob.c:597
 msgid "bytes"
 msgstr "字节"
 
-#: e2_size_filter_dialog.c:231 e2p_find.c:3340 e2p_glob.c:599
+#: e2_size_filter_dialog.c:247 e2p_find.c:3041 e2p_glob.c:597
 msgid "kbytes"
 msgstr "千字节"
 
-#: e2_tabs.c:358
+#: e2_tabs.c:369
 #, fuzzy
 msgid "Close tab"
 msgstr "关闭(_C)"
 
-#: e2_tabs.c:365
+#: e2_tabs.c:376
 msgid "Unread output in this tab"
 msgstr ""
 
-#: e2_tabs.c:366 e2_terminal.c:327 e2_terminal.c:328
+#: e2_tabs.c:377 e2_terminal.c:359 e2_terminal.c:360
 #, fuzzy
 msgid "Unread output"
 msgstr "命令输出(_M)"
 
-#: e2_tabs.c:524
+#: e2_tabs.c:535
 msgid "New tab (Ctrl+N)"
 msgstr ""
 
-#: e2_tabs.c:526
+#: e2_tabs.c:537
 #, fuzzy
 msgid "New tab"
 msgstr "新 TAB(_N)"
 
-#: e2_task.c:138
+#: e2_task.c:140
 msgid "<system default>"
 msgstr ""
 
-#: e2_task.c:930
+#: e2_task.c:934 e2_task.c:1008 e2p_find.c:2515
+#, fuzzy
+msgid "Cannot create thread to run task"
+msgstr "无法新建文件夹 %s"
+
+#: e2_task.c:942
 #, c-format
 msgid "%s added to tasks queue"
 msgstr "%s 被添加到任务队列"
 
-#: e2_task.c:1406
+#: e2_task.c:1201
 #, c-format
 msgid "The current operation (%s)"
 msgstr "当前操作 (%s)"
 
-#: e2_task.c:1409
+#: e2_task.c:1203
 msgid "operation"
 msgstr "操作"
 
-#: e2_task.c:1608
+#: e2_task.c:1399
 msgid "Busy"
 msgstr "忙"
 
-#: e2_task.c:1610
+#: e2_task.c:1401
 msgid "File operation in progress"
 msgstr "正在进行文件操作"
 
-#: e2_task.c:1809
+#: e2_task.c:1602
 msgid "Operation not permitted - Circular directories"
 msgstr "非法操作 - 循环文件夹"
 
-#: e2_task.c:2147 e2_task.c:2723 e2_task.c:2979 e2_task.c:3368 e2p_clone.c:82
+#: e2_task.c:1940 e2_task.c:2516 e2_task.c:2774 e2_task.c:3163 e2p_clone.c:83
 msgid "Enter new name for"
 msgstr "输入新的文件名"
 
-#: e2_task.c:2379
+#: e2_task.c:2172
 #, c-format
 msgid "Trashed item %s reinstated to %s"
 msgstr "回收站中的文件 %s 将被恢复到 %s"
 
-#: e2_task.c:2393
+#: e2_task.c:2186
 #, c-format
 msgid "Cannot reinstate %s"
 msgstr "无法恢复 %s"
 
-#: e2_task.c:2983
+#: e2_task.c:2778
 msgid "link"
 msgstr "链接"
 
-#: e2_task.c:3298
+#: e2_task.c:3093
 #, c-format
 msgid "Removed all trash items from '%s'"
 msgstr "删除回收站 '%s' 中所有的文件"
 
-#: e2_task.c:3479
+#: e2_task.c:3276 e2p_rename.c:860
 #, c-format
 msgid "Cannot rename %s"
 msgstr "无法更名 %s"
 
-#: e2_task.c:3654
+#: e2_task.c:3453
 #, c-format
 msgid "You do not have authority to change permission(s) of %s"
 msgstr "无足够的授权修改 %s 的权限"
 
-#: e2_task.c:3795
+#: e2_task.c:3594
 #, c-format
 msgid "You do not have authority to change owner(s) of %s"
 msgstr "无足够的授权修改 %s 的所有者"
 
-#: e2_task.c:4424
+#: e2_task.c:4206
 msgid "open with"
 msgstr "打开"
 
-#: e2_task.c:4425 e2_toolbar.c:3562 e2_toolbar.c:3566 e2p_upgrade.c:172
+#: e2_task.c:4207 e2_toolbar.c:3436 e2_toolbar.c:3440 e2p_upgrade.c:176
 msgid "Enter command:"
 msgstr "命令:"
 
-#: e2_task.c:4535
+#: e2_task.c:4317
 msgid "Enter a name or partial name to find:"
 msgstr "输入要查找的文件名或者部分文件名:"
 
-#: e2_task.c:4631
+#: e2_task.c:4413
 msgid "cpbar"
 msgstr ""
 
-#: e2_task.c:4633
+#: e2_task.c:4415
 msgid "cpbar_with_time"
 msgstr ""
 
-#: e2_task.c:4635
+#: e2_task.c:4417
 msgid "mvbar"
 msgstr ""
 
-#: e2_task.c:4648
+#: e2_task.c:4430
 msgid "abort"
 msgstr "中断"
 
-#: e2_task_backend.c:287
+#: e2_task_backend.c:289
 #, c-format
 msgid "Cannot change ownership of %s"
 msgstr "无法修改 %s 的所有者"
 
-#: e2_task_backend.c:469 e2_task_backend.c:1672 e2p_shred.c:650 e2p_shred.c:666
+#: e2_task_backend.c:471 e2_task_backend.c:1894 e2p_crypt.c:1541 e2p_shred.c:77
 #, c-format
 msgid "Cannot delete %s"
 msgstr "无法删除 %s"
 
-#: e2_task_backend.c:577 e2_task_backend.c:1637
-#, c-format
-msgid "Cannot delete existing %s"
-msgstr "无法删除已存在的 %s"
-
-#: e2_task_backend.c:636
-#, c-format
-msgid "Cannot create special file %s"
-msgstr "无法新建特殊的文件 %s"
-
-#: e2_task_backend.c:651
-#, c-format
-msgid "Cannot create FIFO %s"
-msgstr "无法新建 FIFO %s"
-
-#: e2_task_backend.c:799
-#, c-format
-msgid "Cannot create new link to %s"
-msgstr "无法建立新的链接 %s"
-
-#: e2_task_backend.c:810
-#, c-format
-msgid "Cannot get target info for link %s"
-msgstr "无法获取链接 %s 的目标信息"
-
-#: e2_task_backend.c:1349
-#, c-format
-msgid "Cannot copy all of %s"
-msgstr "无法复制 %s 的全部"
-
-#: e2_task_backend.c:1368
-msgid "incomplete"
-msgstr "不完整"
-
-#: e2_task_backend.c:1461
-#, c-format
-msgid "Cannot move %s to %s"
-msgstr "无法移动 %s 到 %s"
-
-#: e2_task_backend.c:1577
-#, c-format
-msgid "Cannot create link to %s"
-msgstr "无法新建链接 %s"
-
-#: e2_task_backend.c:1625
+#: e2_task_backend.c:574
 #, c-format
 msgid "Cannot rename %s to %s"
 msgstr "无法把 %s 更名为 %s"
 
-#: e2_task_backend.c:1708 e2_task_backend.c:1824 e2p_crypt.c:2981
-#: e2p_shred.c:460 e2p_timeset.c:323
+#: e2_task_backend.c:622 e2_task_backend.c:636
+#, c-format
+msgid "Cannot delete existing %s"
+msgstr "无法删除已存在的 %s"
+
+#: e2_task_backend.c:693
+#, c-format
+msgid "Cannot create special file %s"
+msgstr "无法新建特殊的文件 %s"
+
+#: e2_task_backend.c:708
+#, c-format
+msgid "Cannot create FIFO %s"
+msgstr "无法新建 FIFO %s"
+
+#: e2_task_backend.c:956
+#, c-format
+msgid "Cannot create new link to %s"
+msgstr "无法建立新的链接 %s"
+
+#: e2_task_backend.c:967
+#, c-format
+msgid "Cannot get target info for link %s"
+msgstr "无法获取链接 %s 的目标信息"
+
+#: e2_task_backend.c:1515
+#, c-format
+msgid "Cannot copy all of %s"
+msgstr "无法复制 %s 的全部"
+
+#: e2_task_backend.c:1534
+msgid "incomplete"
+msgstr "不完整"
+
+#: e2_task_backend.c:1633
+#, c-format
+msgid "Cannot move %s to %s"
+msgstr "无法移动 %s 到 %s"
+
+#: e2_task_backend.c:1774 e2_task_backend.c:1803
+#, c-format
+msgid "Cannot create link to %s"
+msgstr "无法新建链接 %s"
+
+#: e2_task_backend.c:2097 e2p_crypt.c:1634
+#, c-format
+msgid "Cannot open '%s' for writing"
+msgstr "无法打开文件 '%s' 写入"
+
+#: e2_task_backend.c:2217 e2_task_backend.c:2333 e2p_timeset.c:297
 #, c-format
 msgid "Cannot get current data for %s"
 msgstr "无法获取 %s 的当前数据"
 
-#: e2_task_backend.c:1759
+#: e2_task_backend.c:2268
 #, c-format
 msgid "Cannot change permission(s) of all of %s"
 msgstr "无法修改 %s 的全部文件的权限"
 
-#: e2_task_backend.c:1778
+#: e2_task_backend.c:2287
 #, c-format
 msgid "Cannot get current permissions of %s"
 msgstr "无法获取 %s 的 权限"
 
-#: e2_task_backend.c:1894
+#: e2_task_backend.c:2403
 #, c-format
 msgid "Cannot change ownership of all of %s"
 msgstr "无法修改 %s 的全部文件的所有者"
@@ -5510,263 +5552,269 @@ msgstr ""
 "到 %s\n"
 "文件 %s - %s"
 
-#: e2_terminal.c:134 e2_window.c:142
+#: e2_terminal.c:166 e2_window.c:140
 msgid "Equal panel sizes (1:1)"
 msgstr ""
 
-#: e2_terminal.c:135
+#: e2_terminal.c:167
 msgid "Divide the tools area into two equal widths"
 msgstr ""
 
-#: e2_terminal.c:239
+#: e2_terminal.c:271
 #, fuzzy, c-format
 msgid "Restart in %s"
 msgstr "启动"
 
-#: e2_terminal.c:240
+#: e2_terminal.c:272
 #, c-format
 msgid "Current local folder unavailable. Restart in startup folder: %s"
 msgstr ""
 
-#: e2_terminal.c:352
+#: e2_terminal.c:385
 msgid "exited"
 msgstr ""
 
-#: e2_terminal.c:355
+#: e2_terminal.c:388
 #, c-format
 msgid "Shell exited with status %d. Use Restart to start another shell."
 msgstr ""
 
-#: e2_terminal.c:357
+#: e2_terminal.c:390
 #, c-format
 msgid "Shell terminated by signal %d."
 msgstr ""
 
-#: e2_terminal.c:359
+#: e2_terminal.c:392
 msgid ""
 "Shell exited (exit status unavailable). Use Restart to start another shell."
 msgstr ""
 
-#: e2_terminal.c:372
+#: e2_terminal.c:407
 msgid "failed"
 msgstr ""
 
-#: e2_terminal.c:379
+#: e2_terminal.c:414
 msgid "running"
 msgstr ""
 
-#: e2_terminal.c:465
+#: e2_terminal.c:501
 #, fuzzy
 msgid "Copy selected terminal text"
 msgstr "复制所选的文字"
 
-#: e2_terminal.c:468
+#: e2_terminal.c:504
 msgid "Paste clipboard text into the terminal"
 msgstr ""
 
-#: e2_terminal.c:470
+#: e2_terminal.c:506
 #, fuzzy
 msgid "Find text in this terminal (Ctrl+Shift+F)"
 msgstr "复制所选的文字"
 
-#: e2_terminal.c:472
+#: e2_terminal.c:508
 #, fuzzy
 msgid "Insert selected paths"
 msgstr "复制所选择的路径"
 
-#: e2_terminal.c:473
+#: e2_terminal.c:509
 msgid "Insert quoted file paths without executing them"
 msgstr ""
 
-#: e2_terminal.c:476
+#: e2_terminal.c:512
 #, fuzzy
 msgid "Show terminal folder in pane"
 msgstr "显示这个面板中的虚拟文件夹"
 
-#: e2_terminal.c:477
+#: e2_terminal.c:513
 msgid "Navigate this file pane to the terminal's current local folder"
 msgstr ""
 
-#: e2_terminal.c:481
+#: e2_terminal.c:517
 #, fuzzy
 msgid "_Restart"
 msgstr "启动"
 
-#: e2_terminal.c:483
+#: e2_terminal.c:519
 #, fuzzy
 msgid "_Close terminal"
 msgstr "关闭(_C)"
 
-#: e2_terminal.c:484 e2_terminal.c:618 e2_terminal.c:644
+#: e2_terminal.c:520 e2_terminal.c:654 e2_terminal.c:680
 #, fuzzy
 msgid "Close this terminal"
 msgstr "关闭这个 TAB"
 
-#: e2_terminal.c:488
+#: e2_terminal.c:524
 #, fuzzy
 msgid "_Expand view"
 msgstr "展开(_E)"
 
-#: e2_terminal.c:488
+#: e2_terminal.c:524
 #, fuzzy
 msgid "_Restore tools"
 msgstr "也包括文件夹(_D)"
 
-#: e2_terminal.c:523
+#: e2_terminal.c:559
 #, fuzzy
 msgid "Cancel"
 msgstr "取消(_C)"
 
-#: e2_terminal.c:524
+#: e2_terminal.c:560
 msgid "Close terminals"
 msgstr ""
 
-#: e2_terminal.c:538
+#: e2_terminal.c:574
 msgid ""
 "A program is still running in this terminal. Closing it hangs up its shell "
 "and terminal jobs. Close it?"
 msgstr ""
 
-#: e2_terminal.c:612
+#: e2_terminal.c:648
 #, fuzzy
 msgid "Starting shell…"
 msgstr "设置(_T)"
 
-#: e2_terminal.c:615
+#: e2_terminal.c:651
 #, fuzzy
 msgid "Restart"
 msgstr "启动"
 
-#: e2_terminal.c:616
+#: e2_terminal.c:652
 #, fuzzy
 msgid "Restart this terminal"
 msgstr "关闭这个 TAB"
 
-#: e2_terminal.c:617
+#: e2_terminal.c:653
 #, fuzzy
 msgid "Close"
 msgstr "关闭(_C)"
 
-#: e2_terminal.c:641
+#: e2_terminal.c:677
 #, fuzzy
 msgid "starting"
 msgstr "启动"
 
-#: e2_terminal.c:646
+#: e2_terminal.c:682
 #, fuzzy
 msgid "Close terminal"
 msgstr "关闭(_C)"
 
-#: e2_terminal.c:692
+#: e2_terminal.c:728
 msgid ""
 "A terminal requires an existing local directory. Select a mounted local pane "
 "first."
 msgstr ""
 
-#: e2_terminal.c:805
+#: e2_terminal.c:859
+msgid ""
+"The name of a selected item contains control characters. Those can be "
+"inserted for bash, zsh, ksh, mksh and fish only."
+msgstr ""
+
+#: e2_terminal.c:861
 msgid ""
 "Path insertion supports sh, bash, dash, zsh, ksh, mksh and fish. Select one "
 "in terminal preferences."
 msgstr ""
 
-#: e2_terminal.c:1007
+#: e2_terminal.c:1065
 #, fuzzy
 msgid "Command log"
 msgstr "命令"
 
-#: e2_terminal.c:1021
+#: e2_terminal.c:1079
 msgid ""
 "Command and file-operation output. Type interactive commands directly in a "
 "terminal."
 msgstr ""
 
-#: e2_terminal.c:1027
+#: e2_terminal.c:1085
 #, fuzzy
 msgid "New terminal in this pane's folder"
 msgstr "在当前文件夹打开终端程序"
 
-#: e2_terminal.c:1028
+#: e2_terminal.c:1086
 #, fuzzy
 msgid "New terminal"
 msgstr "关闭(_C)"
 
-#: e2_terminal.c:1034
+#: e2_terminal.c:1092
 #, fuzzy
 msgid "Actions for the selected log or terminal"
 msgstr "对每个被选择的文件执行:"
 
-#: e2_terminal.c:1035
+#: e2_terminal.c:1093
 #, fuzzy
 msgid "View actions"
 msgstr "文件动作"
 
-#: e2_terminal.c:1116
+#: e2_terminal.c:1174
 msgid ""
 "Programs are still running in this tab's terminals. Closing it hangs up "
 "their shells and terminal jobs. Close it?"
 msgstr ""
 
-#: e2_terminal.c:1170
+#: e2_terminal.c:1228
 msgid ""
 "Programs are still running in terminals. Quitting hangs up their shells and "
 "terminal jobs. Quit?"
 msgstr ""
 
-#: e2_terminal.c:1202
+#: e2_terminal.c:1263
 msgid "keep output and terminals with file-pane tabs"
 msgstr ""
 
-#: e2_terminal.c:1203
+#: e2_terminal.c:1264
 msgid ""
 "Give each file-pane tab its own application output and terminals. Disabling "
 "this combines existing outputs and terminals."
 msgstr ""
 
-#: e2_terminal.c:1205
+#: e2_terminal.c:1266
 msgid "terminal"
 msgstr ""
 
-#: e2_terminal.c:1207
+#: e2_terminal.c:1268
 #, fuzzy
 msgid "shell executable"
 msgstr "可执行文件"
 
-#: e2_terminal.c:1208
+#: e2_terminal.c:1269
 msgid ""
 "Executable path only; empty uses SHELL or /bin/sh. New sessions start in the "
 "active local pane."
 msgstr ""
 
-#: e2_terminal.c:1210
+#: e2_terminal.c:1271
 #, fuzzy
 msgid "report Bash prompt locations"
 msgstr "补全文件夹路径"
 
-#: e2_terminal.c:1211
+#: e2_terminal.c:1272
 msgid ""
 "Opt in to current user and folder reports from Bash. Preserves your prompt "
 "and startup files; applies to new sessions."
 msgstr ""
 
-#: e2_terminal.c:1213
+#: e2_terminal.c:1274
 #, fuzzy
 msgid "scrollback lines"
 msgstr "滚动条(_S)"
 
-#: e2_terminal.c:1215
+#: e2_terminal.c:1276
 #, fuzzy
 msgid "terminal font"
 msgstr "X 终端仿真:"
 
-#: e2_terminal.c:1216
+#: e2_terminal.c:1277
 msgid "Terminal preferences apply to new or restarted sessions"
 msgstr ""
 
-#: e2_terminal.c:1217
+#: e2_terminal.c:1278
 msgid "terminal foreground"
 msgstr ""
 
-#: e2_terminal.c:1219
+#: e2_terminal.c:1280
 #, fuzzy
 msgid "terminal background"
 msgstr "当前行使用背景色"
@@ -5920,397 +5968,397 @@ msgstr "对话框(_D)"
 msgid "Bar i_tems"
 msgstr "工具栏项目(_T)"
 
-#: e2_toolbar.c:893
+#: e2_toolbar.c:896
 msgid "_Rest"
 msgstr "其它(_R)"
 
-#: e2_toolbar.c:895
+#: e2_toolbar.c:898
 msgid "Show a menu of hidden items"
 msgstr "显示被隐藏项目的菜单"
 
-#: e2_toolbar.c:2095
+#: e2_toolbar.c:2044
 msgid "not"
 msgstr "否"
 
-#: e2_toolbar.c:2126
+#: e2_toolbar.c:2075
 msgid "accessed"
 msgstr "最后访问时间"
 
-#: e2_toolbar.c:2126
+#: e2_toolbar.c:2075
 msgid "changed"
 msgstr "最后修改时间"
 
-#: e2_toolbar.c:2126
+#: e2_toolbar.c:2075
 msgid "modified"
 msgstr "最后修改时间"
 
-#: e2_toolbar.c:3381
+#: e2_toolbar.c:3255
 msgid "show the "
 msgstr "显示 "
 
-#: e2_toolbar.c:3382
+#: e2_toolbar.c:3256
 #, c-format
 msgid "This determines whether the %s is displayed or hidden"
 msgstr "这决定了 %s 将被显示或者隐藏"
 
-#: e2_toolbar.c:3389
+#: e2_toolbar.c:3263
 msgid " horizontal"
 msgstr " 水平"
 
-#: e2_toolbar.c:3390
+#: e2_toolbar.c:3264
 #, c-format
 msgid "This determines whether the %s is displayed horizontally or vertically"
 msgstr "这决定了 %s 将被水平显示或者垂直"
 
-#: e2_toolbar.c:3397
+#: e2_toolbar.c:3271
 #, c-format
 msgid "show tooltips for %s buttons"
 msgstr "显示 %s 的按钮提示信息"
 
-#: e2_toolbar.c:3398
+#: e2_toolbar.c:3272
 #, c-format
 msgid "If deactivated, tooltips will not be displayed for %s buttons"
 msgstr "如果不激活, %s 按钮的提示信息将不会被显示"
 
-#: e2_toolbar.c:3405
+#: e2_toolbar.c:3279
 #, c-format
 msgid ""
 "This determines the method for accessing %s elements that are hidden due to "
 "lack of screen-space"
 msgstr "定义如何访问因屏幕大小限制而被隐藏的内容 %s"
 
-#: e2_toolbar.c:3407
+#: e2_toolbar.c:3281
 msgid "use rest button"
 msgstr "使用 '其它' 按钮"
 
-#: e2_toolbar.c:3407
+#: e2_toolbar.c:3281
 msgid "use scrollbars"
 msgstr "显示滚动条"
 
-#: e2_toolbar.c:3408
+#: e2_toolbar.c:3282
 msgid "space handling"
 msgstr "显示调整"
 
-#: e2_toolbar.c:3415
+#: e2_toolbar.c:3289
 msgid " buttons have relief"
 msgstr " 按钮浮起"
 
-#: e2_toolbar.c:3417
+#: e2_toolbar.c:3291
 msgid ""
 "Buttons with relief show their outline continually, not just when 'moused'"
 msgstr "在按钮上显示浮起的外框, 不仅仅是被点击的时候"
 
-#: e2_toolbar.c:3424
+#: e2_toolbar.c:3298
 msgid " buttons are the same size"
 msgstr " 按钮大小一致"
 
-#: e2_toolbar.c:3426
+#: e2_toolbar.c:3300
 msgid ""
 "Equal-width buttons look good on a vertical bar, bad on a horizontal bar"
 msgstr "使用相等的图标宽度. 适合垂直工具栏, 不适合水平工具栏."
 
-#: e2_toolbar.c:3436
+#: e2_toolbar.c:3310
 msgid "button style"
 msgstr "按钮风格"
 
-#: e2_toolbar.c:3446
+#: e2_toolbar.c:3320
 msgid "icon size"
 msgstr "图标大小"
 
-#: e2_toolbar.c:3453
+#: e2_toolbar.c:3327
 msgid " container"
 msgstr " 包含"
 
-#: e2_toolbar.c:3454
+#: e2_toolbar.c:3328
 #, c-format
 msgid "This determines the 'box' into which the %s is placed"
 msgstr "定义放置 %s 的方法"
 
-#: e2_toolbar.c:3456
+#: e2_toolbar.c:3330
 msgid "both panes"
 msgstr "两个面板"
 
-#: e2_toolbar.c:3456
+#: e2_toolbar.c:3330
 msgid "file-pane 1"
 msgstr "文件面板1"
 
-#: e2_toolbar.c:3456
+#: e2_toolbar.c:3330
 msgid "file-pane 2"
 msgstr "文件面板2"
 
-#: e2_toolbar.c:3456
+#: e2_toolbar.c:3330
 msgid "main window"
 msgstr "主窗口"
 
-#: e2_toolbar.c:3464
+#: e2_toolbar.c:3338
 msgid " priority"
 msgstr "优先级"
 
-#: e2_toolbar.c:3465
+#: e2_toolbar.c:3339
 msgid "This determines the order of toolbars (0 = left or top)"
 msgstr "定义工具栏的顺序 (0 = 左或者上)"
 
-#: e2_toolbar.c:3486
+#: e2_toolbar.c:3360
 msgid "Copy items selected in the active pane to the other one"
 msgstr "复制当前面板上所选择的文件到另一个面板"
 
-#: e2_toolbar.c:3488
+#: e2_toolbar.c:3362
 msgid "Move items selected in the active pane to the other one"
 msgstr "移动当前面板上所选择的文件到另一个面板"
 
-#: e2_toolbar.c:3490
+#: e2_toolbar.c:3364
 msgid "Symlink items selected in the active pane to the other one"
 msgstr "链接当前面板上所选择的文件到另一个面板"
 
-#: e2_toolbar.c:3491
+#: e2_toolbar.c:3365
 msgid "Re_name.."
 msgstr "更名(_N).."
 
-#: e2_toolbar.c:3492
+#: e2_toolbar.c:3366
 msgid "Rename items selected in the active pane"
 msgstr "批量更名当前面板所选择的文件"
 
-#: e2_toolbar.c:3494
+#: e2_toolbar.c:3368
 msgid "Move items selected in the active pane to a trashbin"
 msgstr "移动当前面板所选择的文件到回收站"
 
-#: e2_toolbar.c:3495
+#: e2_toolbar.c:3369
 msgid "Create new directory(ies)"
 msgstr "建立新文件夹"
 
-#: e2_toolbar.c:3501
+#: e2_toolbar.c:3375
 msgid "Re_fresh"
 msgstr "刷新(_F)"
 
-#: e2_toolbar.c:3501
+#: e2_toolbar.c:3375
 msgid "Update pane contents"
 msgstr "刷新面板内容"
 
-#: e2_toolbar.c:3502
+#: e2_toolbar.c:3376
 msgid "_Switch"
 msgstr "开关(_S)"
 
-#: e2_toolbar.c:3503
+#: e2_toolbar.c:3377
 msgid "Toggle the active pane"
 msgstr "切换当前文件面板"
 
-#: e2_toolbar.c:3549
+#: e2_toolbar.c:3423
 msgid "Full"
 msgstr "放大"
 
-#: e2_toolbar.c:3549
+#: e2_toolbar.c:3423
 msgid "Maximize output pane"
 msgstr "输出面板最大化"
 
-#: e2_toolbar.c:3550
+#: e2_toolbar.c:3424
 msgid "Shrink"
 msgstr "缩小"
 
-#: e2_toolbar.c:3550
+#: e2_toolbar.c:3424
 msgid "Un-maximize output pane"
 msgstr "取消输出面板最大化"
 
-#: e2_toolbar.c:3551
+#: e2_toolbar.c:3425
 msgid "Hide"
 msgstr "隐藏"
 
-#: e2_toolbar.c:3551
+#: e2_toolbar.c:3425
 msgid "Hide output pane"
 msgstr "隐藏输出面板"
 
-#: e2_toolbar.c:3552
+#: e2_toolbar.c:3426
 msgid "Show"
 msgstr "显示"
 
-#: e2_toolbar.c:3552
+#: e2_toolbar.c:3426
 msgid "Show output pane"
 msgstr "显示输出面板"
 
-#: e2_toolbar.c:3553
+#: e2_toolbar.c:3427
 msgid "Clear"
 msgstr "清空"
 
-#: e2_toolbar.c:3553
+#: e2_toolbar.c:3427
 msgid "Clear output pane"
 msgstr "清空输出面板"
 
-#: e2_toolbar.c:3555
+#: e2_toolbar.c:3429
 msgid "Clear command line"
 msgstr "清空命令行"
 
-#: e2_toolbar.c:3555
+#: e2_toolbar.c:3429
 msgid "cl"
 msgstr "清空"
 
-#: e2_toolbar.c:3556
+#: e2_toolbar.c:3430
 msgid "Child processes"
 msgstr "子进程列表"
 
-#: e2_toolbar.c:3556
+#: e2_toolbar.c:3430
 msgid "ps"
 msgstr "子进程"
 
-#: e2_toolbar.c:3557
+#: e2_toolbar.c:3431
 msgid "Calculate disk usage of selected items"
 msgstr "计算已选择文件的磁盘占用空间"
 
-#: e2_toolbar.c:3557 e2p_du.c:375
+#: e2_toolbar.c:3431 e2p_du.c:367
 msgid "du"
 msgstr ""
 
-#: e2_toolbar.c:3558
+#: e2_toolbar.c:3432
 msgid "Find item in active pane, by name"
 msgstr "在当前面板中, 根据文件名进行查找"
 
-#: e2_toolbar.c:3559
+#: e2_toolbar.c:3433
 msgid "Open terminal at the active directory"
 msgstr "在当前文件夹打开终端程序"
 
-#: e2_toolbar.c:3559
+#: e2_toolbar.c:3433
 msgid "_X"
 msgstr "终端(_X)"
 
-#: e2_toolbar.c:3562 e2_toolbar.c:3566
+#: e2_toolbar.c:3436 e2_toolbar.c:3440
 msgid "Run command as root"
 msgstr "以Root用户执行命令"
 
-#: e2_toolbar.c:3562 e2_toolbar.c:3566
+#: e2_toolbar.c:3436 e2_toolbar.c:3440
 msgid "su.."
 msgstr ""
 
-#: e2_toolbar.c:3569
+#: e2_toolbar.c:3443
 msgid "Mount or unmount a device"
 msgstr "装载和卸载设备"
 
-#: e2_toolbar.c:3569
+#: e2_toolbar.c:3443
 msgid "mts.."
 msgstr "装载.."
 
-#: e2_toolbar.c:3572
+#: e2_toolbar.c:3446
 msgid "View/change configuration settings for this program"
 msgstr "查看或者改变程序的配置"
 
-#: e2_toolbar.c:3572
+#: e2_toolbar.c:3446
 msgid "_Settings.."
 msgstr "设置(_S).."
 
-#: e2_toolbar.c:3573
+#: e2_toolbar.c:3447
 msgid "Get information about this program"
 msgstr "获得该程序的帮助信息"
 
-#: e2_toolbar.c:3575
+#: e2_toolbar.c:3449
 msgid "Close this program"
 msgstr "关闭程序"
 
-#: e2_toolbar.c:3623 e2_toolbar.c:3688
+#: e2_toolbar.c:3497 e2_toolbar.c:3562
 msgid "Hide other pane"
 msgstr "隐藏其它面板"
 
-#: e2_toolbar.c:3623 e2_toolbar.c:3625 e2_toolbar.c:3628 e2_toolbar.c:3688
-#: e2_toolbar.c:3690 e2_toolbar.c:3693
+#: e2_toolbar.c:3497 e2_toolbar.c:3499 e2_toolbar.c:3502 e2_toolbar.c:3562
+#: e2_toolbar.c:3564 e2_toolbar.c:3567
 msgid "_Panes"
 msgstr "面板(_P)"
 
-#: e2_toolbar.c:3626 e2_toolbar.c:3629 e2_toolbar.c:3691 e2_toolbar.c:3694
+#: e2_toolbar.c:3500 e2_toolbar.c:3503 e2_toolbar.c:3565 e2_toolbar.c:3568
 msgid "Show other pane"
 msgstr "显示其它面板"
 
-#: e2_toolbar.c:3631 e2_toolbar.c:3696
+#: e2_toolbar.c:3505 e2_toolbar.c:3570
 msgid "Show _hidden"
 msgstr "隐藏(_H)"
 
-#: e2_toolbar.c:3632 e2_toolbar.c:3697
+#: e2_toolbar.c:3506 e2_toolbar.c:3571
 msgid "Display hidden items in this directory"
 msgstr "显示这个文件夹中的隐藏文件"
 
-#: e2_toolbar.c:3633 e2_toolbar.c:3698
+#: e2_toolbar.c:3507 e2_toolbar.c:3572
 msgid "Hide _hidden"
 msgstr "隐藏(_H)"
 
-#: e2_toolbar.c:3634 e2_toolbar.c:3699
+#: e2_toolbar.c:3508 e2_toolbar.c:3573
 msgid "Do not display hidden items in this directory"
 msgstr "不显示这个文件夹中的隐藏文件"
 
-#: e2_toolbar.c:3635 e2_toolbar.c:3637 e2_toolbar.c:3700 e2_toolbar.c:3702
+#: e2_toolbar.c:3509 e2_toolbar.c:3511 e2_toolbar.c:3574 e2_toolbar.c:3576
 msgid "Fil_ters"
 msgstr "过滤(_T)"
 
-#: e2_toolbar.c:3636 e2_toolbar.c:3701
+#: e2_toolbar.c:3510 e2_toolbar.c:3575
 msgid "Set rules for the items to be displayed"
 msgstr "设置文件的显示过滤规则"
 
-#: e2_toolbar.c:3638 e2_toolbar.c:3703
+#: e2_toolbar.c:3512 e2_toolbar.c:3577
 msgid "Set/remove rules for the items to be displayed"
 msgstr "关闭文件的显示过滤规则"
 
-#: e2_toolbar.c:3640 e2_toolbar.c:3705
+#: e2_toolbar.c:3514 e2_toolbar.c:3579
 msgid "_VFS"
 msgstr ""
 
-#: e2_toolbar.c:3641 e2_toolbar.c:3706
+#: e2_toolbar.c:3515 e2_toolbar.c:3580
 msgid "Show a virtual directory in this pane"
 msgstr "显示这个面板中的虚拟文件夹"
 
-#: e2_toolbar.c:3642 e2_toolbar.c:3707
+#: e2_toolbar.c:3516 e2_toolbar.c:3581
 msgid "_LocalFS"
 msgstr ""
 
-#: e2_toolbar.c:3650 e2_toolbar.c:3715
+#: e2_toolbar.c:3524 e2_toolbar.c:3589
 msgid "_Marks"
 msgstr "书签(_M)"
 
-#: e2_toolbar.c:3651 e2_toolbar.c:3716
+#: e2_toolbar.c:3525 e2_toolbar.c:3590
 msgid "Bookmarks"
 msgstr "书签"
 
-#: e2_toolbar.c:3653 e2_toolbar.c:3718
+#: e2_toolbar.c:3527 e2_toolbar.c:3592
 msgid "Add the current directory to the top of the bookmarks list"
 msgstr "新增当前文件夹到书签列表的第一项"
 
-#: e2_toolbar.c:3657 e2_toolbar.c:3722
+#: e2_toolbar.c:3531 e2_toolbar.c:3596
 msgid "Add the current directory to the bottom of the bookmarks list"
 msgstr "新增当前文件夹到书签列表的最后"
 
-#: e2_toolbar.c:3660 e2_toolbar.c:3725
+#: e2_toolbar.c:3534 e2_toolbar.c:3599
 msgid "_Edit bookmarks"
 msgstr "管理书签(_E)"
 
-#: e2_toolbar.c:3661 e2_toolbar.c:3726
+#: e2_toolbar.c:3535 e2_toolbar.c:3600
 msgid "Open the bookmarks configuration dialog"
 msgstr "打开书签管理对话框"
 
-#: e2_toolbar.c:3664 e2_toolbar.c:3667 e2_toolbar.c:3729 e2_toolbar.c:3735
+#: e2_toolbar.c:3538 e2_toolbar.c:3541 e2_toolbar.c:3603 e2_toolbar.c:3609
 msgid "M_irror"
 msgstr "转到(_I)"
 
-#: e2_toolbar.c:3665 e2_toolbar.c:3668 e2_toolbar.c:3730 e2_toolbar.c:3736
+#: e2_toolbar.c:3539 e2_toolbar.c:3542 e2_toolbar.c:3604 e2_toolbar.c:3610
 msgid "Go to directory shown in other pane"
 msgstr "转到在另一个面板中的当前文件夹"
 
-#: e2_toolbar.c:3670 e2_toolbar.c:3731 e2_toolbar.c:3739
+#: e2_toolbar.c:3544 e2_toolbar.c:3605 e2_toolbar.c:3613
 msgid "Go to previous directory in history"
 msgstr "转到历史上的前一个文件夹"
 
-#: e2_toolbar.c:3671 e2_toolbar.c:3732 e2_toolbar.c:3738
+#: e2_toolbar.c:3545 e2_toolbar.c:3606 e2_toolbar.c:3612
 msgid "Go up to parent directory"
 msgstr "转到上一级文件夹"
 
-#: e2_toolbar.c:3672 e2_toolbar.c:3733 e2_toolbar.c:3737
+#: e2_toolbar.c:3546 e2_toolbar.c:3607 e2_toolbar.c:3611
 msgid "Go to next directory in history"
 msgstr "转到历史上的下一个文件夹"
 
-#: e2_tray.c:402
+#: e2_tray.c:406
 msgid ""
 "XFCE/GNOME tray support requires libdbusmenu-glib, or an AppIndicator "
 "library matching this application's GTK version."
 msgstr ""
 
-#: e2_tray.c:410
+#: e2_tray.c:414
 #, fuzzy
 msgid "_Show/hide window"
 msgstr "主窗口(_M)"
 
-#: e2_tray.c:515 e2_tray_notify.c:93
+#: e2_tray.c:524 e2_tray_notify.c:93
 #, c-format
 msgid "%s: needs attention (%u)"
 msgstr ""
@@ -6345,32 +6393,32 @@ msgstr ""
 msgid "_Review"
 msgstr "取消修改(_V)"
 
-#: e2_tree_dialog.c:1200
+#: e2_tree_dialog.c:1181
 msgid "Copy selected path"
 msgstr "复制所选择的路径"
 
-#: e2_tree_dialog.c:1204
+#: e2_tree_dialog.c:1185
 msgid "Collapse all paths"
 msgstr "折叠所有路径"
 
-#: e2_tree_dialog.c:1209
+#: e2_tree_dialog.c:1190
 msgid "_Strict hiding"
 msgstr "限制隐藏(_S)"
 
-#: e2_tree_dialog.c:1213
+#: e2_tree_dialog.c:1194
 msgid ""
 "If active, hidden ancestors of visible directories will not be displayed"
 msgstr "隐藏的可视文件夹将不再被显示"
 
-#: e2_tree_dialog.c:1560
+#: e2_tree_dialog.c:1526
 msgid "pane 1 navigator"
 msgstr "面板1 导航"
 
-#: e2_tree_dialog.c:1560
+#: e2_tree_dialog.c:1526
 msgid "pane 2 navigator"
 msgstr "面板2 导航"
 
-#: e2_tree_dialog.c:1677
+#: e2_tree_dialog.c:1645
 msgid "Toggle display of hidden directories"
 msgstr "显示/不显示隐藏文件夹"
 
@@ -6386,32 +6434,32 @@ msgstr "内存不足! 可能出现问题"
 msgid "Cannot read USAGE help document"
 msgstr "无法读取 USAGE 帮助文档"
 
-#: e2_utils.c:1133 e2p_rename.c:887
+#: e2_utils.c:1208 e2p_clipnames.c:125 e2p_find.c:1201 e2p_rename.c:664
 msgid "No item selected"
 msgstr "没有选择文件"
 
-#: e2_utils.c:1204 e2p_rename.c:887
+#: e2_utils.c:1274 e2p_find.c:1209 e2p_rename.c:664
 msgid "No item selected in other pane"
 msgstr "在另一个面板中, 没有选择文件"
 
-#: e2_utils.c:1586
+#: e2_utils.c:1657
 msgid "No matching '}' found in action text"
 msgstr "未找到匹配的 '}'"
 
-#: e2_utils.c:1678
+#: e2_utils.c:1754
 msgid "No matching '$' found in action text"
 msgstr "未找到匹配的 '$'"
 
-#: e2_utils.c:4015
+#: e2_utils.c:3701
 msgid "KEYS_abcdefghijklmnopqrstuvwxyz"
 msgstr ""
 
-#: e2_view_dialog.c:470
+#: e2_view_dialog.c:480
 #, fuzzy
 msgid "Large file"
 msgstr "图像"
 
-#: e2_view_dialog.c:472
+#: e2_view_dialog.c:482
 #, c-format
 msgid ""
 "<b>%s</b>\n"
@@ -6422,560 +6470,560 @@ msgid ""
 "Open it anyway?"
 msgstr ""
 
-#: e2_view_dialog.c:482
+#: e2_view_dialog.c:492
 msgid "_Open Anyway"
 msgstr ""
 
-#: e2_view_dialog.c:517 e2p_crypt.c:1579 e2p_crypt.c:1904
+#: e2_view_dialog.c:527 e2p_crypt.c:1578 e2p_crypt.c:1923
 #, c-format
 msgid "Cannot read '%s'"
 msgstr "无法读取 '%s'"
 
-#: e2_view_dialog.c:534
+#: e2_view_dialog.c:544 e2p_crypt.c:1472
 #, c-format
 msgid "'%s' is a directory"
 msgstr "'%s' 是一个文件夹"
 
-#: e2_view_dialog.c:577
+#: e2_view_dialog.c:587
 #, c-format
 msgid "Cannot read %s"
 msgstr "无法读取 %s"
 
-#: e2_view_dialog.c:632
+#: e2_view_dialog.c:650
 #, c-format
 msgid "Encoding conversion command '%s' failed"
 msgstr "编码转换命令 '%s' 执行失败"
 
-#: e2_view_dialog.c:685
+#: e2_view_dialog.c:704
 #, c-format
 msgid "Conversion from %s encoding failed: \"%s\""
 msgstr "文件 %s 转换失败: \"%s\""
 
-#: e2_view_dialog.c:723
+#: e2_view_dialog.c:750
 msgid "choose file encoding"
 msgstr "选择文件编码"
 
-#: e2_view_dialog.c:736
+#: e2_view_dialog.c:765
 msgid "Select one or more encodings to test"
 msgstr "选择一个或者多个编码进行测试"
 
-#: e2_view_dialog.c:767
+#: e2_view_dialog.c:796
 msgid "_Test"
 msgstr "测试(_T)"
 
-#: e2_view_dialog.c:834
+#: e2_view_dialog.c:863
 msgid "The file encoding may be any of the selected ones"
 msgstr "文件编码可以能是所选编码中的一个"
 
-#: e2_view_dialog.c:854
+#: e2_view_dialog.c:883
 msgid "File encoding cannot be converted from any selected type"
 msgstr "所选的编码类型都不能被用于转换文件编码"
 
-#: e2_view_dialog.c:1111 e2_view_dialog.c:2351
+#: e2_view_dialog.c:991
+#, c-format
+msgid "'%s' contains binary data, which can't be edited"
+msgstr ""
+
+#: e2_view_dialog.c:1140 e2_view_dialog.c:2378
 #, fuzzy
 msgid "file viewer"
 msgstr "另存为"
 
-#: e2_view_dialog.c:1168
+#: e2_view_dialog.c:1197
 msgid "Finds"
 msgstr "查找"
 
-#: e2_view_dialog.c:1182
+#: e2_view_dialog.c:1211
 msgid "If activated, text case does matter when searching"
 msgstr "查找时检查大小写"
 
-#: e2_view_dialog.c:1182
+#: e2_view_dialog.c:1211
 msgid "_match case"
 msgstr "匹配大小写(_M)"
 
-#: e2_view_dialog.c:1187
+#: e2_view_dialog.c:1216
 msgid "If activated, matches must be surrounded by word-separator characters"
 msgstr "查找的词前后必须有分隔符"
 
-#: e2_view_dialog.c:1187
+#: e2_view_dialog.c:1216
 msgid "wh_ole words"
 msgstr "整词配对(_O)"
 
-#: e2_view_dialog.c:1191
+#: e2_view_dialog.c:1220
 msgid "If activated, searching proceeds toward document start"
 msgstr "查找过程从文件头开始"
 
-#: e2_view_dialog.c:1191
+#: e2_view_dialog.c:1220
 msgid "_backward"
 msgstr "返回到文件头(_B)"
 
-#: e2_view_dialog.c:1194
+#: e2_view_dialog.c:1223
 msgid "If activated, searching cycles from either end to the other"
 msgstr "查找到文件结束时, 重新开始查找"
 
-#: e2_view_dialog.c:1194
+#: e2_view_dialog.c:1223
 msgid "_loop"
 msgstr "循环(_L)"
 
-#: e2_view_dialog.c:1906
+#: e2_view_dialog.c:1938
 msgid "displaying file"
 msgstr "显示文件"
 
-#: e2_view_dialog.c:1984
+#: e2_view_dialog.c:2016
 msgid "_wrap"
 msgstr "折行(_W)"
 
-#: e2_view_dialog.c:1997 e2_view_dialog.c:2004
+#: e2_view_dialog.c:2029 e2_view_dialog.c:2036
 msgid "Show the search options bar"
 msgstr "显示查找选项"
 
-#: e2_view_dialog.c:2006
+#: e2_view_dialog.c:2038
 msgid "Jump to the bottom of the content"
 msgstr ""
 
-#: e2_view_dialog.c:2008
+#: e2_view_dialog.c:2040
 #, fuzzy
 msgid "Reload the file from disk"
 msgstr "重载被编辑的文件"
 
-#: e2_view_dialog.c:2354
+#: e2_view_dialog.c:2381
 msgid "wrap text"
 msgstr "折行"
 
-#: e2_view_dialog.c:2355
+#: e2_view_dialog.c:2382
 msgid "This causes the view window to open with text-wrapping enabled"
 msgstr "查看窗口中的文字自动折行显示"
 
-#: e2_view_dialog.c:2358
+#: e2_view_dialog.c:2385
 msgid "large file warning threshold (MB)"
 msgstr ""
 
-#: e2_view_dialog.c:2359
+#: e2_view_dialog.c:2386
 msgid ""
 "Ask before loading files larger than this size into the internal viewer (1 "
 "MB = 1,048,576 bytes)"
 msgstr ""
 
-#: e2_view_dialog.c:2361
+#: e2_view_dialog.c:2388
 msgid "syntax highlighting"
 msgstr "语法高亮"
 
-#: e2_view_dialog.c:2362
+#: e2_view_dialog.c:2389
 msgid "Automatically detect the language and highlight source code"
 msgstr "自动检测语言并高亮显示源代码"
 
-#: e2_view_dialog.c:2364
+#: e2_view_dialog.c:2391
 msgid "automatically jump to the newest line"
 msgstr ""
 
-#: e2_view_dialog.c:2365
+#: e2_view_dialog.c:2392
 msgid "Open and refresh matching files at the end of their content"
 msgstr ""
 
-#: e2_view_dialog.c:2367
+#: e2_view_dialog.c:2394
 #, fuzzy
 msgid "jump-to-end filetypes"
 msgstr "编辑文件类型"
 
-#: e2_view_dialog.c:2368
+#: e2_view_dialog.c:2395
 msgid ""
 "Semicolon-separated filename patterns, matched case-insensitively (for "
 "example *.log; *.out)"
 msgstr ""
 
-#: e2_view_dialog.c:2371
+#: e2_view_dialog.c:2398
 #, fuzzy
 msgid "initial window width"
 msgstr "窗口宽度"
 
-#: e2_view_dialog.c:2372
+#: e2_view_dialog.c:2399
 msgid ""
 "The view window will default to showing this many characters per line (but "
 "the the displayed buttons may make it wider than this)"
 msgstr "缺省情况下, 查看窗口每行显示的字符较多(但显示的按钮可能使它更宽些)"
 
-#: e2_view_dialog.c:2376
+#: e2_view_dialog.c:2403
 msgid "window height"
 msgstr "窗口高度"
 
-#: e2_view_dialog.c:2377
+#: e2_view_dialog.c:2404
 msgid "The view window will default to showing this many lines of text"
 msgstr "缺省情况下, 查看窗口将显示较多的行"
 
-#: e2_view_dialog.c:2384
+#: e2_view_dialog.c:2411
 #, fuzzy
 msgid "text font"
 msgstr "文本"
 
-#: e2_view_dialog.c:2385
+#: e2_view_dialog.c:2412
 msgid "Font for ordinary text when ASCII art is not detected"
 msgstr ""
 
-#: e2_view_dialog.c:2387
+#: e2_view_dialog.c:2414
 msgid "maximum initial width (characters)"
 msgstr ""
 
-#: e2_view_dialog.c:2388
+#: e2_view_dialog.c:2415
 msgid "Limit the opening width; the text area fills the window when resized"
 msgstr ""
 
-#: e2_view_dialog.c:2389
+#: e2_view_dialog.c:2416
 msgid "detect ASCII art"
 msgstr ""
 
-#: e2_view_dialog.c:2390
+#: e2_view_dialog.c:2417
 msgid ""
 "Detect PC and Amiga artwork and use the bundled IBM VGA or Topaz font "
 "without wrapping"
 msgstr ""
 
-#: e2_view_dialog.c:2391 e2p_find.c:349
+#: e2_view_dialog.c:2418 e2p_find.c:366
 msgid "all files"
 msgstr "所有文件"
 
-#: e2_view_dialog.c:2391
+#: e2_view_dialog.c:2418
 #, fuzzy
 msgid "matching extensions"
 msgstr "文件扩展名"
 
-#: e2_view_dialog.c:2392
+#: e2_view_dialog.c:2419
 msgid "detect ASCII art in"
 msgstr ""
 
-#: e2_view_dialog.c:2393
+#: e2_view_dialog.c:2420
 msgid ""
 "Choose whether to check all files or only files matching the extension list "
 "below"
 msgstr ""
 
-#: e2_view_dialog.c:2395
+#: e2_view_dialog.c:2422
 msgid "ASCII art file extensions"
 msgstr ""
 
-#: e2_view_dialog.c:2396
+#: e2_view_dialog.c:2423
 msgid ""
 "Semicolon-separated filename patterns, matched case-insensitively when "
 "matching extensions is selected (for example *.nfo; *.asc)"
 msgstr ""
 
-#: e2_view_dialog.c:2398
+#: e2_view_dialog.c:2425
 msgid "clickable hyperlinks"
 msgstr ""
 
-#: e2_view_dialog.c:2399
+#: e2_view_dialog.c:2426
 msgid "Open HTTP and HTTPS links with a click; dragging still selects text"
 msgstr ""
 
-#: e2_view_dialog.c:2400
+#: e2_view_dialog.c:2427
 #, fuzzy
 msgid "use custom browser"
 msgstr "使用自定义字体"
 
-#: e2_view_dialog.c:2401
+#: e2_view_dialog.c:2428
 msgid ""
 "Use the browser executable below instead of the desktop's default browser"
 msgstr ""
 
-#: e2_view_dialog.c:2402
+#: e2_view_dialog.c:2429
 #, fuzzy
 msgid "browser executable"
 msgstr "所有者可执行"
 
-#: e2_view_dialog.c:2403
+#: e2_view_dialog.c:2430
 msgid ""
 "Executable name or full path, without arguments; the link is passed as one "
 "argument"
 msgstr ""
 
-#: e2_view_dialog.c:2404
+#: e2_view_dialog.c:2431
 #, fuzzy
 msgid "show line numbers"
 msgstr "在菜单中使用图标"
 
-#: e2_view_dialog.c:2405
+#: e2_view_dialog.c:2432
 msgid "Show logical line numbers beside the text; copied text is unchanged"
 msgstr ""
 
-#: e2_view_dialog.c:2406
+#: e2_view_dialog.c:2433
 #, fuzzy
 msgid "foreground color"
 msgstr "背景色"
 
-#: e2_view_dialog.c:2407
+#: e2_view_dialog.c:2434
 msgid "Text and line-number color"
 msgstr ""
 
-#: e2_view_dialog.c:2409
+#: e2_view_dialog.c:2436
 #, fuzzy
 msgid "Background color of the file viewer"
 msgstr "代替主题背景色的颜色"
 
-#: e2_view_dialog.c:2410
+#: e2_view_dialog.c:2437
 #, fuzzy
 msgid "link color"
 msgstr "高亮"
 
-#: e2_view_dialog.c:2411
+#: e2_view_dialog.c:2438
 msgid "Color of clickable hyperlinks"
 msgstr ""
 
-#: e2_view_dialog.c:2413
+#: e2_view_dialog.c:2440
 msgid "case sensitive searches"
 msgstr "查找时大小写敏感"
 
-#: e2_view_dialog.c:2414
+#: e2_view_dialog.c:2441
 msgid ""
 "This causes the view window search-bar to first open with case-sensitive "
 "searching enabled"
 msgstr "第一次打开查看窗口的查找功能时, 大小写敏感"
 
-#: e2_view_dialog.c:2418
+#: e2_view_dialog.c:2445
 msgid "show last search string"
 msgstr "显示最后一次查找的字符串"
 
-#: e2_view_dialog.c:2419
+#: e2_view_dialog.c:2446
 msgid ""
 "This shows the last search-string in the entry field, when the view window "
 "search-bar is displayed"
 msgstr "打开查找功能时, 最后一次查找的字符串将被显示在输入框中"
 
-#: e2_view_dialog.c:2423
+#: e2_view_dialog.c:2450
 msgid "keep search history"
 msgstr "保存查找历史"
 
-#: e2_view_dialog.c:2424
+#: e2_view_dialog.c:2451
 msgid "This causes search strings to be remembered between sessions"
 msgstr "记住查找的字符串"
 
-#: e2_viewer.c:284
+#: e2_viewer.c:285
 msgid "Text"
 msgstr ""
 
-#: e2_viewer.c:288
+#: e2_viewer.c:289
 msgid "Invalid bytes replaced; try another encoding"
 msgstr ""
 
-#: e2_viewer.c:292
+#: e2_viewer.c:293
 #, c-format
 msgid "NUL bytes shown as %s"
 msgstr ""
 
-#: e2_viewer.c:425
+#: e2_viewer.c:464
 #, fuzzy, c-format
 msgid "Could not open link: %s"
 msgstr "无法打开文件 %s"
 
-#: e2_viewer.c:425
+#: e2_viewer.c:464
 msgid "No browser configured"
 msgstr ""
 
-#: e2_viewer.c:593
+#: e2_viewer.c:633
 msgid "Automatic"
 msgstr ""
 
-#: e2_viewer.c:597
+#: e2_viewer.c:637
 msgid "Override encoding detection for this file"
 msgstr ""
 
-#: e2_window.c:1286
+#: e2_window.c:1311
 #, c-format
 msgid "displayed & %d concealed "
 msgstr "显示 & %d 隐藏 "
 
-#: e2_window.c:1289
+#: e2_window.c:1314
 #, c-format
 msgid "%s%d selected item(s) of %d %sin %s"
 msgstr "%s 已选择 %d 总数 %d %s 当前文件夹 %s"
 
-#: e2_window.c:1901
+#: e2_window.c:1968
 msgid "WhoAmI"
 msgstr ""
 
-#: e2p_clipnames.c:179
+#: e2p_clipnames.c:159
 msgid "copy_name"
 msgstr ""
 
-#: e2p_clipnames.c:180
+#: e2p_clipnames.c:160
 msgid "Copy _names"
 msgstr "复制选择的文件名"
 
-#: e2p_clipnames.c:181
+#: e2p_clipnames.c:161
 msgid "Copy path or name of each selected item to the clipboard"
 msgstr "复制所选文件的路径或者文件名到剪贴板"
 
-#: e2p_clone.c:86 e2p_clone.c:163
+#: e2p_clone.c:88 e2p_clone.c:165
 msgid "clone"
 msgstr ""
 
-#: e2p_clone.c:164
+#: e2p_clone.c:166
 msgid "C_lone.."
 msgstr "克隆(_L).."
 
-#: e2p_clone.c:165
+#: e2p_clone.c:167
 msgid "Copy selected items, each with new name, to the current directory"
 msgstr "复制被选择的文件到当前文件夹, 并赋予新的文件名"
 
-#: e2p_config.c:389
+#: e2p_config.c:364
+#, fuzzy, c-format
+msgid "Cannot update configuration data from version %s"
+msgstr "获得配置数据"
+
+#: e2p_config.c:436
 #, c-format
 msgid "Bad configuration data for %s, not installed"
 msgstr "%s 的配置文件已损坏, 或者没有安装"
 
-#: e2p_config.c:534
+#: e2p_config.c:533
 #, c-format
 msgid "Incompatible format - %s"
 msgstr "配置文件的格式不兼容  - %s"
 
-#: e2p_config.c:719
+#: e2p_config.c:634
 msgid "select configuration data file"
 msgstr "选择配置文件"
 
-#: e2p_config.c:806
+#: e2p_config.c:723
 msgid "save configuration data file"
 msgstr "保存配置文件"
 
-#: e2p_config.c:876 e2p_config.c:948
+#: e2p_config.c:793 e2p_config.c:866
 msgid "select icons directory"
 msgstr "选择图标文件夹"
 
-#: e2p_config.c:1099
+#: e2p_config.c:1017
 msgid "Save configuration data in"
 msgstr "保存配置文件到"
 
-#: e2p_config.c:1122
+#: e2p_config.c:1040
 msgid "backup"
 msgstr "备份"
 
-#: e2p_config.c:1166 e2p_config.c:1231 e2p_config.c:1375 e2p_config.c:1410
+#: e2p_config.c:1084 e2p_config.c:1150 e2p_config.c:1294 e2p_config.c:1329
 msgid "Se_lect"
 msgstr "选择(_S)"
 
-#: e2p_config.c:1167
+#: e2p_config.c:1085
 msgid "Select the file in which to store the config data"
 msgstr "选择保存配置数据的文件"
 
-#: e2p_config.c:1170
+#: e2p_config.c:1088
 msgid "Save current config data in the specified file"
 msgstr "保存配置数据到指定的文件"
 
-#: e2p_config.c:1176
+#: e2p_config.c:1094
 msgid "export"
 msgstr "导出"
 
-#: e2p_config.c:1197
+#: e2p_config.c:1115
 msgid "Get configuration data from"
 msgstr "获得配置数据"
 
-#: e2p_config.c:1232
+#: e2p_config.c:1151
 msgid "Select the config file from which to get the data"
 msgstr "选择获取配置数据的文件"
 
-#: e2p_config.c:1236
+#: e2p_config.c:1155
 msgid "Import config data in accord with choices below"
 msgstr "根据下面的选择导入数据"
 
-#: e2p_config.c:1245
+#: e2p_config.c:1164
 msgid "_all options"
 msgstr "所有选项(_A)"
 
-#: e2p_config.c:1247
+#: e2p_config.c:1166
 msgid "all '_non-group' options"
 msgstr "所有非组选项(_N)"
 
-#: e2p_config.c:1251
+#: e2p_config.c:1170
 msgid "all 'g_roup' options"
 msgstr "所有分组选项(_R)"
 
-#: e2p_config.c:1253
+#: e2p_config.c:1172
 msgid "_specific group option(s)"
 msgstr "指定的分组选项(_S)"
 
-#: e2p_config.c:1254
+#: e2p_config.c:1173
 msgid "_groups"
 msgstr "用户组(_G)"
 
-#: e2p_config.c:1321
+#: e2p_config.c:1240
 msgid "import"
 msgstr "导入"
 
-#: e2p_config.c:1342
+#: e2p_config.c:1261
 msgid "Use icons in"
 msgstr "使用文件夹中的图标"
 
-#: e2p_config.c:1376
+#: e2p_config.c:1295
 msgid "Select the directory where the icons are"
 msgstr "选择图标所在的文件夹"
 
-#: e2p_config.c:1380
+#: e2p_config.c:1299
 msgid "Apply the chosen icon directory"
 msgstr "应用所选择的图标文件夹"
 
-#: e2p_config.c:1388
+#: e2p_config.c:1307
 msgid "Copy current icons to"
 msgstr "复制当前图标到"
 
-#: e2p_config.c:1411
+#: e2p_config.c:1330
 msgid "Select the directory where the icons will be saved"
 msgstr "选择用于保存图标的文件夹"
 
-#: e2p_config.c:1414
+#: e2p_config.c:1333
 msgid "C_opy"
 msgstr "复制(_O)"
 
-#: e2p_config.c:1415
+#: e2p_config.c:1334
 msgid "Copy the icons to the chosen directory"
 msgstr "复制图标到已选择的文件夹"
 
-#: e2p_config.c:1437
+#: e2p_config.c:1356
 msgid "manage configuration data"
 msgstr "管理配置数据"
 
-#: e2p_config.c:1474
+#: e2p_config.c:1393
 msgid "manage"
 msgstr "管理"
 
-#: e2p_config.c:1475
+#: e2p_config.c:1394
 msgid "_Configure.."
 msgstr "配置(_C).."
 
-#: e2p_config.c:1476
+#: e2p_config.c:1395
 msgid "Export or import configuration data"
 msgstr "导入或者导出配置文件"
 
-#: e2p_crypt.c:1615
+#: e2p_crypt.c:1611
 #, c-format
 msgid "Compression failed for file %s"
 msgstr "压缩文件失败 %s"
 
-#: e2p_crypt.c:1640 e2p_crypt.c:3018 e2p_shred.c:494
-#, c-format
-msgid "Cannot open '%s' for writing"
-msgstr "无法打开文件 '%s' 写入"
-
-#: e2p_crypt.c:1993
+#: e2p_crypt.c:2043
 #, c-format
 msgid "Wrong password for %s"
 msgstr "错误的密码 %s"
 
-#: e2p_crypt.c:2106
-#, fuzzy
-msgid "Cannot determine the decrypted file name"
-msgstr "添加到加密的文件名(_A)"
-
-#: e2p_crypt.c:2160
+#: e2p_crypt.c:2157
 #, c-format
 msgid "Error decompressing file %s"
 msgstr "解压缩错误 %s"
 
-#: e2p_crypt.c:2390
+#: e2p_crypt.c:2406
 #, c-format
 msgid "Requested %s compression library not found or not compatible"
 msgstr "需要的 %s 压缩库文件没找到或者不兼容"
 
-#: e2p_crypt.c:2594 e2p_crypt.c:2625
+#: e2p_crypt.c:2611 e2p_crypt.c:2642
 msgid "Unknown compression library"
 msgstr "未知的压缩库文件"
 
-#: e2p_crypt.c:2624
+#: e2p_crypt.c:2641
 #, c-format
 msgid "No %s compression library"
 msgstr "没有 %s 压缩库文件"
 
-#: e2p_crypt.c:3173
+#: e2p_crypt.c:2875
 #, c-format
 msgid ""
 "%s does not end with \"%s\".\n"
@@ -6984,725 +7032,724 @@ msgstr ""
 "%s 没有结束符 \"%s\".\n"
 "继续吗?"
 
-#: e2p_crypt.c:3535
+#: e2p_crypt.c:3239
 #, c-format
 msgid "Cannot process all of %s"
 msgstr "无法对 %s 中所有的文件进行操作"
 
-#: e2p_crypt.c:3854 e2p_crypt.c:4283
+#: e2p_crypt.c:3557 e2p_crypt.c:3993
 msgid "_Encrypt"
 msgstr "加密(_E)"
 
-#: e2p_crypt.c:3868 e2p_crypt.c:4283
+#: e2p_crypt.c:3571 e2p_crypt.c:3993
 msgid "_Decrypt"
 msgstr "解密(_D)"
 
-#: e2p_crypt.c:4025
+#: e2p_crypt.c:3731
 msgid "en/decrypt file"
 msgstr "加密/解密文件"
 
-#: e2p_crypt.c:4043
+#: e2p_crypt.c:3748
 msgid "Symbolic link"
 msgstr "符号链接"
 
-#: e2p_crypt.c:4059
+#: e2p_crypt.c:3767
 #, c-format
 msgid " to %s"
 msgstr "到 %s"
 
-#: e2p_crypt.c:4066
+#: e2p_crypt.c:3776
 msgid "_encrypt"
 msgstr "加密(_E)"
 
-#: e2p_crypt.c:4069
+#: e2p_crypt.c:3779
 msgid "_decrypt"
 msgstr "解密(_D)"
 
-#: e2p_crypt.c:4121
+#: e2p_crypt.c:3831
 msgid "encrypted file will have _same name"
 msgstr "用同样的文件名加密文件(_S)"
 
-#: e2p_crypt.c:4126
+#: e2p_crypt.c:3836
 msgid "_append this to encrypted file name"
 msgstr "添加到加密的文件名(_A)"
 
-#: e2p_crypt.c:4141
+#: e2p_crypt.c:3851
 msgid "encrypted file _name will be"
 msgstr "加密后文件名为(_N)"
 
-#: e2p_crypt.c:4160
+#: e2p_crypt.c:3870
 msgid "decrypted file will have _same name"
 msgstr "用同样的文件名解密文件(_S)"
 
-#: e2p_crypt.c:4164
+#: e2p_crypt.c:3874
 msgid "decrypted file will have e_mbedded name, if any"
 msgstr "解密后的文件将使用嵌入的文件名, 如果有的话(_M)"
 
-#: e2p_crypt.c:4169
+#: e2p_crypt.c:3879
 msgid "strip this _from end of decrypted file name"
 msgstr "从解密后的文件名末尾删除(_F)"
 
-#: e2p_crypt.c:4185
+#: e2p_crypt.c:3895
 msgid "decrypted file _name will be"
 msgstr "解密文件名为(_N)"
 
-#: e2p_crypt.c:4198
+#: e2p_crypt.c:3908
 msgid "apply any stored permissions, owners, dates to decrypted file"
 msgstr "保留解密文件的权限, 所有者, 日期等"
 
-#: e2p_crypt.c:4198
+#: e2p_crypt.c:3908
 msgid "restore _properties"
 msgstr "恢复属性(_P)"
 
-#: e2p_crypt.c:4203
+#: e2p_crypt.c:3913
 msgid "compress"
 msgstr "压缩"
 
-#: e2p_crypt.c:4203 e2p_crypt.c:4207
+#: e2p_crypt.c:3913 e2p_crypt.c:3917
 msgid "compress file before encryption"
 msgstr "加密前压缩文件"
 
-#: e2p_crypt.c:4207
+#: e2p_crypt.c:3917
 msgid "_compress"
 msgstr "压缩(_C)"
 
-#: e2p_crypt.c:4215
+#: e2p_crypt.c:3925
 msgid "_validate"
 msgstr "验证(_V)"
 
-#: e2p_crypt.c:4215
+#: e2p_crypt.c:3925
 msgid "setup for validation when decrypting"
 msgstr "解密时验证"
 
-#: e2p_crypt.c:4218
+#: e2p_crypt.c:3928
 msgid "store _filename"
 msgstr "存储文件名(_F)"
 
-#: e2p_crypt.c:4218
+#: e2p_crypt.c:3928
 msgid "store current name for application after decryption"
 msgstr "解密后存储应用程序文件名"
 
-#: e2p_crypt.c:4220
+#: e2p_crypt.c:3930
 msgid "store _properties"
 msgstr "保存属性(_P)"
 
-#: e2p_crypt.c:4220
+#: e2p_crypt.c:3930
 msgid "store current permissions etc for application after decryption"
 msgstr "解密后保存当前的权限等"
 
-#: e2p_crypt.c:4223
+#: e2p_crypt.c:3933
 msgid "_backup"
 msgstr "备份(_B)"
 
-#: e2p_crypt.c:4223
+#: e2p_crypt.c:3933
 msgid "backup an existing file with the same name as the processed file"
 msgstr "用同样的文件名备份已存在的文件"
 
-#: e2p_crypt.c:4225
+#: e2p_crypt.c:3935
 msgid "_keep original"
 msgstr "保留原始文件(_K)"
 
-#: e2p_crypt.c:4225
+#: e2p_crypt.c:3935
 msgid "do not remove the original file, after processing it"
 msgstr "不移除原始文件"
 
-#: e2p_crypt.c:4228
+#: e2p_crypt.c:3938
 msgid "if file is a symlink, process its target"
 msgstr "如果是链接文件, 对链接指向的目标进行操作"
 
-#: e2p_crypt.c:4228
+#: e2p_crypt.c:3938
 msgid "through _links"
 msgstr "链接"
 
-#: e2p_crypt.c:4230
+#: e2p_crypt.c:3940
 msgid "_recurse directories"
 msgstr "文件夹(_R)"
 
-#: e2p_crypt.c:4486
+#: e2p_crypt.c:4192
 #, c-format
 msgid "You do not have authority to modify %s"
 msgstr "没有足够的权限修改  %s"
 
-#: e2p_crypt.c:4608
+#: e2p_crypt.c:4314
 msgid "crypt"
 msgstr "加密解密"
 
-#: e2p_crypt.c:4611
+#: e2p_crypt.c:4317
 msgid "_En/decrypt.."
 msgstr "加密/解密(_E).."
 
-#: e2p_crypt.c:4612
+#: e2p_crypt.c:4318
 msgid "Encrypt or decrypt selected items"
 msgstr "加密或者解密所选择的文件"
 
-#: e2p_crypt.c:4745
+#: e2p_crypt.c:4454
 msgid "compression type"
 msgstr "压缩类型"
 
-#: e2p_crypt.c:4746
+#: e2p_crypt.c:4455
 msgid "Use this form of compression before encryption"
 msgstr "加密前使用这个压缩表格"
 
-#: e2p_dircmp.c:889
+#: e2p_dircmp.c:433
 msgid "compare"
 msgstr "比较"
 
-#: e2p_dircmp.c:890
+#: e2p_dircmp.c:434
 msgid "C_ompare"
 msgstr "比较(_O)"
 
-#: e2p_dircmp.c:891
+#: e2p_dircmp.c:435
 msgid "Select active-pane items which are duplicated in the other pane"
 msgstr "在当前面板中选择与另一个面板内容相同的文件"
 
-#: e2p_du.c:219
+#: e2p_du.c:196
 msgid "total size: "
 msgstr "总的大小: "
 
-#: e2p_du.c:235
+#: e2p_du.c:205
 msgid "kilobytes"
 msgstr "Kb"
 
-#: e2p_du.c:248
+#: e2p_du.c:207
 msgid "Megabytes"
 msgstr "Mb"
 
-#: e2p_du.c:261
+#: e2p_du.c:209
 msgid "gigabytes"
 msgstr "Gb"
 
-#: e2p_du.c:276
+#: e2p_du.c:214
 msgid "in"
 msgstr ""
 
-#: e2p_du.c:279
+#: e2p_du.c:217
 #, c-format
 msgid " named or in directories named '%s'\n"
 msgstr " 在文件或者文件夹 '%s'中\n"
 
-#: e2p_du.c:284
+#: e2p_du.c:222
 msgid "(one or more are hidden)"
 msgstr "(一个或者多个被隐藏)"
 
-#: e2p_du.c:376
+#: e2p_du.c:368
 msgid "_Disk usage"
 msgstr "磁盘占用(_D)"
 
-#: e2p_du.c:377
+#: e2p_du.c:369
 msgid "Calculate the disk usage of selected items"
 msgstr "计算所选文件的磁盘占用空间"
 
-#: e2p_extsort.c:97
+#: e2p_extsort.c:62
 msgid "sort_by_ext"
 msgstr "按扩展名排序"
 
-#: e2p_extsort.c:98
+#: e2p_extsort.c:63
 msgid "Extension _sort"
 msgstr "扩展名排序(_S)"
 
-#: e2p_extsort.c:99
+#: e2p_extsort.c:64
 msgid "Sort the active file pane by filename extension"
 msgstr "对当前面板中的文件按照扩展名排序"
 
-#: e2p_find.c:352
+#: e2p_find.c:369
 msgid "images"
 msgstr "图片"
 
-#: e2p_find.c:353
+#: e2p_find.c:370
 msgid "music"
 msgstr "音频"
 
-#: e2p_find.c:354
+#: e2p_find.c:371
 msgid "videos"
 msgstr "视频"
 
-#: e2p_find.c:355
+#: e2p_find.c:372
 msgid "text files"
 msgstr "文本文件"
 
-#: e2p_find.c:356
+#: e2p_find.c:373
 msgid "development files"
 msgstr "开发"
 
-#: e2p_find.c:357
+#: e2p_find.c:374
 msgid "other files"
 msgstr "其它文件"
 
-#: e2p_find.c:367
+#: e2p_find.c:384
 msgid "conversations"
 msgstr "会话"
 
-#: e2p_find.c:369
+#: e2p_find.c:386
 msgid "applications"
 msgstr "应用程序"
 
-#: e2p_find.c:371
+#: e2p_find.c:388
 msgid "emails"
 msgstr "电子邮件"
 
-#: e2p_find.c:372
+#: e2p_find.c:389
 msgid "email attachments"
 msgstr "邮件附件"
 
-#: e2p_find.c:387
-msgid "hours"
-msgstr "时"
-
-#: e2p_find.c:388
-msgid "days"
-msgstr "日"
-
-#: e2p_find.c:389
-msgid "months"
-msgstr "月"
-
-#: e2p_find.c:390
-msgid "years"
-msgstr "年"
-
-#: e2p_find.c:3154
-msgid "Find items:"
-msgstr "查找文件:"
-
-#: e2p_find.c:3158 e2p_rename.c:1793
-msgid "any_where"
-msgstr "任何位置"
-
-#: e2p_find.c:3160
-msgid "in _trash"
-msgstr "在回收站中(_T)"
-
-#: e2p_find.c:3164 e2p_rename.c:1797
-msgid "in _active directory"
-msgstr "在当前文件夹中(_A)"
-
-#: e2p_find.c:3172 e2p_rename.c:1799
-msgid "in _other directory"
-msgstr "在其它文件夹中(_O)"
-
-#: e2p_find.c:3181 e2p_rename.c:1810
-msgid "in _directory"
-msgstr "在文件夹中(_D)"
-
-#: e2p_find.c:3182 e2p_rename.c:1380
-msgid "Choose directory"
-msgstr "选择文件夹"
-
-#: e2p_find.c:3218
-msgid "_Recurse subdirectories"
-msgstr "包含子文件夹(_R)"
-
-#: e2p_find.c:3221
-msgid "Include _linked subdirectories"
-msgstr "包括链接的子文件夹(_L)"
-
-#: e2p_find.c:3222
-msgid "Careful about circular links"
-msgstr "注意避免循环链接"
-
-#: e2p_find.c:3270
-msgid "name"
-msgstr "文件名"
-
-#: e2p_find.c:3279
-msgid "and whose name:"
-msgstr "并且, 名字:"
-
-#: e2p_find.c:3284 e2p_find.c:3781
-msgid "is"
-msgstr "是"
-
-#: e2p_find.c:3286 e2p_find.c:3783
-msgid "is like"
-msgstr "类似"
-
-#: e2p_find.c:3288 e2p_find.c:3785
-msgid "matches this regex"
-msgstr "匹配 regex"
-
-#: e2p_find.c:3290 e2p_find.c:3787
-msgid "ignore case"
-msgstr "忽略大小写"
-
-#: e2p_find.c:3312
-msgid "size"
-msgstr "大小"
-
-#: e2p_find.c:3321
-msgid "and whose size is:"
-msgstr "并且, 大小:"
-
-#: e2p_find.c:3325
-msgid "less than:"
-msgstr "小于:"
-
-#: e2p_find.c:3327
-msgid "equal to:"
-msgstr "等于"
-
-#: e2p_find.c:3329
-msgid "more than"
-msgstr "大于"
-
-#: e2p_find.c:3359
-msgid "mime"
-msgstr "文件关联"
-
-#: e2p_find.c:3368
-msgid "and whose mimetype is like this:"
-msgstr "并且, mime 类型:"
-
-#: e2p_find.c:3393
-msgid "save"
-msgstr "保存"
-
-#: e2p_find.c:3399
-msgid "and which were most-recently saved:"
-msgstr "并且, 最近保存过的:"
-
-#: e2p_find.c:3402 e2p_find.c:3447 e2p_find.c:3494
-msgid "before:"
-msgstr "之前:"
-
-#: e2p_find.c:3403 e2p_find.c:3448 e2p_find.c:3495
-msgid "on/at:"
-msgstr "等于:"
-
-#: e2p_find.c:3405 e2p_find.c:3450
-msgid "after:"
-msgstr "之后:"
-
-#: e2p_find.c:3414 e2p_find.c:3461 e2p_find.c:3508
-msgid "during the preceding:"
-msgstr "在操作过程中:"
-
-#: e2p_find.c:3438
-msgid "access"
-msgstr "访问"
-
-#: e2p_find.c:3444
-msgid "and which were most-recently opened or executed:"
-msgstr "并且, 最近打开过或者运行过"
-
-#: e2p_find.c:3485
-msgid "property"
-msgstr "属性"
-
-#: e2p_find.c:3491
-msgid "and which had any property (inode) change:"
-msgstr "并且, 有任何属性 (inode) 发生过变化的:"
-
-#: e2p_find.c:3497
-msgid "after"
-msgstr "以后"
-
-#: e2p_find.c:3531
-msgid "permission"
-msgstr "权限"
-
-#: e2p_find.c:3537
-msgid "and whose permissions:"
-msgstr "并且, 权限:"
-
-#: e2p_find.c:3541 e2p_find.c:3606
-msgid "are"
-msgstr "是"
-
-#: e2p_find.c:3543
-msgid "include"
-msgstr "包含"
-
-#: e2p_find.c:3545
-msgid "exclude"
-msgstr "不包含"
-
-#: e2p_find.c:3551
-msgid "owner read"
-msgstr "所有者可读"
-
-#: e2p_find.c:3553
-msgid "group read"
-msgstr "用户组可读"
-
-#: e2p_find.c:3555
-msgid "anyone read"
-msgstr "任何用户可读"
-
-#: e2p_find.c:3559
-msgid "owner write"
-msgstr "所有者可写"
-
-#: e2p_find.c:3561
-msgid "group write"
-msgstr "用户组可写"
-
-#: e2p_find.c:3563
-msgid "anyone write"
-msgstr "任何用户可写"
-
-#: e2p_find.c:3567
-msgid "owner execute"
-msgstr "所有者可执行"
-
-#: e2p_find.c:3569
-msgid "group execute"
-msgstr "用户组可执行"
-
-#: e2p_find.c:3571
-msgid "anyone execute"
-msgstr "任何用户可执行"
-
-#: e2p_find.c:3575
-msgid "setuid"
-msgstr ""
-
-#: e2p_find.c:3577
-msgid "setgid"
-msgstr ""
-
-#: e2p_find.c:3579
-msgid "sticky"
-msgstr "延伸"
-
-#: e2p_find.c:3597
-msgid "type"
-msgstr "类型"
-
-#: e2p_find.c:3603
-msgid "and which:"
-msgstr "并且, 类型:"
-
-#: e2p_find.c:3608
-msgid "are not"
-msgstr "不是"
-
-#: e2p_find.c:3615
-msgid "regular"
-msgstr "普通"
-
-#: e2p_find.c:3622 e2p_find.c:3638
-msgid "block device"
-msgstr "块设备"
-
-#: e2p_find.c:3641
-msgid "raw device"
-msgstr "原始设备"
-
-#: e2p_find.c:3645
-msgid "fifo"
-msgstr ""
-
-#: e2p_find.c:3672
-msgid "and with:"
-msgstr "并且, 所有者:"
-
-#: e2p_find.c:3680
-msgid "any user id"
-msgstr "任何用户"
-
-#: e2p_find.c:3682
-msgid "specific user id"
-msgstr "指定的用户"
-
-#: e2p_find.c:3685
-msgid "current user's uid"
-msgstr "当前用户"
-
-#: e2p_find.c:3688
-msgid "this user id"
-msgstr "这个用户"
-
-#: e2p_find.c:3695
-msgid "unregistered user"
-msgstr "未注册的用户"
-
-#: e2p_find.c:3714
-msgid "any group id"
-msgstr "任何用户组"
-
-#: e2p_find.c:3716
-msgid "specific group id"
-msgstr "指定的用户组"
-
-#: e2p_find.c:3719
-msgid "current user's gid"
-msgstr "当前的用户组"
-
-#: e2p_find.c:3722
-msgid "this group id"
-msgstr "这个用户组"
-
-#: e2p_find.c:3729
-msgid "unregistered group"
-msgstr "未注册的用户组"
-
-#: e2p_find.c:3762
-msgid "content"
-msgstr "内容"
-
-#: e2p_find.c:3773
-msgid "Using grep, find files with content that:"
-msgstr "使用 grep 查找文件和内容:"
-
-#: e2p_find.c:3775
-msgid "and with content that:"
-msgstr "并且, 内容:"
-
-#: e2p_find.c:3828
-msgid "Using"
-msgstr "使用中"
-
-#: e2p_find.c:3837
-msgid "find files with content that is:"
-msgstr "要查找文件内容:"
-
-#: e2p_find.c:4123
-msgid "Day"
-msgstr "日"
-
-#: e2p_find.c:4130
-msgid "Month"
-msgstr "月"
-
-#: e2p_find.c:4139
-msgid "Year"
-msgstr "年"
-
-#: e2p_find.c:4149
-msgid "Hour"
-msgstr "时"
-
-#: e2p_find.c:4156
-msgid "Minute"
-msgstr "分"
-
-#: e2p_find.c:4224
-msgid "Get advice on search options on displayed tab"
-msgstr "在显示的 tab 中提供查找选项的建议"
-
-#: e2p_find.c:4230
-msgid "Clear all search parameters"
-msgstr "清空所有的查找参数"
-
-#: e2p_find.c:4235 e2p_rename.c:1946
-msgid "Stop the current search"
-msgstr "停止查找"
-
-#: e2p_find.c:4241
-msgid "Begin searching"
-msgstr "开始查找"
-
-#: e2p_find.c:4276
-msgid "detfind"
-msgstr ""
-
-#: e2p_find.c:4278
-msgid "Find and list items, using detailed criteria"
-msgstr "使用详细条件查找文件并列出结果"
-
-#: e2p_foreach.c:144
-msgid "repeat action"
-msgstr "重复动作"
-
-#: e2p_foreach.c:145
-msgid "Action to run for each selected item:"
-msgstr "对每个被选择的文件执行:"
-
-#: e2p_foreach.c:212
-msgid "foreach"
-msgstr ""
-
-#: e2p_foreach.c:213
-msgid "For _each.."
-msgstr "每一个(_E).."
-
-#: e2p_foreach.c:214
-msgid "Execute an entered command on each selected item separately"
-msgstr "对每一个被选择的文件单独执行输入的命令"
-
-#: e2p_glob.c:503
-msgid "Select items:"
-msgstr "选择文件:"
-
-#: e2p_glob.c:503
-msgid "selection filter"
-msgstr "选择过滤"
-
-#: e2p_glob.c:514
-msgid "Named like"
-msgstr "文件名类似"
-
-#: e2p_glob.c:541
-msgid "_Invert"
-msgstr "反向选择(_I)"
-
-#: e2p_glob.c:542
-msgid "Select items that DO NOT match the given mask"
-msgstr "选择 不 匹配条件的文件"
-
-#: e2p_glob.c:545
-msgid "Case _sensitive"
-msgstr "大小写敏感(_S)"
-
-#: e2p_glob.c:674
-msgid "glob"
-msgstr ""
-
-#: e2p_glob.c:675
-msgid "_Glob.."
-msgstr "选择(_G)"
-
-#: e2p_glob.c:676
-msgid "Select items matching a specified pattern"
-msgstr "选择匹配的文件"
-
-#: e2p_pack.c:234
-msgid "Filename:"
-msgstr "文件名:"
-
-#: e2p_pack.c:234
-msgid "archive creation"
-msgstr "建立压缩包"
-
-#: e2p_pack.c:280
-msgid "pack"
-msgstr ""
-
-#: e2p_pack.c:281
-msgid "_Pack.."
-msgstr "压缩(_P).."
-
-#: e2p_pack.c:282
-msgid "Build an archive containing the selected items"
-msgstr "建立压缩包, 包含所选择的文件"
-
-#: e2p_rename.c:801
-msgid "No current name pattern is specified"
-msgstr "未指定选择条件"
-
-#: e2p_rename.c:820
-msgid "No replacement name pattern is specified"
-msgstr "未指定更名的方法"
-
-#: e2p_rename.c:828
-msgid "Replacement name pattern cannot have wildcard(s)"
-msgstr "新的文件名中没有通配符"
-
-#: e2p_rename.c:976
+#: e2p_find.c:837
+#, fuzzy
+msgid "Cannot find the type of files"
+msgstr "没有找到最后的子进程"
+
+#: e2p_find.c:1090
+#, fuzzy, c-format
+msgid "Cannot find anything with '%s', that's not valid here"
+msgstr "没有匹配条件 (%s) 的文件"
+
+#: e2p_find.c:1255 e2p_find.c:1318 e2p_rename.c:744
 #, c-format
 msgid "Error in regular expression %s"
 msgstr "规则表达式有错误 %s"
 
-#: e2p_rename.c:1044
+#: e2p_find.c:1515
+msgid "There is no condition for the items to find"
+msgstr ""
+
+#: e2p_find.c:2855
+msgid "Find items:"
+msgstr "查找文件:"
+
+#: e2p_find.c:2859 e2p_rename.c:1520
+msgid "any_where"
+msgstr "任何位置"
+
+#: e2p_find.c:2861
+msgid "in _trash"
+msgstr "在回收站中(_T)"
+
+#: e2p_find.c:2865 e2p_rename.c:1524
+msgid "in _active directory"
+msgstr "在当前文件夹中(_A)"
+
+#: e2p_find.c:2873 e2p_rename.c:1526
+msgid "in _other directory"
+msgstr "在其它文件夹中(_O)"
+
+#: e2p_find.c:2882 e2p_rename.c:1537
+msgid "in _directory"
+msgstr "在文件夹中(_D)"
+
+#: e2p_find.c:2883 e2p_rename.c:1040
+msgid "Choose directory"
+msgstr "选择文件夹"
+
+#: e2p_find.c:2919
+msgid "_Recurse subdirectories"
+msgstr "包含子文件夹(_R)"
+
+#: e2p_find.c:2922
+msgid "Include _linked subdirectories"
+msgstr "包括链接的子文件夹(_L)"
+
+#: e2p_find.c:2923
+msgid "Careful about circular links"
+msgstr "注意避免循环链接"
+
+#: e2p_find.c:2971
+msgid "name"
+msgstr "文件名"
+
+#: e2p_find.c:2980
+msgid "and whose name:"
+msgstr "并且, 名字:"
+
+#: e2p_find.c:2985 e2p_find.c:3482
+msgid "is"
+msgstr "是"
+
+#: e2p_find.c:2987 e2p_find.c:3484
+msgid "is like"
+msgstr "类似"
+
+#: e2p_find.c:2989 e2p_find.c:3486
+msgid "matches this regex"
+msgstr "匹配 regex"
+
+#: e2p_find.c:2991 e2p_find.c:3488
+msgid "ignore case"
+msgstr "忽略大小写"
+
+#: e2p_find.c:3013
+msgid "size"
+msgstr "大小"
+
+#: e2p_find.c:3022
+msgid "and whose size is:"
+msgstr "并且, 大小:"
+
+#: e2p_find.c:3026
+msgid "less than:"
+msgstr "小于:"
+
+#: e2p_find.c:3028
+msgid "equal to:"
+msgstr "等于"
+
+#: e2p_find.c:3030
+msgid "more than"
+msgstr "大于"
+
+#: e2p_find.c:3060
+msgid "mime"
+msgstr "文件关联"
+
+#: e2p_find.c:3069
+msgid "and whose mimetype is like this:"
+msgstr "并且, mime 类型:"
+
+#: e2p_find.c:3094
+msgid "save"
+msgstr "保存"
+
+#: e2p_find.c:3100
+msgid "and which were most-recently saved:"
+msgstr "并且, 最近保存过的:"
+
+#: e2p_find.c:3103 e2p_find.c:3148 e2p_find.c:3195
+msgid "before:"
+msgstr "之前:"
+
+#: e2p_find.c:3104 e2p_find.c:3149 e2p_find.c:3196
+msgid "on/at:"
+msgstr "等于:"
+
+#: e2p_find.c:3106 e2p_find.c:3151 e2p_find.c:3198
+msgid "after:"
+msgstr "之后:"
+
+#: e2p_find.c:3115 e2p_find.c:3162 e2p_find.c:3209
+msgid "during the preceding:"
+msgstr "在操作过程中:"
+
+#: e2p_find.c:3139
+msgid "access"
+msgstr "访问"
+
+#: e2p_find.c:3145
+msgid "and which were most-recently opened or executed:"
+msgstr "并且, 最近打开过或者运行过"
+
+#: e2p_find.c:3186
+msgid "property"
+msgstr "属性"
+
+#: e2p_find.c:3192
+msgid "and which had any property (inode) change:"
+msgstr "并且, 有任何属性 (inode) 发生过变化的:"
+
+#: e2p_find.c:3232
+msgid "permission"
+msgstr "权限"
+
+#: e2p_find.c:3238
+msgid "and whose permissions:"
+msgstr "并且, 权限:"
+
+#: e2p_find.c:3242 e2p_find.c:3307
+msgid "are"
+msgstr "是"
+
+#: e2p_find.c:3244
+msgid "include"
+msgstr "包含"
+
+#: e2p_find.c:3246
+msgid "exclude"
+msgstr "不包含"
+
+#: e2p_find.c:3252
+msgid "owner read"
+msgstr "所有者可读"
+
+#: e2p_find.c:3254
+msgid "group read"
+msgstr "用户组可读"
+
+#: e2p_find.c:3256
+msgid "anyone read"
+msgstr "任何用户可读"
+
+#: e2p_find.c:3260
+msgid "owner write"
+msgstr "所有者可写"
+
+#: e2p_find.c:3262
+msgid "group write"
+msgstr "用户组可写"
+
+#: e2p_find.c:3264
+msgid "anyone write"
+msgstr "任何用户可写"
+
+#: e2p_find.c:3268
+msgid "owner execute"
+msgstr "所有者可执行"
+
+#: e2p_find.c:3270
+msgid "group execute"
+msgstr "用户组可执行"
+
+#: e2p_find.c:3272
+msgid "anyone execute"
+msgstr "任何用户可执行"
+
+#: e2p_find.c:3276
+msgid "setuid"
+msgstr ""
+
+#: e2p_find.c:3278
+msgid "setgid"
+msgstr ""
+
+#: e2p_find.c:3280
+msgid "sticky"
+msgstr "延伸"
+
+#: e2p_find.c:3298
+msgid "type"
+msgstr "类型"
+
+#: e2p_find.c:3304
+msgid "and which:"
+msgstr "并且, 类型:"
+
+#: e2p_find.c:3309
+msgid "are not"
+msgstr "不是"
+
+#: e2p_find.c:3316
+msgid "regular"
+msgstr "普通"
+
+#: e2p_find.c:3323 e2p_find.c:3339
+msgid "block device"
+msgstr "块设备"
+
+#: e2p_find.c:3342
+msgid "raw device"
+msgstr "原始设备"
+
+#: e2p_find.c:3346
+msgid "fifo"
+msgstr ""
+
+#: e2p_find.c:3373
+msgid "and with:"
+msgstr "并且, 所有者:"
+
+#: e2p_find.c:3381
+msgid "any user id"
+msgstr "任何用户"
+
+#: e2p_find.c:3383
+msgid "specific user id"
+msgstr "指定的用户"
+
+#: e2p_find.c:3386
+msgid "current user's uid"
+msgstr "当前用户"
+
+#: e2p_find.c:3389
+msgid "this user id"
+msgstr "这个用户"
+
+#: e2p_find.c:3396
+msgid "unregistered user"
+msgstr "未注册的用户"
+
+#: e2p_find.c:3415
+msgid "any group id"
+msgstr "任何用户组"
+
+#: e2p_find.c:3417
+msgid "specific group id"
+msgstr "指定的用户组"
+
+#: e2p_find.c:3420
+msgid "current user's gid"
+msgstr "当前的用户组"
+
+#: e2p_find.c:3423
+msgid "this group id"
+msgstr "这个用户组"
+
+#: e2p_find.c:3430
+msgid "unregistered group"
+msgstr "未注册的用户组"
+
+#: e2p_find.c:3463
+msgid "content"
+msgstr "内容"
+
+#: e2p_find.c:3474
+msgid "Using grep, find files with content that:"
+msgstr "使用 grep 查找文件和内容:"
+
+#: e2p_find.c:3476
+msgid "and with content that:"
+msgstr "并且, 内容:"
+
+#: e2p_find.c:3529
+msgid "Using"
+msgstr "使用中"
+
+#: e2p_find.c:3538
+msgid "find files with content that is:"
+msgstr "要查找文件内容:"
+
+#: e2p_find.c:3824
+msgid "Day"
+msgstr "日"
+
+#: e2p_find.c:3831
+msgid "Month"
+msgstr "月"
+
+#: e2p_find.c:3840
+msgid "Year"
+msgstr "年"
+
+#: e2p_find.c:3850
+msgid "Hour"
+msgstr "时"
+
+#: e2p_find.c:3857
+msgid "Minute"
+msgstr "分"
+
+#: e2p_find.c:3921
+msgid "Get advice on search options on displayed tab"
+msgstr "在显示的 tab 中提供查找选项的建议"
+
+#: e2p_find.c:3927
+msgid "Clear all search parameters"
+msgstr "清空所有的查找参数"
+
+#: e2p_find.c:3932 e2p_rename.c:1657
+msgid "Stop the current search"
+msgstr "停止查找"
+
+#: e2p_find.c:3938
+msgid "Begin searching"
+msgstr "开始查找"
+
+#: e2p_find.c:3972
+msgid "detfind"
+msgstr ""
+
+#: e2p_find.c:3974
+msgid "Find and list items, using detailed criteria"
+msgstr "使用详细条件查找文件并列出结果"
+
+#: e2p_foreach.c:109
+msgid "repeat action"
+msgstr "重复动作"
+
+#: e2p_foreach.c:110
+msgid "Action to run for each selected item:"
+msgstr "对每个被选择的文件执行:"
+
+#: e2p_foreach.c:157
+msgid "foreach"
+msgstr ""
+
+#: e2p_foreach.c:158
+msgid "For _each.."
+msgstr "每一个(_E).."
+
+#: e2p_foreach.c:159
+msgid "Execute an entered command on each selected item separately"
+msgstr "对每一个被选择的文件单独执行输入的命令"
+
+#: e2p_glob.c:501
+msgid "Select items:"
+msgstr "选择文件:"
+
+#: e2p_glob.c:501
+msgid "selection filter"
+msgstr "选择过滤"
+
+#: e2p_glob.c:512
+msgid "Named like"
+msgstr "文件名类似"
+
+#: e2p_glob.c:539
+msgid "_Invert"
+msgstr "反向选择(_I)"
+
+#: e2p_glob.c:540
+msgid "Select items that DO NOT match the given mask"
+msgstr "选择 不 匹配条件的文件"
+
+#: e2p_glob.c:543
+msgid "Case _sensitive"
+msgstr "大小写敏感(_S)"
+
+#: e2p_glob.c:666
+msgid "glob"
+msgstr ""
+
+#: e2p_glob.c:667
+msgid "_Glob.."
+msgstr "选择(_G)"
+
+#: e2p_glob.c:668
+msgid "Select items matching a specified pattern"
+msgstr "选择匹配的文件"
+
+#: e2p_pack.c:254
+msgid "Filename:"
+msgstr "文件名:"
+
+#: e2p_pack.c:254
+msgid "archive creation"
+msgstr "建立压缩包"
+
+#: e2p_pack.c:314
+msgid "pack"
+msgstr ""
+
+#: e2p_pack.c:315
+msgid "_Pack.."
+msgstr "压缩(_P).."
+
+#: e2p_pack.c:316
+msgid "Build an archive containing the selected items"
+msgstr "建立压缩包, 包含所选择的文件"
+
+#: e2p_rename.c:585
+msgid "No current name pattern is specified"
+msgstr "未指定选择条件"
+
+#: e2p_rename.c:597
+msgid "No replacement name pattern is specified"
+msgstr "未指定更名的方法"
+
+#: e2p_rename.c:601
+msgid "Replacement name pattern cannot have wildcard(s)"
+msgstr "新的文件名中没有通配符"
+
+#: e2p_rename.c:778
 #, c-format
 msgid "Cannot find anything which matches %s"
 msgstr "没有匹配条件 (%s) 的文件"
 
-#: e2p_rename.c:1136 e2p_rename.c:1955
+#: e2p_rename.c:795
+#, fuzzy
+msgid "Replacement name pattern refers to a group which doesn't exist"
+msgstr "新的文件名中没有通配符"
+
+#: e2p_rename.c:828 e2p_rename.c:1667
 msgid "_Rename"
 msgstr "更名(_R)"
 
-#: e2p_rename.c:1209
+#: e2p_rename.c:888
 #, c-format
 msgid ""
 "Rename\n"
@@ -7716,7 +7763,7 @@ msgstr ""
 "<b>%s</b> (已经存在)\n"
 "在 %s 中"
 
-#: e2p_rename.c:1210
+#: e2p_rename.c:889
 #, c-format
 msgid ""
 "Rename\n"
@@ -7730,68 +7777,68 @@ msgstr ""
 "<b>%s</b>\n"
 "在 %s 中"
 
-#: e2p_rename.c:1267
+#: e2p_rename.c:943
 #, c-format
 msgid "Renamed %s to %s in %s"
 msgstr "%s 已更名为 %s 在 %s 中"
 
-#: e2p_rename.c:1782
+#: e2p_rename.c:1506
 msgid "rename items"
 msgstr "更改文件名"
 
-#: e2p_rename.c:1792
+#: e2p_rename.c:1519
 msgid "Search for items:"
 msgstr "查找文件"
 
-#: e2p_rename.c:1866
+#: e2p_rename.c:1589
 msgid "R_ecurse subdirectories"
 msgstr "包含子文件夹(_E)"
 
-#: e2p_rename.c:1871
+#: e2p_rename.c:1594
 msgid "_Selected items"
 msgstr "选择文件(_S)"
 
-#: e2p_rename.c:1875
+#: e2p_rename.c:1598
 msgid "Match _exact/wildcard"
 msgstr "精确查找/通配符"
 
-#: e2p_rename.c:1877
+#: e2p_rename.c:1600
 msgid "Match regular e_xpression"
 msgstr "使用规则表达式"
 
-#: e2p_rename.c:1882
+#: e2p_rename.c:1605
 msgid "Current name is like this:"
 msgstr "当前的文件名类似:"
 
-#: e2p_rename.c:1916
+#: e2p_rename.c:1633
 msgid "New name is _upper case"
 msgstr "把文件名变为大写"
 
-#: e2p_rename.c:1918
+#: e2p_rename.c:1635
 msgid "New name is _lower case"
 msgstr "把文件名变为小写"
 
-#: e2p_rename.c:1920
+#: e2p_rename.c:1637
 msgid "_New name is like this:"
 msgstr "把文件名改成(_N):"
 
-#: e2p_rename.c:1938
+#: e2p_rename.c:1649
 msgid "Con_firm before each rename"
 msgstr "更名前确认(_F)"
 
-#: e2p_rename.c:1945
+#: e2p_rename.c:1656
 msgid "Get advice on rename options"
 msgstr "在更名选项中给出建议"
 
-#: e2p_rename.c:1956
+#: e2p_rename.c:1668
 msgid "Begin renaming"
 msgstr "开始更名操作"
 
-#: e2p_rename.c:1992
+#: e2p_rename.c:1712
 msgid "renext"
 msgstr ""
 
-#: e2p_rename.c:1994
+#: e2p_rename.c:1714
 msgid "Rename items, using wildcards or regular-expressions"
 msgstr "变更文件名, 使用通配符或者规则表达式"
 
@@ -7803,7 +7850,7 @@ msgstr ""
 msgid "selmatch"
 msgstr ""
 
-#: e2p_selmatch.c:255 e2p_upgrade.c:471
+#: e2p_selmatch.c:255 e2p_upgrade.c:474
 msgid "_Select same"
 msgstr "选择相同的(_S)"
 
@@ -7811,7 +7858,7 @@ msgstr "选择相同的(_S)"
 msgid "Select items whose whole name matches a selected item in the other pane"
 msgstr "在另一个面板中选择匹配的文件"
 
-#: e2p_selmatch.c:259 e2p_upgrade.c:469
+#: e2p_selmatch.c:259 e2p_upgrade.c:472
 msgid "Select _like"
 msgstr "选择文件类似:"
 
@@ -7838,20 +7885,20 @@ msgstr "分隔符"
 msgid "String comprising all chars considered to be a 'separator'"
 msgstr "比较字符串时, 视为分隔符"
 
-#: e2p_shred.c:789
+#: e2p_shred.c:142
 #, c-format
 msgid "Failed to remove %s"
 msgstr "无法删除 %s"
 
-#: e2p_shred.c:909
+#: e2p_shred.c:260
 msgid "shred"
 msgstr ""
 
-#: e2p_shred.c:910
+#: e2p_shred.c:261
 msgid "_Shred"
 msgstr "销毁(_S)"
 
-#: e2p_shred.c:911
+#: e2p_shred.c:262
 msgid "Thoroughly delete selected items"
 msgstr "彻底删除所选择的文件"
 
@@ -7879,119 +7926,114 @@ msgstr "再标记(_R)"
 msgid "Re-select any items logged in active pane"
 msgstr "把当前面板中再次选择的文件记入日志"
 
-#: e2p_thumbnail.c:1233
+#: e2p_thumbnail.c:976
 msgid "Rotate _+"
 msgstr "右旋(_+)"
 
-#: e2p_thumbnail.c:1234
+#: e2p_thumbnail.c:977
 msgid "Rotate selected images quarter-turn clockwise"
 msgstr "顺时针旋转图像90度"
 
-#: e2p_thumbnail.c:1236
+#: e2p_thumbnail.c:979
 msgid "Rotate _-"
 msgstr "左旋(_-)"
 
-#: e2p_thumbnail.c:1237
+#: e2p_thumbnail.c:980
 msgid "Rotate selected images quarter-turn anti-clockwise"
 msgstr "逆时针旋转图像90度"
 
-#: e2p_thumbnail.c:1239
+#: e2p_thumbnail.c:982
 msgid "_Flip"
 msgstr "翻转(_F)"
 
-#: e2p_thumbnail.c:1240
+#: e2p_thumbnail.c:983
 msgid "Flip selected images top-to-bottom"
 msgstr "从上到下翻转所选择的图像"
 
-#: e2p_thumbnail.c:1250
+#: e2p_thumbnail.c:993
 msgid "_Unselect all"
 msgstr "取消所有选择(_U)"
 
-#: e2p_thumbnail.c:1256
+#: e2p_thumbnail.c:999
 msgid "Replicate _selection"
 msgstr "同步选择(_S)"
 
-#: e2p_thumbnail.c:1259
+#: e2p_thumbnail.c:1002
 msgid ""
 "If activated, items selected in this window will also be selected in the "
 "associated filelist"
 msgstr "这个窗口被选择的文件也将在关联的文件列表中被选择"
 
-#: e2p_thumbnail.c:1262
+#: e2p_thumbnail.c:1005
 msgid "_Clamp size"
 msgstr "压缩大小(_C)"
 
-#: e2p_thumbnail.c:1265
+#: e2p_thumbnail.c:1008
 #, c-format
 msgid "If activated, thumbnails bigger than %d pixels will be scaled down"
 msgstr "当缩略图大于 %d 像素时, 将被缩小"
 
-#: e2p_thumbnail.c:1477
+#: e2p_thumbnail.c:1223
 msgid "Ascending"
 msgstr "升序"
 
-#: e2p_thumbnail.c:1480
+#: e2p_thumbnail.c:1226
 msgid "If activated, items are displayed in ascending order"
 msgstr "以升序显示"
 
-#: e2p_thumbnail.c:1679
+#: e2p_thumbnail.c:1418
 msgid "pane 1 images"
 msgstr "面板 1 的图像"
 
-#: e2p_thumbnail.c:1679
+#: e2p_thumbnail.c:1418
 msgid "pane 2 images"
 msgstr "面板 2 的图像"
 
-#: e2p_thumbnail.c:1850
+#: e2p_thumbnail.c:1587
 msgid "_Sort"
 msgstr "排序(_S)"
 
-#: e2p_thumbnail.c:1983
+#: e2p_thumbnail.c:1699
 #, fuzzy
 msgid "thumbnail"
 msgstr "缩略图(_T).."
 
-#: e2p_thumbnail.c:1986
+#: e2p_thumbnail.c:1702
 msgid "_Thumbnail.."
 msgstr "缩略图(_T).."
 
-#: e2p_thumbnail.c:1987
+#: e2p_thumbnail.c:1703
 msgid "Display thumbnails of image files in the active pane"
 msgstr "在激活的面板中显示图像文件缩略图"
 
-#: e2p_thumbnail.c:1995
+#: e2p_thumbnail.c:1711
 msgid "limit thumbnail size"
 msgstr "限制缩略图的大小"
 
-#: e2p_thumbnail.c:1996
+#: e2p_thumbnail.c:1712
 msgid ""
 "If enabled, images larger than the size specified below will be scaled down"
 msgstr "当缩略图大于以下值时, 将被缩小"
 
-#: e2p_thumbnail.c:2006
+#: e2p_thumbnail.c:1722
 msgid "largest thumbnail size"
 msgstr "最大缩略图像素值"
 
-#: e2p_thumbnail.c:2007
+#: e2p_thumbnail.c:1723
 msgid "Pixel-size threshold for images scaling"
 msgstr "图像缩放的像素限制"
 
-#: e2p_timeset.c:216
+#: e2p_timeset.c:131 e2p_timeset.c:192
 #, c-format
 msgid "Cannot change times of %s"
 msgstr "无法改变 %s 的时间戳"
 
-#: e2p_timeset.c:387
+#: e2p_timeset.c:361
 #, c-format
 msgid "Cannot get current times of %s"
 msgstr "无法获取 %s 的时间戳"
 
-#: e2p_timeset.c:458
-#, c-format
-msgid "Cannot interpret date-time %s"
-msgstr "%s 日期或者时间不正确"
-
-#: e2p_timeset.c:613
+#: e2p_timeset.c:573
 msgid ""
 "Changing 'ctime' requires temporary changes to the system clock. That is "
 "normally unwise, as typically, other things rely on system time."
@@ -7999,72 +8041,72 @@ msgstr ""
 "改变 'ctime' 需要临时改变系统时钟. 通常情况下, 这是不明智的. 一般地说, 有其它"
 "的程序对系统时间有依赖性."
 
-#: e2p_timeset.c:786
+#: e2p_timeset.c:745
 msgid "times"
 msgstr ""
 
-#: e2p_timeset.c:823
+#: e2p_timeset.c:781
 msgid "Current values"
 msgstr "当前值"
 
-#: e2p_timeset.c:824
+#: e2p_timeset.c:782
 msgid "New date"
 msgstr "新日期"
 
-#: e2p_timeset.c:825
+#: e2p_timeset.c:783
 msgid "New time"
 msgstr "新时间"
 
-#: e2p_timeset.c:828
+#: e2p_timeset.c:786
 msgid "Content Modified"
 msgstr "内容已修改"
 
-#: e2p_timeset.c:829
+#: e2p_timeset.c:787
 msgid "Inode Changed"
 msgstr "Inode 已改变"
 
-#: e2p_timeset.c:1025
+#: e2p_timeset.c:977
 #, c-format
 msgid "You do not have authority to change time(s) for %s"
 msgstr "无足够的授权修改 %s 的时间戳"
 
-#: e2p_timeset.c:1127
+#: e2p_timeset.c:1079
 msgid "timeset"
 msgstr "时间设置"
 
-#: e2p_timeset.c:1128
+#: e2p_timeset.c:1080
 msgid "Change _times.."
 msgstr "改变时间(_T).."
 
-#: e2p_timeset.c:1129
+#: e2p_timeset.c:1081
 msgid "Change any of the time properties of selected items"
 msgstr "改变所选文件的时间戳"
 
-#: e2p_unpack.c:765
+#: e2p_unpack.c:694
 msgid "What do you want to do with the unpacked items ?"
 msgstr "对无法压缩压缩的文件如何操作 ?"
 
-#: e2p_unpack.c:773
+#: e2p_unpack.c:701
 msgid "Re_pack"
 msgstr "再压缩(_P)"
 
-#: e2p_unpack.c:776
+#: e2p_unpack.c:704
 msgid "_Retain"
 msgstr "保留(_R)"
 
-#: e2p_unpack.c:859
+#: e2p_unpack.c:785
 msgid "Selected item is not a supported archive"
 msgstr "不支持所选文件的压缩方式"
 
-#: e2p_unpack.c:876
+#: e2p_unpack.c:802
 msgid "Recursive unpack is not supported"
 msgstr "不支持解压缩子文件夹"
 
-#: e2p_unpack.c:979
+#: e2p_unpack.c:902
 msgid "unpack_with_plugin"
 msgstr "用插件解压缩"
 
-#: e2p_unpack.c:986
+#: e2p_unpack.c:909
 msgid "Unpack archive file into a temporary directory"
 msgstr "解压缩到临时文件夹"
 
@@ -8099,15 +8141,15 @@ msgstr ""
 "如果选择 取消 或者 稍后, 可以使用配置对话框手工更改设置, 或者将所有的设置改为"
 "当前缺省值."
 
-#: e2p_upgrade.c:130
+#: e2p_upgrade.c:129
 msgid "update information"
 msgstr "更新信息"
 
-#: e2p_upgrade.c:468
+#: e2p_upgrade.c:471
 msgid "_Partial"
 msgstr "部分(_P)"
 
-#: e2p_upgrade.c:470
+#: e2p_upgrade.c:473
 msgid "_Whole"
 msgstr "全部(_W)"
 
@@ -8119,6 +8161,16 @@ msgstr "用文本查看器 %s 打开第一个所选的文件"
 #: e2p_view.c:83
 msgid "view_with_plugin"
 msgstr "用插件查看"
+
+#~ msgid "Cannot unload plugin"
+#~ msgstr "不能卸载插件"
+
+#, fuzzy
+#~ msgid "Cannot determine the decrypted file name"
+#~ msgstr "添加到加密的文件名(_A)"
+
+#~ msgid "after"
+#~ msgstr "以后"
 
 #, c-format
 #~ msgid "Cannot put anything in %s"
