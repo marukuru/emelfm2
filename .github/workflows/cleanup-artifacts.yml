@@ -1,0 +1,65 @@
+name: Clean up workflow artifacts
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      best_effort:
+        type: boolean
+        default: true
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Remove temporary artifacts from completed runs
+        # Report API failures on manual runs without blocking builds.
+        continue-on-error: ${{ inputs.best_effort || false }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const actions = github.rest.actions;
+            const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+            const releaseName = /^(release-notes|appimage|deb-(\d{2}\.\d{2}|latest))$/;
+            const validationName = /^validation-only-gtk[23]-vte-command[01](-modern[01])?$/;
+
+            // Finish paging before deleting anything, so page boundaries don't shift.
+            const artifacts = await github.paginate(actions.listArtifactsForRepo,
+              { ...context.repo, per_page: 100 });
+            const candidates = artifacts.filter(a => !a.expired &&
+              (releaseName.test(a.name) || validationName.test(a.name)));
+            const byRun = Map.groupBy(candidates, a => a.workflow_run?.id);
+
+            // A run or artifact can disappear while cleanup is running.
+            function ignoreMissing(error) {
+              if (error.status !== 404) throw error;
+            }
+
+            let deleted = 0;
+            for (const [run_id, files] of byRun) {
+              if (!run_id || run_id === context.runId) continue;
+              const response = await actions.getWorkflowRun({ ...context.repo, run_id })
+                .catch(ignoreMissing);
+              const run = response?.data;
+              if (run?.status !== 'completed') continue;
+
+              for (const file of files) {
+                const old = Date.parse(file.created_at) <= cutoff;
+                // Published packages live on GitHub Releases. Allow a day for
+                // retrying failed jobs and downloading optional VTE binaries.
+                const releaseCopy = run.path === '.github/workflows/release.yml'
+                  && releaseName.test(file.name) && (run.conclusion === 'success' || old);
+                const oldValidation = run.path === '.github/workflows/validate.yml'
+                  && validationName.test(file.name) && old;
+                if (!releaseCopy && !oldValidation) continue;
+
+                const result = await actions.deleteArtifact({ ...context.repo, artifact_id: file.id })
+                  .catch(ignoreMissing);
+                if (!result) continue;
+                core.info(`Deleted ${file.name} from run ${run_id}`);
+                deleted++;
+              }
+            }
+            core.info(`Deleted ${deleted} workflow artifacts.`);

@@ -9,6 +9,11 @@ on:
         type: boolean
         default: false
 jobs:
+  cleanup:
+    if: github.event_name == 'workflow_dispatch' && inputs.include_vte
+    permissions:
+      actions: write
+    uses: ./.github/workflows/cleanup-artifacts.yml
   configurations:
     runs-on: ubuntu-22.04
     outputs:
@@ -27,7 +32,9 @@ jobs:
               f.write('value=' + json.dumps(matrix) + '\n')
           PY
   build:
-    needs: configurations
+    needs: [configurations, cleanup]
+    # Normal pushes and pull requests skip cleanup and still need validation.
+    if: ${{ !cancelled() && needs.configurations.result == 'success' }}
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -57,3 +64,4 @@ jobs:
         with:
           name: validation-only-gtk${{ matrix.gtk }}-vte-command${{ matrix.command }}-modern${{ matrix.modern }}
           path: emelfm2
+          retention-days: 1

@@ -52,3 +52,13 @@ See [appearance settings and validation](docs/MODERN_UI).
 - Tabs and single-instance mode.
 - Updated compiler compatibility, Debian packaging, and automated DEB/AppImage releases.
 - Regression tests for command parsing, wildcard expansion, tray behavior, and terminals.
+
+#### GitHub Actions artifact storage
+Release builds and manual VTE validation runs clean up temporary artifacts before
+uploading new ones. Cleanup removes copies from successful releases and keeps
+failed builds and validation binaries for one day. Published DEBs and AppImages
+remain available on GitHub Releases.
+
+If uploads hit the quota, run **Actions → Clean up workflow artifacts → Run workflow**.
+[GitHub can take 6–12 hours to update usage](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+If a release's artifacts have expired, use **Re-run all jobs** to rebuild them.

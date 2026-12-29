@@ -7,7 +7,13 @@ on:
       - main
 
 jobs:
+  cleanup:
+    permissions:
+      actions: write
+    uses: ./.github/workflows/cleanup-artifacts.yml
+
   release-info:
+    needs: cleanup
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.info.outputs.version }}
@@ -37,6 +43,7 @@ jobs:
         with:
           name: release-notes
           path: release_notes.md
+          retention-days: 1
 
   build-deb:
     needs: release-info
@@ -92,6 +99,7 @@ jobs:
         with:
           name: deb-${{ matrix.ubuntu_version }}
           path: ${{ github.workspace }}/dist/*.deb
+          retention-days: 1
 
   build-appimage:
     needs: release-info
@@ -136,6 +144,7 @@ jobs:
         with:
           name: appimage
           path: dist/*.AppImage
+          retention-days: 1
 
   publish-release:
     needs: [release-info, build-deb, build-appimage]
