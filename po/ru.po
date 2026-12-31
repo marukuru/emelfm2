@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: emelfm2-0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 10:24+0100\n"
+"POT-Creation-Date: 2026-12-31 12:09+0100\n"
 "PO-Revision-Date: 2014-01-26 18:52+0300\n"
 "Last-Translator: Kyrill Detinov <lazy.kent@opensuse.org>\n"
 "Language-Team: Russian <ru@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
 "X-Generator: Poedit 1.5.4\n"
 
-#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3538
+#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3464
 msgid "help"
 msgstr "справка"
 
@@ -96,7 +96,7 @@ msgstr "Просмотреть файл"
 msgid "_View"
 msgstr "_Просмотр"
 
-#: e2_action.c:921 e2_command.c:2734
+#: e2_action.c:921 e2_command.c:2660
 #, c-format
 msgid "Cannot run '%s'"
 msgstr "Невозможно запустить '%s'"
@@ -1392,113 +1392,113 @@ msgstr ""
 "Параметры запуска программы должны начинаться с \"-\" или \"--\" или быть "
 "существующим в файловой системе путём\n"
 
-#: e2_command.c:777 e2_command.c:1367 e2_command.c:1804
+#: e2_command.c:703 e2_command.c:1293 e2_command.c:1730
 msgid "returned"
 msgstr "вернул"
 
-#: e2_command.c:938
+#: e2_command.c:864
 #, c-format
 msgid "Command '%s' - %s"
 msgstr "Команда '%s' - %s"
 
-#: e2_command.c:1262
+#: e2_command.c:1188
 #, c-format
 msgid "Error while launching '%s'"
 msgstr "Ошибка при запуске '%s'"
 
-#: e2_command.c:1288
+#: e2_command.c:1214
 msgid "Cannot find last child process"
 msgstr "Невозможно найти последний дочерний процесс"
 
-#: e2_command.c:1296
+#: e2_command.c:1222
 #, c-format
 msgid "Cannot find child process with pid %ld"
 msgstr "Невозможно найти дочерний процесс с pid %ld"
 
-#: e2_command.c:1299
+#: e2_command.c:1225
 #, c-format
 msgid "Cannot communicate to process %ld"
 msgstr "Невозможно общение с процессом %ld"
 
-#: e2_command.c:1314
+#: e2_command.c:1240
 msgid "Failed writing to child"
 msgstr "Ошибка при записи в дочерний процесс"
 
-#: e2_command.c:1812
+#: e2_command.c:1738
 #, c-format
 msgid "Strange error: could not run '%s'"
 msgstr "Странная ошибка: невозможно запустить '%s'"
 
-#: e2_command.c:1872
+#: e2_command.c:1798
 #, c-format
 msgid "The process with pid %ld is not our child"
 msgstr "Процесс с pid %ld не является нашим потомком"
 
-#: e2_command.c:1879 e2_command.c:1898
+#: e2_command.c:1805 e2_command.c:1824
 #, c-format
 msgid "Failed writing to child: %s"
 msgstr "Ошибка при общении с потомком: %s"
 
-#: e2_command.c:2128
+#: e2_command.c:2054
 msgid "nothing is waiting"
 msgstr "ничто не ожидает"
 
-#: e2_command.c:2132 e2_task.c:4430
+#: e2_command.c:2058 e2_task.c:4430
 msgid "task"
 msgstr "задача"
 
-#: e2_command.c:2152 e2_command.c:2257 e2_command.c:2325 e2_menu.c:1074
+#: e2_command.c:2078 e2_command.c:2183 e2_command.c:2251 e2_menu.c:1074
 msgid "<selected items>"
 msgstr "<выделенные элементы>"
 
-#: e2_command.c:2226
+#: e2_command.c:2152
 msgid "nothing is running"
 msgstr "ничто не запущено"
 
-#: e2_command.c:2230
+#: e2_command.c:2156
 msgid " (pid)   task    directory"
 msgstr " (pid)   задача    каталог"
 
-#: e2_command.c:2299
+#: e2_command.c:2225
 msgid "task @ directory || result"
 msgstr "задача @ каталог || результат"
 
-#: e2_command.c:2331 e2_command.c:2343
+#: e2_command.c:2257 e2_command.c:2269
 msgid "OK"
 msgstr "OK"
 
-#: e2_command.c:2331 e2_command.c:2346
+#: e2_command.c:2257 e2_command.c:2272
 msgid "error"
 msgstr "ошибка"
 
-#: e2_command.c:2564 e2_command.c:3260
+#: e2_command.c:2490 e2_command.c:3186
 #, c-format
 msgid "Failed parsing command '%s' - %s"
 msgstr "Ошибка при разборе команды '%s' - %s"
 
-#: e2_command.c:2895 e2p_du.c:318
+#: e2_command.c:2821 e2p_du.c:318
 msgid "Failed to expand macros"
 msgstr "Ошибка при обработке макроса"
 
-#: e2_command.c:2961
+#: e2_command.c:2887
 msgid "Invalid quoting in variable value"
 msgstr ""
 
-#: e2_command.c:3149
+#: e2_command.c:3075
 #, fuzzy
 msgid "cd requires one directory"
 msgstr "следовать за активным каталогом"
 
-#: e2_command.c:3363
+#: e2_command.c:3289
 #, c-format
 msgid "Cannot send \"%s\" to a child process"
 msgstr "Невозможно послать \"%s\" дочернему процессу"
 
-#: e2_command.c:3603
+#: e2_command.c:3529
 msgid "x terminal emulator:"
 msgstr "эмулятор X-терминала:"
 
-#: e2_command.c:3604
+#: e2_command.c:3530
 msgid ""
 "This is the external command/application that will be be run when emelFM2 is "
 "asked to open a terminal"
@@ -1506,11 +1506,11 @@ msgstr ""
 "Внешняя программа, которая будет запускаться, когда emelFM2 потребуется "
 "терминал"
 
-#: e2_command.c:3607
+#: e2_command.c:3533
 msgid "use external file-viewer"
 msgstr "использовать внешний просмотрщик файлов"
 
-#: e2_command.c:3608
+#: e2_command.c:3534
 msgid ""
 "If activated, the command entered below will be run to view file content, "
 "instead of launching the internal viewer"
@@ -1518,11 +1518,11 @@ msgstr ""
 "Если включено, то для просмотра файлов будет использоваться команда, "
 "введённая ниже, вместо встроенного просмотрщика"
 
-#: e2_command.c:3611
+#: e2_command.c:3537
 msgid "viewer command:"
 msgstr "внешний просмотрщик:"
 
-#: e2_command.c:3612
+#: e2_command.c:3538
 msgid ""
 "This is a command to run an external application for viewing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1531,11 +1531,11 @@ msgstr ""
 "Первый выбранный элемент будет использован в качестве первого аргумента "
 "просмотрщика"
 
-#: e2_command.c:3616
+#: e2_command.c:3542
 msgid "use external file-editor"
 msgstr "использовать внешний редактор файлов"
 
-#: e2_command.c:3617
+#: e2_command.c:3543
 msgid ""
 "If activated, the command entered below will be run to edit file content, "
 "instead of launching the internal editor"
@@ -1543,11 +1543,11 @@ msgstr ""
 "Если включено, то для редактирования файлов будет использоваться команда, "
 "введённая ниже, вместо встроенного редактора"
 
-#: e2_command.c:3620
+#: e2_command.c:3546
 msgid "editor command:"
 msgstr "внешний редактор:"
 
-#: e2_command.c:3621
+#: e2_command.c:3547
 msgid ""
 "This is a command to run an external application for editing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1556,11 +1556,11 @@ msgstr ""
 "Первый выбранный элемент будет использован в качестве первого аргумента "
 "редактора"
 
-#: e2_command.c:3625
+#: e2_command.c:3551
 msgid "use external encoding converter"
 msgstr "использовать внешний преобразователь кодировок"
 
-#: e2_command.c:3626
+#: e2_command.c:3552
 msgid ""
 "If activated, the command entered below will be run, instead of using the "
 "internal conversion functions, to convert file character encoding when needed"
@@ -1568,44 +1568,44 @@ msgstr ""
 "Если включено, то для преобразования кодировок будет использована команда, "
 "введённая ниже, вместо внутренних функций"
 
-#: e2_command.c:3629
+#: e2_command.c:3555
 msgid "File encoding:"
 msgstr "Кодировка файла:"
 
-#: e2_command.c:3630
+#: e2_command.c:3556
 msgid "converter command:"
 msgstr "внешний конвертер:"
 
-#: e2_command.c:3631
+#: e2_command.c:3557
 msgid ""
 "A command which runs an external application to convert text encoding to "
 "UTF-8"
 msgstr ""
 "Команда, запускающая программу для преобразования кодировки текстов в UTF-8"
 
-#: e2_command.c:3635
+#: e2_command.c:3561
 msgid "use aliases"
 msgstr "использовать псевдонимы"
 
-#: e2_command.c:3636
+#: e2_command.c:3562
 msgid "This is a general switch to turn on/off alias handling for commands"
 msgstr "Переключатель для включения/выключения обработки псевдонимов команд"
 
-#: e2_command.c:3639
+#: e2_command.c:3565
 msgid "interpret 'relative' paths"
 msgstr "обрабатывать 'относительные' пути"
 
-#: e2_command.c:3640
+#: e2_command.c:3566
 msgid ""
 "This enables correct interpretation of paths containing '..' etc. These "
 "might be typed in, or attached to a button, say"
 msgstr "Включает правильную интерпретацию путей, содержащих '..' и т. п."
 
-#: e2_command.c:3644
+#: e2_command.c:3570
 msgid "watch priority"
 msgstr "приоритет наблюдения"
 
-#: e2_command.c:3645
+#: e2_command.c:3571
 msgid ""
 "The watch priority of commands influences how fast program\n"
 "output is read from i/o channels. A too-high priority might\n"
@@ -1619,11 +1619,11 @@ msgstr ""
 "(замечание: отрицательные значения означают более высокий приоритет, а "
 "положительные — более низкий)"
 
-#: e2_command.c:3654
+#: e2_command.c:3580
 msgid "stop after timeout"
 msgstr "остановка операций по времени"
 
-#: e2_command.c:3655
+#: e2_command.c:3581
 msgid ""
 "If activated, each file operation will be terminated if not finished within "
 "the time-interval set below"
@@ -1631,21 +1631,21 @@ msgstr ""
 "Если включено, то любая файловая операция будет останавливаться, если не "
 "успеет завершиться в интервал времени, введённый ниже"
 
-#: e2_command.c:3658
+#: e2_command.c:3584
 msgid "timeout interval"
 msgstr "временной интервал"
 
-#: e2_command.c:3659
+#: e2_command.c:3585
 msgid "The interval (seconds) allowed to complete any file operation"
 msgstr ""
 "Временной интервал (в секундах), отведённый на завершение любой файловой "
 "операции"
 
-#: e2_command.c:3662
+#: e2_command.c:3588
 msgid "confirm any delete"
 msgstr "подтверждать удаление"
 
-#: e2_command.c:3663
+#: e2_command.c:3589
 msgid ""
 "If activated, you will be asked for confirmation before actually deleting "
 "anything"
@@ -1653,11 +1653,11 @@ msgstr ""
 "Если включено, то у вас будет запрашиваться подтверждение, прежде чем "
 "удалить что-либо"
 
-#: e2_command.c:3665
+#: e2_command.c:3591
 msgid "confirm any overwrite"
 msgstr "подтверждать перезапись"
 
-#: e2_command.c:3666
+#: e2_command.c:3592
 msgid ""
 "If activated, you will be asked for confirmation before actually overwriting "
 "anything"
@@ -1665,11 +1665,11 @@ msgstr ""
 "Если включено, то у вас будет запрашиваться подтверждение, прежде чем "
 "перезаписать что-либо"
 
-#: e2_command.c:3668
+#: e2_command.c:3594
 msgid "relative symlinks"
 msgstr "относительные символьные ссылки"
 
-#: e2_command.c:3669
+#: e2_command.c:3595
 msgid ""
 "This gives each created symlink a relative path to its source, like '../../"
 "<otherbranch>/<file>', instead of a full path referenced to /"

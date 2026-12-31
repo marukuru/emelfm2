@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: emelFM2-0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 10:24+0100\n"
+"POT-Creation-Date: 2026-12-31 12:09+0100\n"
 "PO-Revision-Date: 2014-01-25 16:17+0100\n"
 "Last-Translator: Grégory SCHMITT <gy.schmitt@gmail.com>\n"
 "Language-Team: français <fr@li.org>\n"
@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3538
+#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3464
 msgid "help"
 msgstr "aide"
 
@@ -93,7 +93,7 @@ msgstr "Lire le fichier"
 msgid "_View"
 msgstr "_Voir"
 
-#: e2_action.c:921 e2_command.c:2734
+#: e2_action.c:921 e2_command.c:2660
 #, c-format
 msgid "Cannot run '%s'"
 msgstr "Échec du lancement de %s"
@@ -1400,113 +1400,113 @@ msgstr ""
 "Les options de démarrage doivent commencer par \"-\" ou \"--\", ou être un "
 "chemin\n"
 
-#: e2_command.c:777 e2_command.c:1367 e2_command.c:1804
+#: e2_command.c:703 e2_command.c:1293 e2_command.c:1730
 msgid "returned"
 msgstr "a renvoyé"
 
-#: e2_command.c:938
+#: e2_command.c:864
 #, c-format
 msgid "Command '%s' - %s"
 msgstr "Commande '%s' - %s"
 
-#: e2_command.c:1262
+#: e2_command.c:1188
 #, c-format
 msgid "Error while launching '%s'"
 msgstr "Erreur au lancement de '%s'"
 
-#: e2_command.c:1288
+#: e2_command.c:1214
 msgid "Cannot find last child process"
 msgstr "Impossible de trouver le dernier processus fils"
 
-#: e2_command.c:1296
+#: e2_command.c:1222
 #, c-format
 msgid "Cannot find child process with pid %ld"
 msgstr "Impossible de trouver le processus fils avec le pid %ld"
 
-#: e2_command.c:1299
+#: e2_command.c:1225
 #, c-format
 msgid "Cannot communicate to process %ld"
 msgstr "Impossible de communiquer avec le processus %ld"
 
-#: e2_command.c:1314
+#: e2_command.c:1240
 msgid "Failed writing to child"
 msgstr "Erreur d'écriture vers le processus fils"
 
-#: e2_command.c:1812
+#: e2_command.c:1738
 #, c-format
 msgid "Strange error: could not run '%s'"
 msgstr "Erreur étrange : impossible de lancer '%s'"
 
-#: e2_command.c:1872
+#: e2_command.c:1798
 #, c-format
 msgid "The process with pid %ld is not our child"
 msgstr "Le processus avec le pid %ld n'est pas un processus fils"
 
-#: e2_command.c:1879 e2_command.c:1898
+#: e2_command.c:1805 e2_command.c:1824
 #, c-format
 msgid "Failed writing to child: %s"
 msgstr "Erreur d'écriture vers le processus fils : %s"
 
-#: e2_command.c:2128
+#: e2_command.c:2054
 msgid "nothing is waiting"
 msgstr "pas de liste d'attente"
 
-#: e2_command.c:2132 e2_task.c:4430
+#: e2_command.c:2058 e2_task.c:4430
 msgid "task"
 msgstr "tâche"
 
-#: e2_command.c:2152 e2_command.c:2257 e2_command.c:2325 e2_menu.c:1074
+#: e2_command.c:2078 e2_command.c:2183 e2_command.c:2251 e2_menu.c:1074
 msgid "<selected items>"
 msgstr "<éléments sélectionnés>"
 
-#: e2_command.c:2226
+#: e2_command.c:2152
 msgid "nothing is running"
 msgstr "aucun traitement en cours"
 
-#: e2_command.c:2230
+#: e2_command.c:2156
 msgid " (pid)   task    directory"
 msgstr " (pid)   tâche   dossier"
 
-#: e2_command.c:2299
+#: e2_command.c:2225
 msgid "task @ directory || result"
 msgstr "tâche @ dossier || résultat"
 
-#: e2_command.c:2331 e2_command.c:2343
+#: e2_command.c:2257 e2_command.c:2269
 msgid "OK"
 msgstr "OK"
 
-#: e2_command.c:2331 e2_command.c:2346
+#: e2_command.c:2257 e2_command.c:2272
 msgid "error"
 msgstr "erreur"
 
-#: e2_command.c:2564 e2_command.c:3260
+#: e2_command.c:2490 e2_command.c:3186
 #, c-format
 msgid "Failed parsing command '%s' - %s"
 msgstr "Erreur de syntaxe dans la commande '%s' - %s"
 
-#: e2_command.c:2895 e2p_du.c:318
+#: e2_command.c:2821 e2p_du.c:318
 msgid "Failed to expand macros"
 msgstr "Impossible de développer les macros"
 
-#: e2_command.c:2961
+#: e2_command.c:2887
 msgid "Invalid quoting in variable value"
 msgstr ""
 
-#: e2_command.c:3149
+#: e2_command.c:3075
 #, fuzzy
 msgid "cd requires one directory"
 msgstr "suivre les changements de dossier du panneau actif"
 
-#: e2_command.c:3363
+#: e2_command.c:3289
 #, c-format
 msgid "Cannot send \"%s\" to a child process"
 msgstr "Impossible d'envoyer \"%s\" à un processus fils"
 
-#: e2_command.c:3603
+#: e2_command.c:3529
 msgid "x terminal emulator:"
 msgstr "émulateur de terminal X :"
 
-#: e2_command.c:3604
+#: e2_command.c:3530
 msgid ""
 "This is the external command/application that will be be run when emelFM2 is "
 "asked to open a terminal"
@@ -1514,11 +1514,11 @@ msgstr ""
 "C'est la commande externe qui sera exécutée quand il est demandé à emelFM2 "
 "d'ouvrir un terminal."
 
-#: e2_command.c:3607
+#: e2_command.c:3533
 msgid "use external file-viewer"
 msgstr "utiliser un afficheur de fichier externe"
 
-#: e2_command.c:3608
+#: e2_command.c:3534
 msgid ""
 "If activated, the command entered below will be run to view file content, "
 "instead of launching the internal viewer"
@@ -1526,11 +1526,11 @@ msgstr ""
 "Si activé, la commande ci-dessous sera utilisée pour afficher le contenu du "
 "fichier, au lieu de lancer l'afficheur interne."
 
-#: e2_command.c:3611
+#: e2_command.c:3537
 msgid "viewer command:"
 msgstr "commande de l'afficheur :"
 
-#: e2_command.c:3612
+#: e2_command.c:3538
 msgid ""
 "This is a command to run an external application for viewing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1540,11 +1540,11 @@ msgstr ""
 "Le premier fichier sélectionné sera fourni au programme comme premier "
 "argument"
 
-#: e2_command.c:3616
+#: e2_command.c:3542
 msgid "use external file-editor"
 msgstr "utiliser un éditeur de fichier externe"
 
-#: e2_command.c:3617
+#: e2_command.c:3543
 msgid ""
 "If activated, the command entered below will be run to edit file content, "
 "instead of launching the internal editor"
@@ -1552,11 +1552,11 @@ msgstr ""
 "Si activé, la commande ci-dessous sera utilisée pour modifier le contenu du "
 "fichier, au lieu de lancer l'éditeur interne."
 
-#: e2_command.c:3620
+#: e2_command.c:3546
 msgid "editor command:"
 msgstr "commande de l'éditeur :"
 
-#: e2_command.c:3621
+#: e2_command.c:3547
 msgid ""
 "This is a command to run an external application for editing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1564,11 +1564,11 @@ msgstr ""
 "Commande à lancer pour modifier les fichiers dans un programme externe.\n"
 "Le premier fichier sélectionné sera fourni au programme comme premierargument"
 
-#: e2_command.c:3625
+#: e2_command.c:3551
 msgid "use external encoding converter"
 msgstr "utiliser un convertisseur d'encodage externe"
 
-#: e2_command.c:3626
+#: e2_command.c:3552
 msgid ""
 "If activated, the command entered below will be run, instead of using the "
 "internal conversion functions, to convert file character encoding when needed"
@@ -1576,35 +1576,35 @@ msgstr ""
 "Si activé, la commande ci-dessous, et non les fonctions de conversion "
 "internes, sera utilisée pour convertir l'encodage du fichier si nécessaire."
 
-#: e2_command.c:3629
+#: e2_command.c:3555
 msgid "File encoding:"
 msgstr "Encodage de fichier :"
 
-#: e2_command.c:3630
+#: e2_command.c:3556
 msgid "converter command:"
 msgstr "commande du convertisseur :"
 
-#: e2_command.c:3631
+#: e2_command.c:3557
 msgid ""
 "A command which runs an external application to convert text encoding to "
 "UTF-8"
 msgstr "Commande à lancer pour convertir un encodage de texte en UTF-8"
 
-#: e2_command.c:3635
+#: e2_command.c:3561
 msgid "use aliases"
 msgstr "utiliser des alias"
 
-#: e2_command.c:3636
+#: e2_command.c:3562
 msgid "This is a general switch to turn on/off alias handling for commands"
 msgstr ""
 "Ceci est unterrupteur général pour (dés)activer la prise en compte des alias "
 "dans les commandes"
 
-#: e2_command.c:3639
+#: e2_command.c:3565
 msgid "interpret 'relative' paths"
 msgstr "interpréter les chemins \"relatifs\""
 
-#: e2_command.c:3640
+#: e2_command.c:3566
 msgid ""
 "This enables correct interpretation of paths containing '..' etc. These "
 "might be typed in, or attached to a button, say"
@@ -1612,11 +1612,11 @@ msgstr ""
 "Ceci active l'interprétation correcte des chemins contenant '..' etc. Ils "
 "pourront être saisis ou rattachés à un bouton, par exemple."
 
-#: e2_command.c:3644
+#: e2_command.c:3570
 msgid "watch priority"
 msgstr "surveillance des priorités"
 
-#: e2_command.c:3645
+#: e2_command.c:3571
 msgid ""
 "The watch priority of commands influences how fast program\n"
 "output is read from i/o channels. A too-high priority might\n"
@@ -1632,11 +1632,11 @@ msgstr ""
 "(note: les valeurs négatives représentent les priorités fortes et les "
 "positives les priorités faibles)"
 
-#: e2_command.c:3654
+#: e2_command.c:3580
 msgid "stop after timeout"
 msgstr "arrêter après expiration d'un délai"
 
-#: e2_command.c:3655
+#: e2_command.c:3581
 msgid ""
 "If activated, each file operation will be terminated if not finished within "
 "the time-interval set below"
@@ -1644,21 +1644,21 @@ msgstr ""
 "Si activé, chaque opération sur fichier sera interrompue si elle ne termine "
 "pas dans le temps spécifié ci-dessous"
 
-#: e2_command.c:3658
+#: e2_command.c:3584
 msgid "timeout interval"
 msgstr "délai maximum"
 
-#: e2_command.c:3659
+#: e2_command.c:3585
 msgid "The interval (seconds) allowed to complete any file operation"
 msgstr ""
 "Le nombre de secondes autorisé pour achever n'importe quelle opération sur "
 "des fichiers"
 
-#: e2_command.c:3662
+#: e2_command.c:3588
 msgid "confirm any delete"
 msgstr "confirmer toute suppression"
 
-#: e2_command.c:3663
+#: e2_command.c:3589
 msgid ""
 "If activated, you will be asked for confirmation before actually deleting "
 "anything"
@@ -1666,11 +1666,11 @@ msgstr ""
 "Si activé, une confirmation vous sera demandée avant toute suppression de "
 "fichier ou dossier."
 
-#: e2_command.c:3665
+#: e2_command.c:3591
 msgid "confirm any overwrite"
 msgstr "confirmer tout écrasement"
 
-#: e2_command.c:3666
+#: e2_command.c:3592
 msgid ""
 "If activated, you will be asked for confirmation before actually overwriting "
 "anything"
@@ -1678,11 +1678,11 @@ msgstr ""
 "Si activé, une confirmation vous sera demandée avant tout écrasement de "
 "fichier ou dossier."
 
-#: e2_command.c:3668
+#: e2_command.c:3594
 msgid "relative symlinks"
 msgstr "liens symboliques relatifs"
 
-#: e2_command.c:3669
+#: e2_command.c:3595
 msgid ""
 "This gives each created symlink a relative path to its source, like '../../"
 "<otherbranch>/<file>', instead of a full path referenced to /"

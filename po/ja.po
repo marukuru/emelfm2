@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: emelFM2-0.9.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 10:24+0100\n"
+"POT-Creation-Date: 2026-12-31 12:09+0100\n"
 "PO-Revision-Date: 2014-01-25 10:40+0900\n"
 "Last-Translator: UTUMI Hirosi <utuhiro78@yahoo.co.jp>\n"
 "Language-Team: Japanese <ja@li.org>\n"
@@ -15,7 +15,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: Gtranslator 2.91.6\n"
 
-#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3538
+#: e2_about_dialog.c:138 e2_action.c:1273 e2_alias.c:308 e2_command.c:3464
 msgid "help"
 msgstr "ヘルプ"
 
@@ -83,7 +83,7 @@ msgstr "お読みください"
 msgid "_View"
 msgstr "見る(_V)"
 
-#: e2_action.c:921 e2_command.c:2734
+#: e2_action.c:921 e2_command.c:2660
 #, c-format
 msgid "Cannot run '%s'"
 msgstr "%s を実行できません"
@@ -1377,134 +1377,134 @@ msgstr ""
 "起動時のオプションは \"-\" or \"--\" で始めるか、有効なファイルシステムのパス"
 "にする\n"
 
-#: e2_command.c:777 e2_command.c:1367 e2_command.c:1804
+#: e2_command.c:703 e2_command.c:1293 e2_command.c:1730
 msgid "returned"
 msgstr "returned"
 
-#: e2_command.c:938
+#: e2_command.c:864
 #, c-format
 msgid "Command '%s' - %s"
 msgstr "コマンド '%s' - %s"
 
-#: e2_command.c:1262
+#: e2_command.c:1188
 #, c-format
 msgid "Error while launching '%s'"
 msgstr "'%s' の起動中にエラー"
 
-#: e2_command.c:1288
+#: e2_command.c:1214
 msgid "Cannot find last child process"
 msgstr "最後の子プロセスが見つかりません"
 
-#: e2_command.c:1296
+#: e2_command.c:1222
 #, c-format
 msgid "Cannot find child process with pid %ld"
 msgstr "pid %ld の子プロセスが見つかりません"
 
-#: e2_command.c:1299
+#: e2_command.c:1225
 #, c-format
 msgid "Cannot communicate to process %ld"
 msgstr "プロセス %ld に通信できません"
 
-#: e2_command.c:1314
+#: e2_command.c:1240
 msgid "Failed writing to child"
 msgstr "子への書き込みに失敗"
 
-#: e2_command.c:1812
+#: e2_command.c:1738
 #, c-format
 msgid "Strange error: could not run '%s'"
 msgstr "不明なエラー: '%s' を実行できません"
 
-#: e2_command.c:1872
+#: e2_command.c:1798
 #, c-format
 msgid "The process with pid %ld is not our child"
 msgstr "pid %ld のプロセスは子ではありません"
 
-#: e2_command.c:1879 e2_command.c:1898
+#: e2_command.c:1805 e2_command.c:1824
 #, c-format
 msgid "Failed writing to child: %s"
 msgstr "子への書き込みに失敗: %s"
 
-#: e2_command.c:2128
+#: e2_command.c:2054
 msgid "nothing is waiting"
 msgstr "待機しているものはありません"
 
-#: e2_command.c:2132 e2_task.c:4430
+#: e2_command.c:2058 e2_task.c:4430
 msgid "task"
 msgstr "タスク"
 
-#: e2_command.c:2152 e2_command.c:2257 e2_command.c:2325 e2_menu.c:1074
+#: e2_command.c:2078 e2_command.c:2183 e2_command.c:2251 e2_menu.c:1074
 msgid "<selected items>"
 msgstr "<選んだアイテム>"
 
-#: e2_command.c:2226
+#: e2_command.c:2152
 msgid "nothing is running"
 msgstr "実行しているものはありません"
 
-#: e2_command.c:2230
+#: e2_command.c:2156
 msgid " (pid)   task    directory"
 msgstr " (pid)   タスク    ディレクトリ"
 
-#: e2_command.c:2299
+#: e2_command.c:2225
 msgid "task @ directory || result"
 msgstr "タスク @ ディレクトリ || 結果"
 
-#: e2_command.c:2331 e2_command.c:2343
+#: e2_command.c:2257 e2_command.c:2269
 msgid "OK"
 msgstr "OK"
 
-#: e2_command.c:2331 e2_command.c:2346
+#: e2_command.c:2257 e2_command.c:2272
 msgid "error"
 msgstr "エラー"
 
-#: e2_command.c:2564 e2_command.c:3260
+#: e2_command.c:2490 e2_command.c:3186
 #, c-format
 msgid "Failed parsing command '%s' - %s"
 msgstr "コマンド '%s' の解析に失敗 - %s"
 
-#: e2_command.c:2895 e2p_du.c:318
+#: e2_command.c:2821 e2p_du.c:318
 msgid "Failed to expand macros"
 msgstr "マクロの展開に失敗"
 
-#: e2_command.c:2961
+#: e2_command.c:2887
 msgid "Invalid quoting in variable value"
 msgstr ""
 
-#: e2_command.c:3149
+#: e2_command.c:3075
 #, fuzzy
 msgid "cd requires one directory"
 msgstr "アクティブペインディレクトリに従う"
 
-#: e2_command.c:3363
+#: e2_command.c:3289
 #, c-format
 msgid "Cannot send \"%s\" to a child process"
 msgstr "\"%s\" を子プロセスに送れません"
 
-#: e2_command.c:3603
+#: e2_command.c:3529
 msgid "x terminal emulator:"
 msgstr "ターミナルエミュレータ:"
 
-#: e2_command.c:3604
+#: e2_command.c:3530
 msgid ""
 "This is the external command/application that will be be run when emelFM2 is "
 "asked to open a terminal"
 msgstr "emelFM2 がターミナルを実行するときの外部コマンド/アプリケーション"
 
-#: e2_command.c:3607
+#: e2_command.c:3533
 msgid "use external file-viewer"
 msgstr "外部のファイルビューアを使う"
 
-#: e2_command.c:3608
+#: e2_command.c:3534
 msgid ""
 "If activated, the command entered below will be run to view file content, "
 "instead of launching the internal viewer"
 msgstr ""
 "有効にすると、内蔵ビューアの代わりにこのコマンドでファイル内容を閲覧します"
 
-#: e2_command.c:3611
+#: e2_command.c:3537
 msgid "viewer command:"
 msgstr "ビューアのコマンド:"
 
-#: e2_command.c:3612
+#: e2_command.c:3538
 msgid ""
 "This is a command to run an external application for viewing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1512,22 +1512,22 @@ msgstr ""
 "ファイルを閲覧するための外部アプリケーションを実行するコマンド。\n"
 "最初に選んだアイテムが最初の引数に当てられます"
 
-#: e2_command.c:3616
+#: e2_command.c:3542
 msgid "use external file-editor"
 msgstr "外部のファイルエディタを使う"
 
-#: e2_command.c:3617
+#: e2_command.c:3543
 msgid ""
 "If activated, the command entered below will be run to edit file content, "
 "instead of launching the internal editor"
 msgstr ""
 "有効にすると、内蔵エディタの代わりにこのコマンドでファイル内容を編集します"
 
-#: e2_command.c:3620
+#: e2_command.c:3546
 msgid "editor command:"
 msgstr "エディタのコマンド:"
 
-#: e2_command.c:3621
+#: e2_command.c:3547
 msgid ""
 "This is a command to run an external application for editing file content.\n"
 "The first selected item will be supplied as the first argument"
@@ -1535,11 +1535,11 @@ msgstr ""
 "ファイルを編集するための外部アプリケーションを実行するコマンド。\n"
 "最初に選んだアイテムが最初の引数に当てられます"
 
-#: e2_command.c:3625
+#: e2_command.c:3551
 msgid "use external encoding converter"
 msgstr "外部のエンコーディング変換ツールを使う"
 
-#: e2_command.c:3626
+#: e2_command.c:3552
 msgid ""
 "If activated, the command entered below will be run, instead of using the "
 "internal conversion functions, to convert file character encoding when needed"
@@ -1547,15 +1547,15 @@ msgstr ""
 "有効にすると、内部変換機能の代わりに 指定したコマンドでファイルの文字エンコー"
 "ディングを変換します"
 
-#: e2_command.c:3629
+#: e2_command.c:3555
 msgid "File encoding:"
 msgstr "ファイルのエンコーディング:"
 
-#: e2_command.c:3630
+#: e2_command.c:3556
 msgid "converter command:"
 msgstr "変換ツールのコマンド:"
 
-#: e2_command.c:3631
+#: e2_command.c:3557
 msgid ""
 "A command which runs an external application to convert text encoding to "
 "UTF-8"
@@ -1563,29 +1563,29 @@ msgstr ""
 "テキストエンコーディングを UTF-8 に変換するための外部アプリケーションのコマン"
 "ド"
 
-#: e2_command.c:3635
+#: e2_command.c:3561
 msgid "use aliases"
 msgstr "エイリアスを使う"
 
-#: e2_command.c:3636
+#: e2_command.c:3562
 msgid "This is a general switch to turn on/off alias handling for commands"
 msgstr "コマンド操作全般のオンオフスイッチ"
 
-#: e2_command.c:3639
+#: e2_command.c:3565
 msgid "interpret 'relative' paths"
 msgstr "'相対' パスを解釈する"
 
-#: e2_command.c:3640
+#: e2_command.c:3566
 msgid ""
 "This enables correct interpretation of paths containing '..' etc. These "
 "might be typed in, or attached to a button, say"
 msgstr ""
 
-#: e2_command.c:3644
+#: e2_command.c:3570
 msgid "watch priority"
 msgstr "監視の優先度"
 
-#: e2_command.c:3645
+#: e2_command.c:3571
 msgid ""
 "The watch priority of commands influences how fast program\n"
 "output is read from i/o channels. A too-high priority might\n"
@@ -1597,49 +1597,49 @@ msgstr ""
 "効きにくくなる。\n"
 "(注意: 小さい値にすると優先度高, 大きい値にすると優先度低)"
 
-#: e2_command.c:3654
+#: e2_command.c:3580
 msgid "stop after timeout"
 msgstr "タイムアウトしたら停止"
 
-#: e2_command.c:3655
+#: e2_command.c:3581
 msgid ""
 "If activated, each file operation will be terminated if not finished within "
 "the time-interval set below"
 msgstr "有効にすると、指定した時間が過ぎるとファイル操作を中止します"
 
-#: e2_command.c:3658
+#: e2_command.c:3584
 msgid "timeout interval"
 msgstr "タイムアウトまでの時間"
 
-#: e2_command.c:3659
+#: e2_command.c:3585
 msgid "The interval (seconds) allowed to complete any file operation"
 msgstr "ファイル操作の完了を待つ時間"
 
-#: e2_command.c:3662
+#: e2_command.c:3588
 msgid "confirm any delete"
 msgstr "削除時に確認"
 
-#: e2_command.c:3663
+#: e2_command.c:3589
 msgid ""
 "If activated, you will be asked for confirmation before actually deleting "
 "anything"
 msgstr "有効にすると、アイテムの削除前に確認を行います"
 
-#: e2_command.c:3665
+#: e2_command.c:3591
 msgid "confirm any overwrite"
 msgstr "上書き時に確認"
 
-#: e2_command.c:3666
+#: e2_command.c:3592
 msgid ""
 "If activated, you will be asked for confirmation before actually overwriting "
 "anything"
 msgstr "有効にすると、アイテムの上書き前に確認を行います"
 
-#: e2_command.c:3668
+#: e2_command.c:3594
 msgid "relative symlinks"
 msgstr "相対的な symlink"
 
-#: e2_command.c:3669
+#: e2_command.c:3595
 msgid ""
 "This gives each created symlink a relative path to its source, like '../../"
 "<otherbranch>/<file>', instead of a full path referenced to /"
