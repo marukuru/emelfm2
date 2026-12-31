@@ -58,10 +58,13 @@ static gboolean tick (gpointer unused)
         }
         else if (step < 5)
         {
+            contains (text, "first line\r\n");
+            contains (text, "last line\r\n");
+            contains (text, "Extracting files\n");
             contains (text, fallback ? "stderr-is-pipe" : "stderr-is-terminal");
             contains (text, "stdin-is-pipe");
             contains (text, "stdout-is-pipe");
-            contains (text, "progress-complete");
+            contains (text, "progress-complete\r\n");
             g_assert_null (strstr (text, "progress-start"));
             contains (text, "stdout-tail");
             contains (text, "stderr-tail");

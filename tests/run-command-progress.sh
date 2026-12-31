@@ -24,10 +24,12 @@ subprocess.run(['git', '-C', str(source), 'add', '.'], check=True)
 subprocess.run(['git', '-C', str(source), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture'], check=True)
 (root/'probe.py').write_text('''import os, sys, time
+# unrar prints archive comments with their original line endings.
+os.write(1, b'Archive comment:\\nfirst line\\r\\n\\r\\nlast line\\r\\nExtracting files\\n')
 print('stdin-is-pipe' if not os.isatty(0) else 'unexpected-stdin-tty', flush=True)
 print('stdout-is-pipe' if not os.isatty(1) else 'unexpected-stdout-tty', flush=True)
 sys.stderr.write('stderr-is-terminal\\n' if os.isatty(2) else 'stderr-is-pipe\\n')
-sys.stderr.write('progress-start\\rprogress-complete\\n')
+sys.stderr.write('progress-start\\rprogress-complete\\r\\n')
 sys.stderr.flush()
 for i in range(512):
     os.write(1, b'o' * 128 + b'\\n')

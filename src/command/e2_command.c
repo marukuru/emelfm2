@@ -217,10 +217,8 @@ static void _e2_command_monitor_child (GPid pid)
 }
 /**
 @brief print @a buffer contents
-The printing is segmented into into \n-separated  or \r-separated lines, to
-allow proper processing of \r and to prevent too-chunky scrolling.
-The final line may or may not have a trailing '\n' or '\r'
-@param buffer character-buffer pointer
+Print one line or progress update at a time. The last line can be incomplete.
+@param buffer writable, null-terminated text
 @param error TRUE to print error stream
 @param rt pointer to task data struct
 
@@ -229,100 +227,28 @@ The final line may or may not have a trailing '\n' or '\r'
 static void _e2_command_display (gchar *buffer, gboolean error, E2_TaskRuntime *rt)
 {
 	gchar *line = buffer;
-	while (TRUE)
+	while (*line != '\0')
 	{
-		gchar *rsep, *nsep;
-		//always ascii \r, \n, don't need utf8 search
-		//most text will be in conventional lines, try for those first
-		nsep = strchr (line, '\n');
-		if (nsep != NULL)
-		{
-			gchar nsave;
-			nsep++;
-			nsave = *nsep;
-			*nsep = '\0';
+		//Keep CRLF together. A CR without LF updates the current line.
+		gchar *next = line + strcspn (line, "\r\n");
+		while (*next == '\r')
+			next++;
+		if (*next == '\n')
+			next++;
+		gchar saved = *next;
+		*next = '\0';
 
-			while (TRUE)
-			{
-				rsep = strchr (line, '\r');
-				if (rsep != NULL)
-				{
-					gchar rsave = 0;	//assignment for warning prevention only
-					if (rsep != nsep - 1)	//this is not a \r\n sequence
-					{
-						rsep++;
-						rsave = *rsep;
-					}
-					*rsep = '\0';
-					WAIT_FOR_EVENTS_UNLOCKED //maybe this will help sporadic crash with fast output
-					CLOSEBGL
-					if (error)
-						e2_output_print (rt->current_tab, line, rt->pidstr, FALSE,
-							E2_ERRORTAGS, NULL);
-					else
-						e2_output_print (rt->current_tab, line, rt->pidstr, FALSE, NULL);
-					OPENBGL
-					if (rsep != nsep - 1)	//this is not a \r\n sequence
-					{
-						*rsep = rsave;
-						line = rsep;
-					}
-				}
-				else
-					break;
-			}
-
-			WAIT_FOR_EVENTS_UNLOCKED //maybe this will help sporadic crash with fast output
-			CLOSEBGL
-			if (error)
-				e2_output_print (rt->current_tab, line, rt->pidstr, FALSE,
-					E2_ERRORTAGS, NULL);
-			else
-				e2_output_print (rt->current_tab, line, rt->pidstr, FALSE, NULL);
-			OPENBGL
-
-			*nsep = nsave;
-			line = nsep;
-		}
+		WAIT_FOR_EVENTS_UNLOCKED
+		CLOSEBGL
+		if (error)
+			e2_output_print (rt->current_tab, line, rt->pidstr, FALSE,
+				E2_ERRORTAGS, NULL);
 		else
-		{
-			if (*line != '\0')
-			{
-				while (TRUE)
-				{
-					rsep = strchr (line, '\r');
-					if (rsep != NULL)
-					{
-						gchar rsave;
-						rsep++;
-						rsave = *rsep;
-						*rsep = '\0';
-						WAIT_FOR_EVENTS_UNLOCKED //maybe this will help sporadic crash with fast output
-						CLOSEBGL
-						if (error)
-							e2_output_print (rt->current_tab, line, rt->pidstr, FALSE,
-								E2_ERRORTAGS, NULL);
-						else
-							e2_output_print (rt->current_tab, line, rt->pidstr, FALSE, NULL);
-						OPENBGL
-						*rsep = rsave;
-						line = rsep;
-					}
-					else
-						break;
-				}
+			e2_output_print (rt->current_tab, line, rt->pidstr, FALSE, NULL);
+		OPENBGL
 
-				WAIT_FOR_EVENTS_UNLOCKED //maybe this will help sporadic crash with fast output
-				CLOSEBGL
-				if (error)
-					e2_output_print (rt->current_tab, line, rt->pidstr, FALSE,
-						E2_ERRORTAGS, NULL);
-				else
-					e2_output_print (rt->current_tab, line, rt->pidstr, FALSE, NULL);
-				OPENBGL
-			}
-			break;
-		}
+		*next = saved;
+		line = next;
 	}
 }
 

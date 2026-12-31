@@ -647,7 +647,7 @@ Note that emelfm2 can (and by default does) watch for and respond to changes to 
 
 Commands used in the emelFM2 (e2) command-line, or associated with a key binding, filetype, alias, are normal shell commands except as set out here.
 
-The Command log shows terminal-sensitive progress messages, including Git clone progress, and updates progress lines in place. Standard input and output retain their pipe behavior, and shell redirections and quiet options are respected. Interactive shells and full-screen programs can be run in a Terminal tab when terminal support is enabled.
+The Command log accepts both Unix (LF) and Windows (CRLF) line endings. A carriage return on its own lets commands update progress in place, as when cloning a Git repository. Standard input and output retain their pipe behavior, and shell redirections and quiet options are respected. Interactive shells and full-screen programs can be run in a Terminal tab when terminal support is enabled.
 
 Colors and font styles which are requested by terminal escape-sequences in the output of commands are shown. 24-bit colors are replaced by the most similar ones of the usual 256 terminal colors. Other escape-sequences are ignored.
 
